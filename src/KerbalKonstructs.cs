@@ -165,6 +165,9 @@ namespace KerbalKonstructs
         public Boolean mapShowOther = false;
         [KSPField]
         public Boolean mapShowRecovery = false;
+        // the map icon toolbar was open when the map view was left: open it again
+        [KSPField]
+        public Boolean mapShowToolbar = false;
         [KSPField]
         public string defaultVABlaunchsite = "LaunchPad";
         [KSPField]
@@ -197,6 +200,8 @@ namespace KerbalKonstructs
             // draw map icons when needed
             GameEvents.OnMapEntered.Add(MapIconDraw.instance.Open);
             GameEvents.OnMapExited.Add(MapIconDraw.instance.Close);
+            GameEvents.OnMapEntered.Add(MapIconManager.OnMapEntered);
+            GameEvents.OnMapExited.Add(MapIconManager.OnMapExited);
             GameEvents.OnGameDatabaseLoaded.Add(OnGameDatabaseLoaded);
             GameEvents.onVesselGoOffRails.Add(FixWaterLaunch);
             GameEvents.onGameSceneSwitchRequested.Add(OnSceneSwitchRequested);
@@ -312,6 +317,9 @@ namespace KerbalKonstructs
 
         internal void OnSceneSwitchRequested(GameEvents.FromToAction<GameScenes, GameScenes> fromTo)
         {
+            // leaving the scene: remove the map icon toolbar, keep whether it was open
+            MapIconManager.Hide();
+
             //GameScenes targetScene = fromTo.to;
 
             //if (targetScene == GameScenes.SPACECENTER && fromTo.from != GameScenes.MAINMENU)
