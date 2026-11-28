@@ -53,13 +53,16 @@ namespace KerbalKonstructs.Modules
 
         /// <summary>
         /// Draws an icon centered on a screen position (GUI coordinates) in the open or closed color and returns its rect.
-        /// Own launch site icons (which have their own colors) are drawn untinted when open.
+        /// Own launch site icons (which have their own colors) are drawn untinted when open. alpha fades the icon
+        /// (icons behind the planet).
         /// </summary>
-        internal static Rect Draw(Vector2 center, Texture icon, bool open, bool tint = true)
+        internal static Rect Draw(Vector2 center, Texture icon, bool open, bool tint = true, float alpha = 1f)
         {
             Rect rect = new Rect(center.x - iconSize / 2f, center.y - iconSize / 2f, iconSize, iconSize);
             Color oldColor = GUI.color;
-            GUI.color = open ? (tint ? openColor : Color.white) : closedColor;
+            Color color = open ? (tint ? openColor : Color.white) : closedColor;
+            color.a *= alpha;
+            GUI.color = color;
             GUI.DrawTexture(rect, icon, ScaleMode.ScaleToFit, true);
             GUI.color = oldColor;
             return rect;

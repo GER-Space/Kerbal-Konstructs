@@ -165,6 +165,9 @@ namespace KerbalKonstructs
         public Boolean mapShowOther = false;
         [KSPField]
         public Boolean mapShowRecovery = false;
+        // icons behind the planet: 0 hidden, 1 half transparent, 2 shown (MapIconDraw.OccludedIcons)
+        [KSPField]
+        public int mapOccludedIcons = 0;
         // the map icon toolbar was open when the map view was left: open it again
         [KSPField]
         public Boolean mapShowToolbar = false;
