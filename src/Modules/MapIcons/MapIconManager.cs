@@ -69,8 +69,8 @@ namespace KerbalKonstructs.Modules
             row.Add(new DialogGUISpace(groupSpacing));
 
             row.Add(Toggle("mapIconRocketPad", "Rocket pads", () => kk.mapShowRocketbases, value => kk.mapShowRocketbases = value));
-            row.Add(Toggle("mapIconHelipad", "Helipads", () => kk.mapShowHelipads, value => kk.mapShowHelipads = value));
             row.Add(Toggle("mapIconRunway", "Runways", () => kk.mapShowRunways, value => kk.mapShowRunways = value));
+            row.Add(Toggle("mapIconHelipad", "Helipads", () => kk.mapShowHelipads, value => kk.mapShowHelipads = value));
             row.Add(Toggle("mapIconWaterLaunch", "Water launch sites", () => kk.mapShowWaterLaunch, value => kk.mapShowWaterLaunch = value));
             row.Add(Toggle("mapIconOther", "Other launch sites", () => kk.mapShowOther, value => kk.mapShowOther = value));
             row.Add(Toggle("mapIconRecoveryBase", "Recovery bases", () => kk.mapShowRecovery, value => kk.mapShowRecovery = value));
