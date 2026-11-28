@@ -200,8 +200,9 @@ namespace KerbalKonstructs
             // draw map icons when needed
             GameEvents.OnMapEntered.Add(MapIconDraw.instance.Open);
             GameEvents.OnMapExited.Add(MapIconDraw.instance.Close);
-            GameEvents.OnMapEntered.Add(MapIconManager.OnMapEntered);
-            GameEvents.OnMapExited.Add(MapIconManager.OnMapExited);
+            // GameEvents can't take static methods (their target is null): use instance methods
+            GameEvents.OnMapEntered.Add(OnMapEnteredToolbar);
+            GameEvents.OnMapExited.Add(OnMapExitedToolbar);
             GameEvents.OnGameDatabaseLoaded.Add(OnGameDatabaseLoaded);
             GameEvents.onVesselGoOffRails.Add(FixWaterLaunch);
             GameEvents.onGameSceneSwitchRequested.Add(OnSceneSwitchRequested);
@@ -313,6 +314,16 @@ namespace KerbalKonstructs
                     vessel.SetPosition(lastSite.staticInstance.mesh.transform.Find(lastSite.LaunchPadTransform).position);
                 }
             }
+        }
+
+        internal void OnMapEnteredToolbar()
+        {
+            MapIconManager.OnMapEntered();
+        }
+
+        internal void OnMapExitedToolbar()
+        {
+            MapIconManager.OnMapExited();
         }
 
         internal void OnSceneSwitchRequested(GameEvents.FromToAction<GameScenes, GameScenes> fromTo)
