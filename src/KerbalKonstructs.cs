@@ -165,9 +165,6 @@ namespace KerbalKonstructs
         public Boolean mapShowOther = false;
         [KSPField]
         public Boolean mapShowRecovery = false;
-        // icons behind the planet: 0 hidden, 1 half transparent, 2 shown (MapIconDraw.OccludedIcons)
-        [KSPField]
-        public int mapOccludedIcons = 0;
         // the map icon toolbar was open when the map view was left: open it again
         [KSPField]
         public Boolean mapShowToolbar = false;
@@ -205,8 +202,6 @@ namespace KerbalKonstructs
             GameEvents.OnMapExited.Add(MapIconDraw.instance.Close);
             // GameEvents can't take static methods (their target is null): use instance methods
             GameEvents.OnMapEntered.Add(OnMapEnteredToolbar);
-            // KSP's own map icons follow KK's setting for icons behind the planet
-            StockMapNodePatch.Apply();
             GameEvents.OnMapExited.Add(OnMapExitedToolbar);
             GameEvents.OnGameDatabaseLoaded.Add(OnGameDatabaseLoaded);
             GameEvents.onVesselGoOffRails.Add(FixWaterLaunch);

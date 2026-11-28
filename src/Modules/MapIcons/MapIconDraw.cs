@@ -31,7 +31,8 @@ namespace KerbalKonstructs.Modules
 
         /// <summary>
         /// What happens with icons behind the planet: hidden, half transparent (like the stock icons) or shown normally.
-        /// KSP's own map icons follow this setting too (StockMapNodePatch).
+        /// It is KSP's own setting for map icons behind a planet (GameSettings.MAPNODE_BEHINDBODY_OPACITY: 0, 0.5, 1),
+        /// so KK's and KSP's icons always behave the same (StockMapNodes).
         /// </summary>
         internal enum OccludedIcons
         {
@@ -45,12 +46,11 @@ namespace KerbalKonstructs.Modules
         {
             get
             {
-                int mode = KerbalKonstructs.instance.mapOccludedIcons;
-                return (mode >= 0 && mode <= 2) ? (OccludedIcons)mode : OccludedIcons.Hide;
+                return StockMapNodes.OccludedIconsFromOpacity(GameSettings.MAPNODE_BEHINDBODY_OPACITY);
             }
             set
             {
-                KerbalKonstructs.instance.mapOccludedIcons = (int)value;
+                StockMapNodes.SetBehindBodyOpacity(StockMapNodes.OpacityFromOccludedIcons(value));
             }
         }
 
