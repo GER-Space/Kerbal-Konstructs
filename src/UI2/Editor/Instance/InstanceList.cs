@@ -184,10 +184,6 @@ namespace KerbalKonstructs.UI2
             StaticsEditorGUI editor = StaticsEditorGUI.instance;
 
             InstanceEditor.CloseEditors();
-            if (!InstanceEditor.instance.IsOpen())
-            {
-                InstanceEditor.instance.Open();
-            }
 
             if (StaticsEditorGUI.selectedObject != null)
             {
@@ -202,6 +198,13 @@ namespace KerbalKonstructs.UI2
             KerbalKonstructs.SelectInstance(instance, false);
 
             instance.HighlightObject(XKCDColors.Green_Yellow);
+
+            //Close the editor, so it's re-opened with the new instance selected. Otherwise, the editor will still show the previous instance.
+            if (InstanceEditor.instance.IsOpen())
+            {
+                InstanceEditor.instance.Close();
+            }
+            InstanceEditor.instance.Open();
         }
 
 
