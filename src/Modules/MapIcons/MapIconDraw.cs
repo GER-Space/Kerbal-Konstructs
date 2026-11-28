@@ -156,12 +156,15 @@ namespace KerbalKonstructs.Modules
 				Vector3d scaledSpacePos = ScaledSpace.LocalToScaledSpace(worldPos);
 				Vector3 pos = MapView.MapCamera.GetComponent<Camera>().WorldToScreenPoint(scaledSpacePos);
 
-                Rect screenRect6 = new Rect((pos.x - 8), (Screen.height - pos.y) - 8, 16, 16);
                 // Distance between camera and spawnpoint sort of
                 float fPosZ = pos.z;
                 float fRadarRadius = (12800 / fPosZ) * ((float)groundStation.CelestialBody.Radius / KerbinRadius);
+                if (fRadarRadius <= 15)
+                {
+                    continue;
+                }
 
-                if (fRadarRadius > 15) GUI.DrawTexture(screenRect6, UIMain.TrackingStationIcon, ScaleMode.ScaleToFit, true);
+                Rect screenRect6 = MapIconTextures.Draw(new Vector2(pos.x, Screen.height - pos.y), MapIconTextures.TrackingStation, MapIconTextures.IsOpen(isOpen));
 
 
                 if (screenRect6.Contains(Event.current.mousePosition) && !displayingTooltip2)
@@ -236,46 +239,21 @@ namespace KerbalKonstructs.Modules
                 if (launchSite.body != body) continue;
 
                 Vector3 lsPosition = MapView.MapCamera.GetComponent<Camera>().WorldToScreenPoint(ScaledSpace.LocalToScaledSpace(launchSitePosition));
-                screenRect = new Rect((lsPosition.x - 8), (Screen.height - lsPosition.y) - 8, 16, 16);
 
                 // Distance between camera and spawnpoint sort of
                 float fPosZ = lsPosition.z;
 
                 float fRadarRadius = (12800 / fPosZ) * ((float)launchSite.body.Radius / KerbinRadius);
-
-
-                if (launchSite.icon != null)
+                if (fRadarRadius <= 15)
                 {
-                    if (fRadarRadius > 15)
-                        GUI.DrawTexture(screenRect, launchSite.icon, ScaleMode.ScaleToFit, true);
+                    continue;
                 }
-                else
-                {
-                    if (fRadarRadius > 15)
-                    {
-                        switch (launchSite.sitecategory)
-                        {
-                            case LaunchSiteCategory.RocketPad:
-                                GUI.DrawTexture(screenRect, UIMain.VABIcon, ScaleMode.ScaleToFit, true);
-                                break;
-                            case LaunchSiteCategory.Runway:
-                                GUI.DrawTexture(screenRect, UIMain.runWayIcon, ScaleMode.ScaleToFit, true);
-                                break;
-                            case LaunchSiteCategory.Helipad:
-                                GUI.DrawTexture(screenRect, UIMain.heliPadIcon, ScaleMode.ScaleToFit, true);
-                                break;
-                            case LaunchSiteCategory.Waterlaunch:
-                                GUI.DrawTexture(screenRect, UIMain.waterLaunchIcon, ScaleMode.ScaleToFit, true);
-                                break;
-                            default:
-                                GUI.DrawTexture(screenRect, UIMain.ANYIcon, ScaleMode.ScaleToFit, true);
-                                break;
-                        }
-                    }
-                }
+
+                // own icons (LaunchSiteIcon) keep their colors when open
+                screenRect = MapIconTextures.Draw(new Vector2(lsPosition.x, Screen.height - lsPosition.y), MapIconTextures.ForLaunchSite(launchSite), MapIconTextures.IsOpen(isOpen), launchSite.icon == null);
 
                 // Tooltip
-                if (!displayingTooltip && screenRect.Contains(Event.current.mousePosition) && fRadarRadius > 15)
+                if (!displayingTooltip && screenRect.Contains(Event.current.mousePosition))
                 {
                     //Only display one tooltip at a time
                     string sToolTip = "";
@@ -334,15 +312,15 @@ namespace KerbalKonstructs.Modules
 				Vector3d worldPos = body.GetWorldSurfacePosition(customSpaceCenter.staticInstance.RefLatitude, customSpaceCenter.staticInstance.RefLongitude, customSpaceCenter.staticInstance.RadiusOffset);
 				Vector3 pos = MapView.MapCamera.GetComponent<Camera>().WorldToScreenPoint(ScaledSpace.LocalToScaledSpace(worldPos));
 
-                Rect screenRect6 = new Rect((pos.x - 8), (Screen.height - pos.y) - 8, 16, 16);
                 // Distance between camera and spawnpoint sort of
                 float fPosZ = pos.z;
                 float fRadarRadius = (12800 / fPosZ) * ((float)body.Radius / KerbinRadius);
-
-                if (fRadarRadius > 15)
+                if (fRadarRadius <= 15)
                 {
-                    GUI.DrawTexture(screenRect6, UIMain.iconRecoveryBase, ScaleMode.ScaleToFit, true);
+                    continue;
                 }
+
+                Rect screenRect6 = MapIconTextures.Draw(new Vector2(pos.x, Screen.height - pos.y), MapIconTextures.RecoveryBase, MapIconTextures.IsOpen(cscIsOpen));
 
                 if (screenRect6.Contains(Event.current.mousePosition) && !displayingTooltip2)
                 {
@@ -405,7 +383,7 @@ namespace KerbalKonstructs.Modules
         public void DisplayMapIconToolTip(string sitename, Vector3 pos)
         {
             displayingTooltip = true;
-            GUI.Label(new Rect((float)(pos.x) + 16, (float)(Screen.height - pos.y) - 8, 210, 25), sitename);
+            GUI.Label(new Rect(pos.x + MapIconTextures.iconSize / 2f + 4f, (Screen.height - pos.y) - MapIconTextures.iconSize / 2f, 210, 40), sitename);
         }
 
 

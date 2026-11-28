@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+<!-- Kerbal Konstructs map icon: white, drawn in amber (open) or grey (closed) by the game -->
+<defs>
+  <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c8c8c8"/></linearGradient>
+  <filter id="halo" x="-10%" y="-10%" width="120%" height="120%">
+    <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="wide"/>
+    <feFlood flood-color="#1c1c1c" flood-opacity="0.9"/>
+    <feComposite in2="wide" operator="in" result="outline"/>
+    <feMerge><feMergeNode in="outline"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter>
+  <linearGradient id="dish" x1="0" y1="-1" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop offset="0" stop-color="#8c8c8c"/><stop offset="1" stop-color="#f0f0f0"/></linearGradient>
+</defs>
+<g filter="url(#halo)"><g fill="url(#g)" stroke="#1c1c1c" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+  <!-- base, pedestal and fork -->
+  <path d="M16 95 L76 95 L68 84 L24 84 Z"/>
+  <path d="M40 84 L42 62 L50 62 L52 84 Z"/>
+  <path d="M34 62 L58 62 L54 48 L38 48 Z"/>
+  <!-- dish, facing up and right: local x along the rim, local -y towards the sky -->
+  <g transform="translate(54 36) rotate(45)">
+    <path d="M-32 0 Q0 30 32 0 Z"/>
+    <ellipse cx="0" cy="0" rx="32" ry="15"/>
+    <ellipse cx="0" cy="2" rx="25" ry="10" fill="url(#dish)" stroke="none"/>
+    <path d="M-20 -4 L0 -30 L20 -4 M0 0 L0 -30" fill="none" stroke-width="8"/>
+    <path d="M-20 -4 L0 -30 L20 -4 M0 0 L0 -30" fill="none" stroke="#e8e8e8" stroke-width="3"/>
+    <circle cx="0" cy="0" r="3.5" stroke-width="2.5"/>
+    <rect x="-5" y="-38" width="10" height="10" rx="2"/>
+  </g>
+</g></g>
+</svg>
