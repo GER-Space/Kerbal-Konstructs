@@ -1,34 +1,26 @@
-﻿using KerbalKonstructs.Core;
+﻿using FinePrint;
+using KerbalKonstructs.Core;
 using KerbalKonstructs.UI;
 using KerbalKonstructs.Utilities;
-using System;
+using KSP.UI.Screens.Mapview;
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
-
+using UnityEngine.UI;
 
 namespace KerbalKonstructs.Modules
 {
-    class MapIconDraw : KKWindow
+    /// <summary>
+    /// Shows KK's launch sites, tracking stations and recovery bases on the map as KSP map icons (MapNode), the way KSP
+    /// shows its own KSC and launch sites. KSP draws them batched with the other map icons, fades them behind planets,
+    /// shows their captions on hover and pins them with the right mouse button; a left click opens KK's site menu.
+    /// Sites on every planet are shown once the camera is close enough to their planet.
+    /// KSP's own site icons (SiteNode) that belong to a KK launch site open the same menu; KK doesn't add a second icon
+    /// for them.
+    /// One instance per scene, created when the map view is entered.
+    /// </summary>
+    internal class MapIconDraw : MonoBehaviour
     {
-        private static MapIconDraw _instance = null;
-        internal static MapIconDraw instance
-        {
-            get
-            {
-                if (_instance == null)
-                {
-                    _instance = new MapIconDraw();
-
-                }
-                return _instance;
-            }
-        }
-
-        private Boolean displayingTooltip = false;
-        private Boolean displayingTooltip2 = false;
-
-        static StaticInstance selectedFacility = null;
-
         /// <summary>
         /// What happens with icons behind the planet: hidden, half transparent (like the stock icons) or shown normally.
         /// It is KSP's own setting for map icons behind a planet (GameSettings.MAPNODE_BEHINDBODY_OPACITY: 0, 0.5, 1),
@@ -40,7 +32,6 @@ namespace KerbalKonstructs.Modules
             Fade = 1,
             Show = 2
         }
-
 
         internal static OccludedIcons occludedIcons
         {
@@ -54,380 +45,552 @@ namespace KerbalKonstructs.Modules
             }
         }
 
-        /// <summary>
-        /// The opacity of an icon at a position, or 0 if it isn't shown because it is behind the planet
-        /// </summary>
-        private float IconAlpha(Vector3d position, CelestialBody body)
+        // icons of a planet are shown while the camera is closer than this many planet radii
+        // (the distance the old icons used: 12800 / z * R / 600000 > 15)
+        private const double showDistanceInRadii = 8.5;
+
+        private static MapIconDraw instance = null;
+        private static readonly FieldInfo imageField = typeof(MapNode).GetField("img", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly Dictionary<Texture, Sprite> sprites = new Dictionary<Texture, Sprite>();
+
+        private enum SiteKind
         {
-            OccludedIcons mode = occludedIcons;
-            if (mode == OccludedIcons.Show || !IsOccluded(position, body))
-            {
-                return 1f;
-            }
-            // half transparent: the same opacity as KSP's own icons behind the planet (KSP setting, 0.5 by default)
-            return (mode == OccludedIcons.Fade) ? GameSettings.MAPNODE_BEHINDBODY_OPACITY : 0f;
-        }
-
-        private static List<StaticInstance> groundStations;
-        private static KKLaunchSite[] lauchSites;
-
-        private static CustomSpaceCenter[] spaceCenters;
-
-        private KKLaunchSite launchSite;
-        private CelestialBody body;
-        private StaticInstance groundStation;
-        private bool isOpen = false;
-
-        private bool cscIsOpen = false;
-
-        private const float KerbinRadius = 600000f;
-
-        Rect screenRect;
-
-        public override void Draw()
-        {
-            if ((!KerbalKonstructs.instance.toggleIconsWithBB) || (KerbalKonstructs.instance.toggleIconsWithBB && this.IsOpen()))
-            {
-                drawTrackingStations();
-                DrawLaunchsites();
-                DrawSpaceCenters();
-            }
-        }
-
-        public override void Open()
-        {
-            CacheGroundStations();
-            CacheObjects();
-            base.Open();
+            LaunchSite,
+            TrackingStation,
+            RecoveryBase
         }
 
         /// <summary>
-        /// Generates a list of available groundstations and saves this in the this.groundStations
+        /// One KK site on the map
         /// </summary>
-        private void CacheGroundStations()
+        private class SiteIcon
         {
-            groundStations = new List<StaticInstance>(15);
+            internal SiteKind kind;
+            internal object site;
+            internal MapNode node;
+            internal Image image;
+            internal KKLaunchSite launchSite;
+            internal StaticInstance groundStation;
+            internal CustomSpaceCenter spaceCenter;
+        }
 
-            // Test for later
-            //var bla = Resources.FindObjectsOfTypeAll<GroundStation>();
+        private readonly Dictionary<object, SiteIcon> icons = new Dictionary<object, SiteIcon>();
+        private readonly List<SiteIcon> iconList = new List<SiteIcon>();
 
-            foreach (StaticInstance instance in StaticDatabase.allStaticInstances)
+        // KSP's site icons with KK's click handler
+        private readonly Dictionary<MapNode, Callback<MapNode, Mouse.Buttons>> stockClickHandlers = new Dictionary<MapNode, Callback<MapNode, Mouse.Buttons>>();
+        private readonly HashSet<KKLaunchSite> stockSites = new HashSet<KKLaunchSite>();
+
+
+        #region map view
+
+        /// <summary>
+        /// Map view (or tracking station) entered: create the icons of new sites
+        /// </summary>
+        internal static void OnMapEntered()
+        {
+            if (instance == null)
             {
-                if (instance.facilityType != KKFacilityType.GroundStation && instance.facilityType != KKFacilityType.TrackingStation)
+                instance = new GameObject("KK_MapIcons").AddComponent<MapIconDraw>();
+            }
+            instance.Sync();
+        }
+
+
+        private void Sync()
+        {
+            HookStockSites();
+
+            HashSet<object> current = new HashSet<object>();
+
+            foreach (KKLaunchSite site in LaunchSiteManager.allLaunchSites)
+            {
+                if (site == null || site.staticInstance == null || site.body == null || stockSites.Contains(site))
                 {
                     continue;
                 }
-
-                if (instance.Group == "KSCUpgrades")
-                    continue;
-
-                if (((GroundStation)instance.myFacilities[0]).TrackingShort == 0f)
-                    continue;
-
-                groundStations.Add(instance);
+                current.Add(site);
+                AddIcon(site, SiteKind.LaunchSite);
             }
-        }
 
-        /// <summary>
-        /// Caches the launchsites for later use
-        /// </summary>
-        private void CacheObjects()
-        {
-            lauchSites = LaunchSiteManager.allLaunchSites;
-            spaceCenters = SpaceCenterManager.spaceCenters.ToArray();
-
-        }
-
-
-
-        /// <summary>
-        /// Draws the groundStation icons on the map
-        /// </summary>
-        public void drawTrackingStations()
-        {
-            if (CareerUtils.isSandboxGame)
+            foreach (StaticInstance staticInstance in StaticDatabase.allStaticInstances)
             {
-                KerbalKonstructs.instance.mapShowClosed = true;
-                KerbalKonstructs.instance.mapShowOpen = true;
+                if (!IsTrackingStation(staticInstance))
+                {
+                    continue;
+                }
+                current.Add(staticInstance);
+                AddIcon(staticInstance, SiteKind.TrackingStation);
             }
 
-            if (!KerbalKonstructs.instance.mapShowGroundStation)
+            foreach (CustomSpaceCenter spaceCenter in SpaceCenterManager.spaceCenters)
+            {
+                if (spaceCenter == null || spaceCenter.staticInstance == null || spaceCenter.staticInstance.CelestialBody == null)
+                {
+                    continue;
+                }
+                current.Add(spaceCenter);
+                AddIcon(spaceCenter, SiteKind.RecoveryBase);
+            }
+
+            // sites that no longer exist
+            for (int i = iconList.Count - 1; i >= 0; i--)
+            {
+                SiteIcon icon = iconList[i];
+                if (!current.Contains(icon.site))
+                {
+                    RemoveIcon(icon);
+                }
+            }
+        }
+
+
+        private static bool IsTrackingStation(StaticInstance staticInstance)
+        {
+            if (staticInstance == null || staticInstance.CelestialBody == null)
+            {
+                return false;
+            }
+            if (staticInstance.facilityType != KKFacilityType.GroundStation && staticInstance.facilityType != KKFacilityType.TrackingStation)
+            {
+                return false;
+            }
+            if (staticInstance.Group == "KSCUpgrades" || staticInstance.myFacilities.Count == 0)
+            {
+                return false;
+            }
+            GroundStation station = staticInstance.myFacilities[0] as GroundStation;
+            return (station != null && station.TrackingShort != 0f);
+        }
+
+
+        private void AddIcon(object site, SiteKind kind)
+        {
+            if (icons.ContainsKey(site))
             {
                 return;
             }
-
-            body = PlanetariumCamera.fetch.target.GetReferenceBody();
-
-            displayingTooltip2 = false;
-
-            // Do tracking stations first
-            for (int i = 0; i < groundStations.Count; i++)
+            SiteIcon icon = new SiteIcon { kind = kind, site = site };
+            switch (kind)
             {
-                groundStation = groundStations[i];
-                float alpha = IconAlpha(groundStation.position, body);
-                if (alpha <= 0f)
-                {
-                    continue;
-                }
+                case SiteKind.LaunchSite:
+                    icon.launchSite = (KKLaunchSite)site;
+                    break;
+                case SiteKind.TrackingStation:
+                    icon.groundStation = (StaticInstance)site;
+                    break;
+                case SiteKind.RecoveryBase:
+                    icon.spaceCenter = (CustomSpaceCenter)site;
+                    break;
+            }
 
-                if (groundStation.CelestialBody != body) continue;
+            MapNode node = MapNode.Create("KK_" + kind + "_" + GetName(icon), Color.white, (int)MapIconTextures.iconSize, true, true, false);
+            node.OnUpdateVisible += delegate (MapNode n, MapNode.IconData data) { UpdateVisible(icon, data); };
+            node.OnUpdatePosition += delegate (MapNode n) { return ScaledSpace.LocalToScaledSpace(GetWorldPosition(icon)); };
+            node.OnUpdateCaption += delegate (MapNode n, MapNode.CaptionData data) { UpdateCaption(icon, data); };
+            node.OnUpdateType += delegate (MapNode n, MapNode.TypeData data) { data.oType = MapObject.ObjectType.Site; data.sType = MapNode.SiteType.LaunchSite; };
+            node.OnClick += delegate (MapNode n, Mouse.Buttons buttons) { if ((buttons & Mouse.Buttons.Left) != 0) { OnClick(icon); } };
+            icon.node = node;
 
-                isOpen = ((GroundStation)groundStation.myFacilities[0]).isOpen;
-
-
-                if (!KerbalKonstructs.instance.mapShowClosed && !isOpen)
-                {
-                    continue;
-                }
-
-                if (!KerbalKonstructs.instance.mapShowOpen && isOpen)
-                {
-                    continue;
-                }
-
-                if (groundStation.groupCenter.isHidden && !isOpen || groundStation.groupCenter.isHidden && (((GroundStation)groundStation.myFacilities[0]).OpenCost == 0))
-                {
-                    continue;
-                }
-
-				Vector3d worldPos = groundStation.CelestialBody.GetWorldSurfacePosition(groundStation.RefLatitude, groundStation.RefLongitude, groundStation.RadiusOffset);
-				Vector3d scaledSpacePos = ScaledSpace.LocalToScaledSpace(worldPos);
-				Vector3 pos = MapView.MapCamera.GetComponent<Camera>().WorldToScreenPoint(scaledSpacePos);
-
-                // Distance between camera and spawnpoint sort of
-                float fPosZ = pos.z;
-                float fRadarRadius = (12800 / fPosZ) * ((float)groundStation.CelestialBody.Radius / KerbinRadius);
-                if (fRadarRadius <= 15)
-                {
-                    continue;
-                }
-
-                Rect screenRect6 = MapIconTextures.Draw(new Vector2(pos.x, Screen.height - pos.y), MapIconTextures.TrackingStation, MapIconTextures.IsOpen(isOpen), true, alpha);
+            icons.Add(site, icon);
+            iconList.Add(icon);
+        }
 
 
-                if (screenRect6.Contains(Event.current.mousePosition) && !displayingTooltip2)
-                {
-
-
-                    var objectpos2 = groundStation.CelestialBody.transform.InverseTransformPoint(groundStation.position);
-
-                    var disObjectLat2 = KKMath.GetLatitudeInDeg(objectpos2);
-                    var disObjectLon2 = KKMath.GetLongitudeInDeg(objectpos2);
-
-                    if (disObjectLon2 < 0) disObjectLon2 = disObjectLon2 + 360;
-
-                    //Only display one tooltip at a time
-                    DisplayMapIconToolTip("Tracking Station " + "\n(Lat." + disObjectLat2.ToString("#0.00") + "/ Lon." + disObjectLon2.ToString("#0.00") + ")", pos);
-
-                    if (Event.current.type == EventType.MouseDown && Event.current.button == 0)
-                    {
-                        selectedFacility = groundStation;
-                        FacilityManager.selectedInstance = groundStation;
-                        FacilityManager.instance.Open();
-                    }
-                }
+        private void RemoveIcon(SiteIcon icon)
+        {
+            icons.Remove(icon.site);
+            iconList.Remove(icon);
+            if (icon.node != null)
+            {
+                icon.node.Terminate();
             }
         }
 
 
-        public void DrawLaunchsites()
+        /// <summary>
+        /// KSP's own site icons (launch pad, runway, Making History sites) that belong to a KK launch site open KK's menu
+        /// </summary>
+        private void HookStockSites()
         {
-            displayingTooltip = false;
-            body = PlanetariumCamera.fetch.target.GetReferenceBody();
-
-            bool isOpen = false;
-
-            // Then do launchsites
-            for (int index = 0; index < lauchSites.Length; index++)
+            foreach (SiteNode siteNode in FindObjectsOfType<SiteNode>())
             {
-                launchSite = lauchSites[index];
-                // check if we should display the site or not this is the fastst check, so it shoud be first
-                isOpen = launchSite.isOpen;
-
-                if (!KerbalKonstructs.instance.mapShowHelipads && launchSite.sitecategory == LaunchSiteCategory.Helipad)
-                    continue;
-                if (!KerbalKonstructs.instance.mapShowOther && (launchSite.sitecategory == LaunchSiteCategory.Other))
-                    continue;
-                if (!KerbalKonstructs.instance.mapShowWaterLaunch && (launchSite.sitecategory == LaunchSiteCategory.Waterlaunch))
-                    continue;
-                if (!KerbalKonstructs.instance.mapShowRocketbases && launchSite.sitecategory == LaunchSiteCategory.RocketPad)
-                    continue;
-                if (!KerbalKonstructs.instance.mapShowRunways && launchSite.sitecategory == LaunchSiteCategory.Runway)
-                    continue;
-
-                if (MiscUtils.isCareerGame())
+                if (siteNode.siteObject == null || siteNode.wayPoint == null || siteNode.wayPoint.node == null)
                 {
-                    if (!KerbalKonstructs.instance.mapShowOpen && isOpen)
-                        continue;
-                    if (!KerbalKonstructs.instance.mapShowClosed && !isOpen)
-                        continue;
+                    continue;
+                }
+                MapNode node = siteNode.wayPoint.node;
+                if (stockClickHandlers.ContainsKey(node))
+                {
+                    continue;
+                }
+                KKLaunchSite site = FindLaunchSite(siteNode.siteObject.GetName());
+                if (site == null)
+                {
+                    continue;
+                }
+                Callback<MapNode, Mouse.Buttons> handler = delegate (MapNode n, Mouse.Buttons buttons)
+                {
+                    if ((buttons & Mouse.Buttons.Left) != 0)
+                    {
+                        OpenLaunchSite(site);
+                    }
+                };
+                node.OnClick += handler;
+                stockClickHandlers.Add(node, handler);
+                stockSites.Add(site);
+            }
+        }
+
+
+        private static KKLaunchSite FindLaunchSite(string name)
+        {
+            foreach (KKLaunchSite site in LaunchSiteManager.allLaunchSites)
+            {
+                if (site != null && site.LaunchSiteName == name)
+                {
+                    return site;
+                }
+            }
+            return null;
+        }
+
+
+        private void LateUpdate()
+        {
+            for (int i = 0; i < iconList.Count; i++)
+            {
+                SiteIcon icon = iconList[i];
+                if (icon.node == null)
+                {
+                    continue;
+                }
+                icon.node.NodeUpdate();
+                ApplySprite(icon);
+            }
+        }
+
+
+        private void OnDestroy()
+        {
+            foreach (SiteIcon icon in iconList)
+            {
+                if (icon.node != null)
+                {
+                    icon.node.Terminate();
+                }
+            }
+            iconList.Clear();
+            icons.Clear();
+
+            foreach (KeyValuePair<MapNode, Callback<MapNode, Mouse.Buttons>> entry in stockClickHandlers)
+            {
+                if (entry.Key != null)
+                {
+                    entry.Key.OnClick -= entry.Value;
+                }
+            }
+            stockClickHandlers.Clear();
+            stockSites.Clear();
+
+            if (instance == this)
+            {
+                instance = null;
+            }
+        }
+
+        #endregion
+
+
+        #region icon state
+
+        /// <summary>
+        /// KSP picks the picture of a map icon by its type and only replaces it when the type changes: replace it with KK's
+        /// </summary>
+        private static void ApplySprite(SiteIcon icon)
+        {
+            if (icon.image == null)
+            {
+                if (imageField == null || !icon.node.gameObject.activeSelf)
+                {
+                    return;
+                }
+                icon.image = imageField.GetValue(icon.node) as Image;
+                if (icon.image == null)
+                {
+                    return;
+                }
+            }
+            Sprite sprite = GetSprite(GetTexture(icon));
+            if (sprite != null && icon.image.sprite != sprite)
+            {
+                icon.image.sprite = sprite;
+                icon.image.type = Image.Type.Simple;
+                icon.image.preserveAspect = true;
+            }
+        }
+
+
+        private static Sprite GetSprite(Texture texture)
+        {
+            Texture2D texture2D = texture as Texture2D;
+            if (texture2D == null)
+            {
+                return null;
+            }
+            Sprite sprite;
+            if (!sprites.TryGetValue(texture, out sprite) || sprite == null)
+            {
+                sprite = Sprite.Create(texture2D, new Rect(0, 0, texture2D.width, texture2D.height), new Vector2(0.5f, 0.5f));
+                sprites[texture] = sprite;
+            }
+            return sprite;
+        }
+
+
+        private static Texture GetTexture(SiteIcon icon)
+        {
+            switch (icon.kind)
+            {
+                case SiteKind.LaunchSite:
+                    return MapIconTextures.ForLaunchSite(icon.launchSite);
+                case SiteKind.TrackingStation:
+                    return MapIconTextures.TrackingStation;
+                default:
+                    return MapIconTextures.RecoveryBase;
+            }
+        }
+
+
+        private static CelestialBody GetBody(SiteIcon icon)
+        {
+            switch (icon.kind)
+            {
+                case SiteKind.LaunchSite:
+                    return icon.launchSite.body;
+                case SiteKind.TrackingStation:
+                    return icon.groundStation.CelestialBody;
+                default:
+                    return icon.spaceCenter.staticInstance.CelestialBody;
+            }
+        }
+
+
+        private static StaticInstance GetInstance(SiteIcon icon)
+        {
+            switch (icon.kind)
+            {
+                case SiteKind.LaunchSite:
+                    return icon.launchSite.staticInstance;
+                case SiteKind.TrackingStation:
+                    return icon.groundStation;
+                default:
+                    return icon.spaceCenter.staticInstance;
+            }
+        }
+
+
+        private static Vector3d GetWorldPosition(SiteIcon icon)
+        {
+            StaticInstance staticInstance = GetInstance(icon);
+            return GetBody(icon).GetWorldSurfacePosition(staticInstance.RefLatitude, staticInstance.RefLongitude, staticInstance.RadiusOffset);
+        }
+
+
+        private static string GetName(SiteIcon icon)
+        {
+            switch (icon.kind)
+            {
+                case SiteKind.LaunchSite:
+                    if (icon.launchSite.LaunchSiteName == "Runway")
+                    {
+                        return "KSC Runway";
+                    }
+                    if (icon.launchSite.LaunchSiteName == "LaunchPad")
+                    {
+                        return "KSC LaunchPad";
+                    }
+                    return icon.launchSite.LaunchSiteName;
+                case SiteKind.TrackingStation:
+                    return "Tracking Station";
+                default:
+                    if (icon.spaceCenter.isFromFacility)
+                    {
+                        KKFacility facility = icon.spaceCenter.staticInstance.GetFacility(KKFacilityType.RecoveryBase);
+                        return (facility != null) ? facility.FacilityName : icon.spaceCenter.SpaceCenterName;
+                    }
+                    return (icon.spaceCenter.staticInstance.launchSite != null) ? icon.spaceCenter.staticInstance.launchSite.LaunchSiteName : icon.spaceCenter.SpaceCenterName;
+            }
+        }
+
+
+        private static bool IsOpen(SiteIcon icon)
+        {
+            switch (icon.kind)
+            {
+                case SiteKind.LaunchSite:
+                    return icon.launchSite.isOpen;
+                case SiteKind.TrackingStation:
+                    return ((GroundStation)icon.groundStation.myFacilities[0]).isOpen;
+                default:
+                    return icon.spaceCenter.isOpen;
+            }
+        }
+
+
+        /// <summary>
+        /// Whether the toolbar filters, the open state and hidden groups allow the site on the map
+        /// </summary>
+        private static bool PassesFilters(SiteIcon icon, bool isOpen)
+        {
+            KerbalKonstructs kk = KerbalKonstructs.instance;
+            bool career = MiscUtils.isCareerGame();
+            if (career && ((isOpen && !kk.mapShowOpen) || (!isOpen && !kk.mapShowClosed)))
+            {
+                return false;
+            }
+
+            switch (icon.kind)
+            {
+                case SiteKind.LaunchSite:
+                    switch (icon.launchSite.sitecategory)
+                    {
+                        case LaunchSiteCategory.RocketPad:
+                            if (!kk.mapShowRocketbases) return false;
+                            break;
+                        case LaunchSiteCategory.Runway:
+                            if (!kk.mapShowRunways) return false;
+                            break;
+                        case LaunchSiteCategory.Helipad:
+                            if (!kk.mapShowHelipads) return false;
+                            break;
+                        case LaunchSiteCategory.Waterlaunch:
+                            if (!kk.mapShowWaterLaunch) return false;
+                            break;
+                        default:
+                            if (!kk.mapShowOther) return false;
+                            break;
+                    }
                     // don't show hidden bases when closed
-                    if (launchSite.LaunchSiteIsHidden && !isOpen)
-                        continue;
-                }
+                    return !(career && icon.launchSite.LaunchSiteIsHidden && !isOpen);
 
-                //   launchSitePosition = (Vector3)launchSite.lsGameObject.transform.position - MapView.MapCamera.GetComponent<Camera>().transform.position;
-                Vector3d launchSitePosition = launchSite.body.GetWorldSurfacePosition(launchSite.staticInstance.RefLatitude, launchSite.staticInstance.RefLongitude, launchSite.staticInstance.RadiusOffset);
-
-                float alpha = IconAlpha(launchSitePosition, body);
-                if (alpha <= 0f)
-                {
-                    continue;
-                }
-
-                if (launchSite.body != body) continue;
-
-                Vector3 lsPosition = MapView.MapCamera.GetComponent<Camera>().WorldToScreenPoint(ScaledSpace.LocalToScaledSpace(launchSitePosition));
-
-                // Distance between camera and spawnpoint sort of
-                float fPosZ = lsPosition.z;
-
-                float fRadarRadius = (12800 / fPosZ) * ((float)launchSite.body.Radius / KerbinRadius);
-                if (fRadarRadius <= 15)
-                {
-                    continue;
-                }
-
-                // own icons (LaunchSiteIcon) keep their colors when open
-                screenRect = MapIconTextures.Draw(new Vector2(lsPosition.x, Screen.height - lsPosition.y), MapIconTextures.ForLaunchSite(launchSite), MapIconTextures.IsOpen(isOpen), launchSite.icon == null, alpha);
-
-                // Tooltip
-                if (!displayingTooltip && screenRect.Contains(Event.current.mousePosition))
-                {
-                    //Only display one tooltip at a time
-                    string sToolTip = "";
-                    sToolTip = launchSite.LaunchSiteName;
-                    if (launchSite.LaunchSiteName == "Runway") sToolTip = "KSC Runway";
-                    if (launchSite.LaunchSiteName == "LaunchPad") sToolTip = "KSC LaunchPad";
-                    DisplayMapIconToolTip(sToolTip, lsPosition);
-
-                    // Select a base by clicking on the icon
-                    if (Event.current.type == EventType.MouseDown && Event.current.button == 0)
+                case SiteKind.TrackingStation:
+                    if (!kk.mapShowGroundStation)
                     {
-                        MapIconSelector.Close();
-                        MapIconSelector.selectedSite = launchSite;
-                        MapIconSelector.useLaunchSite = true;
-                        MapIconSelector.Open();
-                        NavGuidanceSystem.setTargetSite(launchSite);
+                        return false;
                     }
-                }
+                    GroupCenter group = icon.groundStation.groupCenter;
+                    GroundStation station = (GroundStation)icon.groundStation.myFacilities[0];
+                    return !(group != null && group.isHidden && (!isOpen || station.OpenCost == 0));
+
+                default:
+                    if (!kk.mapShowRecovery)
+                    {
+                        return false;
+                    }
+                    GroupCenter centerGroup = icon.spaceCenter.staticInstance.groupCenter;
+                    return !(centerGroup != null && centerGroup.isHidden && !isOpen);
             }
         }
 
 
-        private void DrawSpaceCenters()
+        private static void UpdateVisible(SiteIcon icon, MapNode.IconData data)
         {
-            if (!KerbalKonstructs.instance.mapShowRecovery)
-                return;
-
-            body = PlanetariumCamera.fetch.target.GetReferenceBody();
-
-            displayingTooltip2 = false;
-
-            // Do tracking stations first
-            foreach (CustomSpaceCenter customSpaceCenter in spaceCenters)
+            data.visible = false;
+            if (!MapView.MapIsEnabled || KerbalKonstructs.instance == null || PlanetariumCamera.Camera == null)
             {
-                float alpha = IconAlpha(customSpaceCenter.gameObject.transform.position, body);
-                if (alpha <= 0f)
-                {
-                    continue;
-                }
+                return;
+            }
 
-                if (customSpaceCenter.staticInstance.CelestialBody != body) continue;
+            bool isOpen = IsOpen(icon);
+            if (!PassesFilters(icon, isOpen))
+            {
+                return;
+            }
 
-                cscIsOpen = customSpaceCenter.isOpen;
+            // only near enough to the site's planet, on every planet
+            CelestialBody body = GetBody(icon);
+            Vector3d worldPosition = GetWorldPosition(icon);
+            Vector3d cameraPosition = ScaledSpace.ScaledToLocalSpace(PlanetariumCamera.Camera.transform.position);
+            if ((cameraPosition - worldPosition).magnitude > body.Radius * showDistanceInRadii)
+            {
+                return;
+            }
 
+            // KSP fades icons behind a planet (MAPNODE_BEHINDBODY_OPACITY); hidden ones shouldn't react to the mouse either
+            if (occludedIcons == OccludedIcons.Hide && Vector3d.Angle(cameraPosition - worldPosition, body.position - worldPosition) <= 90)
+            {
+                return;
+            }
 
-                if ((!cscIsOpen && !KerbalKonstructs.instance.mapShowClosed) || (cscIsOpen && !KerbalKonstructs.instance.mapShowOpen))
-                {
-                    continue;
-                }
-
-                if ((customSpaceCenter.staticInstance.groupCenter != null) && (customSpaceCenter.staticInstance.groupCenter.isHidden && !cscIsOpen))
-                {
-                    continue;
-                }
-
-
-				Vector3d worldPos = body.GetWorldSurfacePosition(customSpaceCenter.staticInstance.RefLatitude, customSpaceCenter.staticInstance.RefLongitude, customSpaceCenter.staticInstance.RadiusOffset);
-				Vector3 pos = MapView.MapCamera.GetComponent<Camera>().WorldToScreenPoint(ScaledSpace.LocalToScaledSpace(worldPos));
-
-                // Distance between camera and spawnpoint sort of
-                float fPosZ = pos.z;
-                float fRadarRadius = (12800 / fPosZ) * ((float)body.Radius / KerbinRadius);
-                if (fRadarRadius <= 15)
-                {
-                    continue;
-                }
-
-                Rect screenRect6 = MapIconTextures.Draw(new Vector2(pos.x, Screen.height - pos.y), MapIconTextures.RecoveryBase, MapIconTextures.IsOpen(cscIsOpen), true, alpha);
-
-                if (screenRect6.Contains(Event.current.mousePosition) && !displayingTooltip2)
-                {
+            data.visible = true;
+            bool open = MapIconTextures.IsOpen(isOpen);
+            bool tint = (icon.kind != SiteKind.LaunchSite || icon.launchSite.icon == null);
+            data.color = open ? (tint ? MapIconTextures.openColor : Color.white) : MapIconTextures.closedColor;
+        }
 
 
-                    var objectpos2 = customSpaceCenter.staticInstance.CelestialBody.transform.InverseTransformPoint(customSpaceCenter.gameObject.transform.position);
+        private static void UpdateCaption(SiteIcon icon, MapNode.CaptionData data)
+        {
+            data.Header = GetName(icon);
+            if (icon.kind == SiteKind.LaunchSite)
+            {
+                data.captionLine1 = GetBody(icon).bodyDisplayName.LocalizeRemoveGender();
+                return;
+            }
+            StaticInstance staticInstance = GetInstance(icon);
+            double longitude = staticInstance.RefLongitude;
+            if (longitude < 0)
+            {
+                longitude += 360;
+            }
+            data.captionLine1 = "Lat. " + staticInstance.RefLatitude.ToString("#0.00") + " / Lon. " + longitude.ToString("#0.00");
+        }
 
-                    var disObjectLat2 = KKMath.GetLatitudeInDeg(objectpos2);
-                    var disObjectLon2 = KKMath.GetLongitudeInDeg(objectpos2);
+        #endregion
 
-                    if (disObjectLon2 < 0)
-                        disObjectLon2 = disObjectLon2 + 360;
 
-                    //Only display one tooltip at a time
-                    if (customSpaceCenter.isFromFacility)
+        #region site menu
+
+        private static void OnClick(SiteIcon icon)
+        {
+            switch (icon.kind)
+            {
+                case SiteKind.LaunchSite:
+                    OpenLaunchSite(icon.launchSite);
+                    break;
+                case SiteKind.TrackingStation:
+                    FacilityManager.selectedInstance = icon.groundStation;
+                    FacilityManager.instance.Open();
+                    break;
+                default:
+                    CustomSpaceCenter spaceCenter = icon.spaceCenter;
+                    MapIconSelector.Close();
+                    if (spaceCenter.isFromFacility)
                     {
-                        DisplayMapIconToolTip(customSpaceCenter.staticInstance.GetFacility(KKFacilityType.RecoveryBase).FacilityName + "\n(Lat." + disObjectLat2.ToString("#0.00") + "/ Lon." + disObjectLon2.ToString("#0.00") + ")", pos);
+                        MapIconSelector.useLaunchSite = false;
+                        MapIconSelector.staticInstance = spaceCenter.staticInstance;
                     }
                     else
                     {
-                        DisplayMapIconToolTip(customSpaceCenter.staticInstance.launchSite.LaunchSiteName + "\n(Lat." + disObjectLat2.ToString("#0.00") + "/ Lon." + disObjectLon2.ToString("#0.00") + ")", pos);
+                        MapIconSelector.selectedSite = spaceCenter.staticInstance.launchSite;
+                        MapIconSelector.useLaunchSite = true;
                     }
-
-                    if (Event.current.type == EventType.MouseDown && Event.current.button == 0)
-                    {
-                        if (customSpaceCenter.isFromFacility)
-                        {
-                            MapIconSelector.Close();
-                            MapIconSelector.useLaunchSite = false;
-                            MapIconSelector.staticInstance = customSpaceCenter.staticInstance;
-                            MapIconSelector.Open();
-
-                        }
-                        else
-                        {
-                            MapIconSelector.Close();
-                            MapIconSelector.selectedSite = customSpaceCenter.staticInstance.launchSite;
-                            MapIconSelector.useLaunchSite = true;
-                            MapIconSelector.Open();
-
-                        }
-                    }
-                }
+                    MapIconSelector.Open();
+                    break;
             }
-
         }
 
 
-        private bool IsOccluded(Vector3d loc, CelestialBody body)
+        private static void OpenLaunchSite(KKLaunchSite site)
         {
-            Vector3d camPos = ScaledSpace.ScaledToLocalSpace(PlanetariumCamera.Camera.transform.position);
-
-            if (Vector3d.Angle(camPos - loc, body.position - loc) > 90)
-                return false;
-
-            return true;
+            MapIconSelector.Close();
+            MapIconSelector.selectedSite = site;
+            MapIconSelector.useLaunchSite = true;
+            MapIconSelector.Open();
+            NavGuidanceSystem.setTargetSite(site);
         }
 
-
-        public void DisplayMapIconToolTip(string sitename, Vector3 pos)
-        {
-            displayingTooltip = true;
-            GUI.Label(new Rect(pos.x + MapIconTextures.iconSize / 2f + 4f, (Screen.height - pos.y) - MapIconTextures.iconSize / 2f, 210, 40), sitename);
-        }
-
-
-
+        #endregion
     }
-
 }
