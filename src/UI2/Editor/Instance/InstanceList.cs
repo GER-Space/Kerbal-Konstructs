@@ -159,21 +159,7 @@ namespace KerbalKonstructs.UI2
             {
                 return null;
             }
-            switch (site.sitecategory)
-            {
-                case LaunchSiteCategory.Runway:
-                    return UIMain.runWayIcon;
-                case LaunchSiteCategory.Helipad:
-                    return UIMain.heliPadIcon;
-                case LaunchSiteCategory.RocketPad:
-                    return UIMain.VABIcon;
-                case LaunchSiteCategory.Waterlaunch:
-                    return UIMain.waterLaunchIcon;
-                case LaunchSiteCategory.Other:
-                    return UIMain.ANYIcon;
-                default:
-                    return null;
-            }
+            return Modules.MapIconTextures.ForCategory(site.sitecategory);
         }
 
 
