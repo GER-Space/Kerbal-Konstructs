@@ -12,7 +12,8 @@
 </defs>
 <g filter="url(#halo)"><g fill="url(#g)" stroke="#1c1c1c" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
   <path d="M32 8 L68 8 L94 92 L6 92 Z"/>
-  <path d="M50 14 L50 22 M50 30 L50 38 M50 46 L50 54" fill="none" stroke-width="4"/>
-  <path d="M18 70 L26 70 L22 86 L12 86 Z M32 70 L40 70 L39 86 L29 86 Z M60 70 L68 70 L71 86 L61 86 Z M74 70 L82 70 L88 86 L78 86 Z" fill="#1c1c1c" stroke-width="1"/>
+  <path d="M36 14 L64 14 L86 86 L14 86 Z" fill="#2a2a2a" stroke="none"/>
+  <path d="M50 20 L50 28 M50 36 L50 44 M50 52 L50 60" fill="none" stroke="#ffffff" stroke-width="4"/>
+  <path d="M22 70 L29 70 L26 82 L18 82 Z M35 70 L42 70 L41 82 L33 82 Z M58 70 L65 70 L67 82 L59 82 Z M71 70 L78 70 L82 82 L74 82 Z" fill="url(#g)" stroke="none"/>
 </g></g>
 </svg>
