@@ -10,6 +10,7 @@ namespace KerbalKonstructs.UI2
     /// Extra controls for UI2 (PopupDialog) windows:
     /// - Switch: an on/off switch instead of a toggle / radio button, always showing the current value
     /// - RepeatButton: a button that acts every frame while it is held down (like GUILayout.RepeatButton)
+    /// - IconToggle: a button with an icon that has one color when on and another when off
     /// Create them while building the content, then call ApplyControls(content) after the dialog was spawned.
     /// </summary>
     internal static class KKControls
@@ -22,6 +23,17 @@ namespace KerbalKonstructs.UI2
 
         private static Dictionary<DialogGUIBase, SwitchInfo> pendingSwitches = new Dictionary<DialogGUIBase, SwitchInfo>();
         private static Dictionary<DialogGUIBase, Callback> pendingRepeats = new Dictionary<DialogGUIBase, Callback>();
+        private static Dictionary<DialogGUIBase, IconToggleInfo> pendingIconToggles = new Dictionary<DialogGUIBase, IconToggleInfo>();
+        private static Dictionary<Texture2D, Sprite> iconSprites = new Dictionary<Texture2D, Sprite>();
+
+        private class IconToggleInfo
+        {
+            internal Texture2D icon;
+            internal Func<bool> getValue;
+            internal float iconSize;
+            internal Color onColor;
+            internal Color offColor;
+        }
 
         private static Sprite switchOnSprite = null;
         private static Sprite switchOffSprite = null;
@@ -38,6 +50,21 @@ namespace KerbalKonstructs.UI2
         {
             DialogGUIButton button = new DialogGUIButton("", delegate { setValue(!getValue()); }, switchWidth, switchHeight, false);
             pendingSwitches[button] = new SwitchInfo { getValue = getValue, setValue = setValue };
+            return button;
+        }
+
+
+        /// <summary>
+        /// A normal button with a (white) icon on it that shows getValue(): tinted onColor when on, offColor when off,
+        /// also when the value is changed elsewhere. Clicking it calls setValue(!getValue()).
+        /// </summary>
+        internal static DialogGUIButton IconToggle(Texture2D icon, Func<bool> getValue, Action<bool> setValue, float size, Color onColor, Color offColor)
+        {
+            DialogGUIButton button = new DialogGUIButton("", delegate { setValue(!getValue()); }, size, size, false);
+            if (icon != null)
+            {
+                pendingIconToggles[button] = new IconToggleInfo { icon = icon, getValue = getValue, iconSize = size - 6f, onColor = onColor, offColor = offColor };
+            }
             return button;
         }
 
@@ -81,6 +108,13 @@ namespace KerbalKonstructs.UI2
             {
                 pendingSwitches.Remove(item);
                 SetupSwitch(item, switchInfo);
+            }
+
+            IconToggleInfo toggleInfo;
+            if (pendingIconToggles.TryGetValue(item, out toggleInfo))
+            {
+                pendingIconToggles.Remove(item);
+                SetupIconToggle(item, toggleInfo);
             }
 
             Callback holdAction;
@@ -146,6 +180,50 @@ namespace KerbalKonstructs.UI2
         }
 
 
+        private static void SetupIconToggle(DialogGUIBase item, IconToggleInfo info)
+        {
+            if (item.uiItem == null)
+            {
+                return;
+            }
+            Sprite sprite;
+            if (!iconSprites.TryGetValue(info.icon, out sprite) || sprite == null)
+            {
+                sprite = Sprite.Create(info.icon, new Rect(0, 0, info.icon.width, info.icon.height), new Vector2(0.5f, 0.5f));
+                iconSprites[info.icon] = sprite;
+            }
+
+            // the icon sits on top of the normal button background
+            GameObject iconObject = new GameObject("KKToggleIcon", typeof(RectTransform));
+            RectTransform rect = (RectTransform)iconObject.transform;
+            rect.SetParent(item.uiItem.transform, false);
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = Vector2.zero;
+            rect.sizeDelta = new Vector2(info.iconSize, info.iconSize);
+            UnityEngine.UI.LayoutElement layout = iconObject.AddComponent<UnityEngine.UI.LayoutElement>();
+            layout.ignoreLayout = true;
+            UnityEngine.UI.Image image = iconObject.AddComponent<UnityEngine.UI.Image>();
+            image.sprite = sprite;
+            image.preserveAspect = true;
+            image.raycastTarget = false;
+
+            KKIconToggleView view = item.uiItem.AddComponent<KKIconToggleView>();
+            view.image = image;
+            view.button = item.uiItem.GetComponent<UnityEngine.UI.Button>();
+            view.getValue = info.getValue;
+            view.onColor = info.onColor;
+            view.offColor = info.offColor;
+            view.Refresh();
+
+            TMPro.TextMeshProUGUI text = item.uiItem.GetComponentInChildren<TMPro.TextMeshProUGUI>(true);
+            if (text != null)
+            {
+                text.text = "";
+            }
+        }
+
+
         private static Sprite GetSwitchSprite(bool on)
         {
             if (on)
@@ -197,6 +275,42 @@ namespace KerbalKonstructs.UI2
             if (image.sprite != wanted)
             {
                 image.sprite = wanted;
+            }
+        }
+
+        private void Update()
+        {
+            Refresh();
+        }
+    }
+
+
+    /// <summary>
+    /// Shows the state of an icon toggle every frame: the icon in the on or off color, faded when disabled.
+    /// </summary>
+    internal class KKIconToggleView : MonoBehaviour
+    {
+        internal Color onColor = Color.white;
+        internal Color offColor = Color.grey;
+
+        internal UnityEngine.UI.Image image;
+        internal UnityEngine.UI.Button button;
+        internal Func<bool> getValue;
+
+        internal void Refresh()
+        {
+            if (image == null || getValue == null)
+            {
+                return;
+            }
+            Color wanted = getValue() ? onColor : offColor;
+            if (button != null && !button.interactable)
+            {
+                wanted.a *= 0.4f;
+            }
+            if (image.color != wanted)
+            {
+                image.color = wanted;
             }
         }
 
