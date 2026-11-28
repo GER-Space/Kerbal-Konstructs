@@ -9,7 +9,7 @@ namespace KerbalKonstructs.Modules
 {
     /// <summary>
     /// The map icon toolbar (UI2): switches which kinds of sites are shown on the map. The buttons use the map icons,
-    /// amber when the kind is shown and grey when it is hidden, like open and closed sites on the map.
+    /// white when the kind is shown and grey when it is hidden.
     /// Whether it is open is saved (KerbalKonstructs.mapShowToolbar), so it opens again when you come back to the map view.
     /// </summary>
     internal static class MapIconManager
@@ -34,7 +34,7 @@ namespace KerbalKonstructs.Modules
         // top left, where the old toolbar was
         private static readonly Vector2 defaultPosition = new Vector2(0.4f, 0.93f);
 
-        // hidden kinds a bit fainter than closed sites on the map, so on and off are easy to tell apart
+        private static readonly Color onColor = Color.white;
         private static readonly Color offColor = new Color(0.45f, 0.45f, 0.45f, 0.6f);
 
         private static Texture2D Icon(string name)
@@ -45,7 +45,7 @@ namespace KerbalKonstructs.Modules
 
         private static DialogGUIButton Toggle(string iconName, string tooltip, Func<bool> getValue, Action<bool> setValue)
         {
-            DialogGUIButton button = KKControls.IconToggle(Icon(iconName), getValue, setValue, buttonSize, MapIconTextures.openColor, offColor);
+            DialogGUIButton button = KKControls.IconToggle(Icon(iconName), getValue, setValue, buttonSize, onColor, offColor);
             button.tooltipText = tooltip;
             return button;
         }
