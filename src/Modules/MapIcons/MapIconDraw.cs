@@ -30,7 +30,8 @@ namespace KerbalKonstructs.Modules
         static StaticInstance selectedFacility = null;
 
         /// <summary>
-        /// What happens with icons behind the planet: hidden, half transparent (like the stock icons) or shown normally
+        /// What happens with icons behind the planet: hidden, half transparent (like the stock icons) or shown normally.
+        /// KSP's own map icons follow this setting too (StockMapNodePatch).
         /// </summary>
         internal enum OccludedIcons
         {
@@ -39,7 +40,6 @@ namespace KerbalKonstructs.Modules
             Show = 2
         }
 
-        private const float occludedAlpha = 0.5f;
 
         internal static OccludedIcons occludedIcons
         {
@@ -64,7 +64,8 @@ namespace KerbalKonstructs.Modules
             {
                 return 1f;
             }
-            return (mode == OccludedIcons.Fade) ? occludedAlpha : 0f;
+            // half transparent: the same opacity as KSP's own icons behind the planet (KSP setting, 0.5 by default)
+            return (mode == OccludedIcons.Fade) ? GameSettings.MAPNODE_BEHINDBODY_OPACITY : 0f;
         }
 
         private static List<StaticInstance> groundStations;

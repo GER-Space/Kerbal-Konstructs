@@ -61,6 +61,10 @@
 			<HintPath>$(KSPRoot)\KSP_x64_Data\Managed\Assembly-CSharp-firstpass.dll</HintPath>
 			<Private>False</Private>
 		</Reference>
+		<Reference Include="0Harmony">
+			<HintPath>$(KSPRoot)\GameData\000_Harmony\0Harmony.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
 		<Reference Include="CustomPreLaunchChecks">
 			<HintPath>$(KSPRoot)\GameData\CustomPreLaunchChecks\CustomPreLaunchChecks.dll</HintPath>
 			<Private>False</Private>
@@ -219,6 +223,7 @@
 		<Compile Include="Modules\MapIcons\MapIconSelector.cs" />
 		<Compile Include="Modules\MapIcons\MapIconDraw.cs" />
 		<Compile Include="Modules\MapIcons\MapIconTextures.cs" />
+		<Compile Include="Modules\MapIcons\StockMapNodePatch.cs" />
 		<Compile Include="Modules\RemoteNet\ConnectionManager.cs" />
 		<Compile Include="Modules\RemoteNet\KKCommNetHome.cs" />
 		<Compile Include="UI2\Editor\EditorModeSelector.cs" />

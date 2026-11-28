@@ -205,6 +205,8 @@ namespace KerbalKonstructs
             GameEvents.OnMapExited.Add(MapIconDraw.instance.Close);
             // GameEvents can't take static methods (their target is null): use instance methods
             GameEvents.OnMapEntered.Add(OnMapEnteredToolbar);
+            // KSP's own map icons follow KK's setting for icons behind the planet
+            StockMapNodePatch.Apply();
             GameEvents.OnMapExited.Add(OnMapExitedToolbar);
             GameEvents.OnGameDatabaseLoaded.Add(OnGameDatabaseLoaded);
             GameEvents.onVesselGoOffRails.Add(FixWaterLaunch);
