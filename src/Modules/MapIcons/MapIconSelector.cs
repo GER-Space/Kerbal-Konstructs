@@ -18,6 +18,7 @@ namespace KerbalKonstructs.UI
     /// - "Create waypoint" always
     /// KSP's own site icons open it too: those that belong to a KK launch site like KK's icons, the others (e.g. the KSC)
     /// with their name and "Create waypoint".
+    /// Like the part action window, a grey line runs from the window to the site's icon (KKSiteLine).
     /// </summary>
     internal static class MapIconSelector
     {
@@ -232,6 +233,33 @@ namespace KerbalKonstructs.UI
             dialog = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), options, false, null, false);
             KKWindowDrag.Attach(dialog);
             ApplyLook();
+
+            KKSiteLine line = dialog.gameObject.AddComponent<KKSiteLine>();
+            line.worldPosition = SiteWorldPosition();
+        }
+
+
+        /// <summary>
+        /// Where the site is, for the line to its icon
+        /// </summary>
+        private static Func<Vector3d> SiteWorldPosition()
+        {
+            if (stockSite != null)
+            {
+                FinePrint.Waypoint wayPoint = stockSite;
+                CelestialBody body = FlightGlobals.GetBodyByName(wayPoint.celestialName);
+                if (body == null)
+                {
+                    return null;
+                }
+                return delegate { return body.GetWorldSurfacePosition(wayPoint.latitude, wayPoint.longitude, wayPoint.altitude); };
+            }
+            StaticInstance instance = useLaunchSite ? selectedSite.staticInstance : staticInstance;
+            if (instance == null || instance.CelestialBody == null)
+            {
+                return null;
+            }
+            return delegate { return instance.CelestialBody.GetWorldSurfacePosition(instance.RefLatitude, instance.RefLongitude, instance.RadiusOffset); };
         }
 
 
@@ -527,5 +555,86 @@ namespace KerbalKonstructs.UI
         }
 
         #endregion
+    }
+
+
+    /// <summary>
+    /// The grey line from the site window to the site's map icon, like the line of KSP's part action window. It lies
+    /// behind the window, so it starts at the window's edge, and follows the window and the map camera every frame.
+    /// </summary>
+    internal class KKSiteLine : MonoBehaviour
+    {
+        private static readonly Color lineColor = new Color(0.72f, 0.72f, 0.72f, 0.85f);
+        private const float lineWidth = 2f;
+
+        internal Func<Vector3d> worldPosition;
+
+        private RectTransform window;
+        private RectTransform parent;
+        private Canvas canvas;
+        private RectTransform line;
+        private Image lineImage;
+
+        private void Start()
+        {
+            window = transform as RectTransform;
+            parent = (window != null) ? window.parent as RectTransform : null;
+            canvas = GetComponentInParent<Canvas>();
+            if (window == null || parent == null || canvas == null)
+            {
+                enabled = false;
+                return;
+            }
+            GameObject lineObject = new GameObject("KKSiteLine", typeof(RectTransform));
+            line = (RectTransform)lineObject.transform;
+            line.SetParent(parent, false);
+            // behind the window
+            line.SetSiblingIndex(window.GetSiblingIndex());
+            line.pivot = new Vector2(0.5f, 0.5f);
+            line.anchorMin = line.anchorMax = new Vector2(0.5f, 0.5f);
+            lineImage = lineObject.AddComponent<Image>();
+            lineImage.color = lineColor;
+            lineImage.raycastTarget = false;
+        }
+
+        private void LateUpdate()
+        {
+            if (line == null)
+            {
+                return;
+            }
+            bool show = false;
+            if (worldPosition != null && MapView.MapIsEnabled && PlanetariumCamera.Camera != null)
+            {
+                Vector3 iconScreen = PlanetariumCamera.Camera.WorldToScreenPoint(ScaledSpace.LocalToScaledSpace(worldPosition()));
+                Camera uiCamera = (canvas.renderMode == RenderMode.ScreenSpaceOverlay) ? null : canvas.worldCamera;
+                Vector2 windowScreen = RectTransformUtility.WorldToScreenPoint(uiCamera, window.TransformPoint(window.rect.center));
+                Vector2 from, to;
+                if (iconScreen.z > 0f &&
+                    RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, windowScreen, uiCamera, out from) &&
+                    RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, iconScreen, uiCamera, out to))
+                {
+                    // the line's anchor is the parent's center: positions relative to it
+                    Vector2 center = parent.rect.center;
+                    Vector2 delta = to - from;
+                    line.anchoredPosition = (from + to) / 2f - center;
+                    line.sizeDelta = new Vector2(delta.magnitude, lineWidth);
+                    line.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg);
+                    show = true;
+                }
+            }
+            if (lineImage.enabled != show)
+            {
+                lineImage.enabled = show;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (line != null)
+            {
+                Destroy(line.gameObject);
+            }
+        }
     }
 }
