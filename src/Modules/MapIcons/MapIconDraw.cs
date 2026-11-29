@@ -24,28 +24,47 @@ namespace KerbalKonstructs.Modules
     /// </summary>
     internal class MapIconDraw : MonoBehaviour
     {
-        /// <summary>
-        /// What happens with icons behind the planet: hidden, half transparent (like the stock icons) or shown normally.
-        /// It is KSP's own setting for map icons behind a planet (GameSettings.MAPNODE_BEHINDBODY_OPACITY: 0, 0.5, 1),
-        /// so KK's and KSP's icons always behave the same (StockMapNodes).
-        /// </summary>
-        internal enum OccludedIcons
-        {
-            Hide = 0,
-            Fade = 1,
-            Show = 2
-        }
+        // MapNode copies GameSettings.MAPNODE_BEHINDBODY_OPACITY into this private field when it is created
+        private static readonly FieldInfo behindBodyOpacityField = typeof(MapNode).GetField("behindBodyOpacity", BindingFlags.Instance | BindingFlags.NonPublic);
 
-        internal static OccludedIcons occludedIcons
+        /// <summary>
+        /// The opacity of map icons behind a planet (0 hidden, 1 shown): KSP's own public setting
+        /// GameSettings.MAPNODE_BEHINDBODY_OPACITY, set with the slider of the map icon toolbar, so KK's and KSP's icons
+        /// behave the same. Map icons that already exist get a new value through reflection, new ones read the setting.
+        /// SaveBehindBodyOpacity writes it to settings.cfg.
+        /// </summary>
+        internal static float BehindBodyOpacity
         {
             get
             {
-                return StockMapNodes.OccludedIconsFromOpacity(GameSettings.MAPNODE_BEHINDBODY_OPACITY);
+                return GameSettings.MAPNODE_BEHINDBODY_OPACITY;
             }
             set
             {
-                StockMapNodes.SetBehindBodyOpacity(StockMapNodes.OpacityFromOccludedIcons(value));
+                float opacity = Mathf.Clamp01(value);
+                GameSettings.MAPNODE_BEHINDBODY_OPACITY = opacity;
+                if (behindBodyOpacityField == null)
+                {
+                    return;
+                }
+                foreach (MapNode node in MapNode.AllMapNodes)
+                {
+                    if (node != null)
+                    {
+                        behindBodyOpacityField.SetValue(node, opacity);
+                    }
+                }
             }
+        }
+
+        /// <summary>
+        /// At 0 site icons behind a planet are switched off completely: KSP would still show them while hovered
+        /// </summary>
+        internal static bool HideBehindBody => BehindBodyOpacity <= 0.001f;
+
+        internal static void SaveBehindBodyOpacity()
+        {
+            GameSettings.SaveSettings();
         }
 
         // icons of a planet are shown while the camera is closer than this many planet radii
@@ -600,7 +619,7 @@ namespace KerbalKonstructs.Modules
             {
                 return false;
             }
-            if (occludedIcons == OccludedIcons.Hide && Vector3d.Angle(cameraPosition - worldPosition, body.position - worldPosition) <= 90)
+            if (HideBehindBody && Vector3d.Angle(cameraPosition - worldPosition, body.position - worldPosition) <= 90)
             {
                 return false;
             }
