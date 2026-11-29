@@ -12,6 +12,8 @@ namespace KerbalKonstructs.Modules
     /// white when the kind is shown and grey when it is hidden.
     /// Whether it is open is saved (KerbalKonstructs.mapShowToolbar), so it opens again when you come back to the map view.
     /// The last button opens a slider for the opacity of map icons behind a planet (KSP's own setting, MapIconDraw).
+    /// In the tracking station the buttons sit in KSP's filter bar instead (TrackingStationMapIconBar), so the window
+    /// isn't shown there.
     /// </summary>
     internal static class MapIconManager
     {
@@ -95,7 +97,10 @@ namespace KerbalKonstructs.Modules
         private static bool opacityChanged = false;
 
 
-        private static void ToggleOpacitySlider()
+        internal static bool IsOpacitySliderOpen => opacityDialog != null;
+
+
+        internal static void ToggleOpacitySlider()
         {
             if (opacityDialog != null)
             {
@@ -170,7 +175,7 @@ namespace KerbalKonstructs.Modules
 
         private static void Spawn()
         {
-            if (dialog != null)
+            if (dialog != null || TrackingStationMapIconBar.IsActive)
             {
                 return;
             }
@@ -253,7 +258,10 @@ namespace KerbalKonstructs.Modules
             if (KerbalKonstructs.instance != null && KerbalKonstructs.instance.mapShowToolbar)
             {
                 Spawn();
-                ToolbarController.SetButtonState(true);
+                if (dialog != null)
+                {
+                    ToolbarController.SetButtonState(true);
+                }
             }
         }
 
