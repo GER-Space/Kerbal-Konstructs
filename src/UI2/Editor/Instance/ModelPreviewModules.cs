@@ -7,7 +7,7 @@ using UnityEngine;
 namespace KerbalKonstructs.UI2
 {
     /// <summary>
-    /// Applies the look of a model's AdvancedTextures, GrassColor2 and GrasColor modules to a
+    /// Applies the look of a model's AdvancedTextures, GrassColor2 and KKTerrain modules to a
     /// preview copy of the model (see ModelPreviewRenderer).
     /// The real modules need a placed static (its body, position and group), so they can't run on a
     /// preview. This does the same material changes from the module settings in the model config,
@@ -49,9 +49,6 @@ namespace KerbalKonstructs.UI2
                         // off the planet there is no terrain to look like: the preview shows the grass as GrassColor2 does
                         case "KKTerrain":
                             ApplyGrassColor2(model, module.moduleFields, previewMeshes, ownMaterials, createdMaterials);
-                            break;
-                        case "GrasColor":
-                            ApplyGrasColor(module.moduleFields, previewMeshes, ownMaterials, createdMaterials);
                             break;
                     }
                 }
@@ -298,46 +295,6 @@ namespace KerbalKonstructs.UI2
                 material.SetFloat("_TarmacGrayScale", GetBool(fields, "DefaultTarmacTextureGray", false) ? 1f : 0f);
                 material.SetFloat("_ThirdTextureGrayScale", GetBool(fields, "DefaultThirdTextureGray", false) ? 1f : 0f);
                 material.SetFloat("_FourthTextureGrayScale", GetBool(fields, "DefaultFourthTextureGray", false) ? 1f : 0f);
-            }
-        }
-
-
-        /// <summary>
-        /// (like the legacy GrasColor module, with the default grass color)
-        /// </summary>
-        private static void ApplyGrasColor(Dictionary<string, string> fields, GameObject root, HashSet<Renderer> ownMaterials, List<Material> createdMaterials)
-        {
-            string grasMeshName = GetField(fields, "GrasMeshName", null);
-            if (string.IsNullOrEmpty(grasMeshName))
-            {
-                return;
-            }
-            Shader shader = KKGraphics.GetShader("KK/Diffuse_Multiply_Random");
-            Texture2D texture = KKGraphics.GetTexture(GetField(fields, "GrasTextureImage", "BUILTIN:/terrain_grass00_new"), false, 0, true);
-            string normalMapName = GetField(fields, "GrasTextureNormalMap", null);
-            Texture2D normalMap = string.IsNullOrEmpty(normalMapName) ? null : KKGraphics.GetTexture(normalMapName, true, 0, true);
-
-            foreach (Renderer renderer in RenderersNamed(root, grasMeshName))
-            {
-                Material[] materials = GetOwnMaterials(renderer, ownMaterials, createdMaterials);
-                if (materials.Length == 0 || materials[0] == null)
-                {
-                    continue;
-                }
-                Material material = materials[0];
-                if (shader != null)
-                {
-                    material.shader = shader;
-                }
-                material.SetColor("_Color", GrassColor2.defaultColor);
-                if (texture != null)
-                {
-                    material.mainTexture = texture;
-                    if (normalMap != null)
-                    {
-                        material.SetTexture("_BumpMap", normalMap);
-                    }
-                }
             }
         }
     }

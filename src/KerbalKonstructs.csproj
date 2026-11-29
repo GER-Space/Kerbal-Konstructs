@@ -165,7 +165,6 @@
 		<Compile Include="Core\StaticObjects\StaticModules\Destructable\Destructable.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\DishAnimate\DishAnimate.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\FlagDecal\FlagDecal.cs" />
-		<Compile Include="Core\StaticObjects\StaticModules\GrassColor\GrasColor.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\GrassColor\GrassColor2.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\GrassColor\GrassColorUtils.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\GrassColor\KKTerrainShader.cs" />
@@ -178,8 +177,6 @@
 		<Compile Include="Core\StaticObjects\StaticModules\Water\WaterSurface.cs" />
 		<Compile Include="UI2\Editor\Group\GroupEditor.cs" />
 		<Compile Include="UI2\Editor\Group\GroupSelectorUI.cs" />
-		<Compile Include="UI2\Editor\Instance\GrassColorPresetUI.cs" />
-		<Compile Include="UI2\Editor\Instance\GrassEditorLegacy.cs" />
 		<Compile Include="UI2\Editor\Instance\GrassColorPresetUI2.cs" />
 		<Compile Include="UI2\Editor\Instance\VariantSelector.cs" />
 		<Compile Include="Editor\KKEditorLogic.cs" />

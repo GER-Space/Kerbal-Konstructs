@@ -51,7 +51,6 @@ namespace KerbalKonstructs.UI2
         // Switches
         public bool enableColliders = false;
 
-        public static bool grasColorEnabled = false;
         public static bool grassColor2Enabled = false;
 
         // Holders
@@ -178,7 +177,6 @@ namespace KerbalKonstructs.UI2
             SetupVectors();
             SetupGizmo();
 
-            grasColorEnabled = (selectedInstance.mesh.GetComponent<GrasColor>() != null);
             grassColor2Enabled = (selectedInstance.mesh.GetComponent<GrassColor2>() != null);
 
             origCenter = selectedInstance.groupCenter;
@@ -337,7 +335,7 @@ namespace KerbalKonstructs.UI2
 
         private bool GrassButtonsEnabled()
         {
-            return (grasColorEnabled || grassColor2Enabled) && !GrassEditor.isOpen && !GrassEditorLegacy.instance.IsOpen();
+            return grassColor2Enabled && !GrassEditor.isOpen;
         }
 
 
@@ -483,12 +481,6 @@ namespace KerbalKonstructs.UI2
 
         private void OpenGrassPreset()
         {
-            StaticInstance instanceToEdit = selectedInstance;
-            if (grasColorEnabled)
-            {
-                GrassColorPresetUI.callBack = delegate (Color color, string texture) { GrassEditorLegacy.ApplyPreset(instanceToEdit, color, texture); };
-                GrassColorPresetUI.instance.Open();
-            }
             if (grassColor2Enabled)
             {
                 GrassColor2 grassMod2 = selectedInstance.mesh.GetComponent<GrassColor2>();
@@ -500,10 +492,6 @@ namespace KerbalKonstructs.UI2
 
         private void OpenGrassEditor()
         {
-            if (grasColorEnabled)
-            {
-                GrassEditorLegacy.instance.Open();
-            }
             if (grassColor2Enabled)
             {
                 GrassEditor.Open();
