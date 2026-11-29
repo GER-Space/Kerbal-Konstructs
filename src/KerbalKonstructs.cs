@@ -330,6 +330,7 @@ namespace KerbalKonstructs
         {
             // leaving the scene: remove the map icon toolbar, keep whether it was open
             MapIconManager.Hide();
+            TextInputLock.Release();
 
             //GameScenes targetScene = fromTo.to;
 
@@ -799,6 +800,12 @@ namespace KerbalKonstructs
         /// <summary>
         /// Unity Late Update. Used for KeyCodes and fixing facility levels on new games...
         /// </summary>
+        public void Update()
+        {
+            // key presses in KK's text fields shouldn't trigger KSP's shortcuts
+            TextInputLock.Update();
+        }
+
         public void LateUpdate()
         {
 
