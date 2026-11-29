@@ -47,6 +47,13 @@ namespace KerbalKonstructs.UI2
         private SiteType siteType = SiteType.Any;
         internal LaunchSiteCategory category = LaunchSiteCategory.Other;
 
+        // the automatic description "<category> at <group> on <planet>": a new launch site gets it and follows any change
+        // of the three; an existing site follows only while its description is still the automatic one
+        private bool isNewSite = false;
+        private LaunchSiteCategory describedCategory;
+        private string describedGroup;
+        private CelestialBody describedBody;
+
         #endregion
 
 
@@ -74,7 +81,46 @@ namespace KerbalKonstructs.UI2
             if (MapView.MapIsEnabled || KerbalKonstructs.selectedInstance == null || KerbalKonstructs.selectedInstance != selectedObject)
             {
                 Close();
+                return;
             }
+            UpdateDescription();
+        }
+
+
+        /// <summary>
+        /// "RocketPad at KSC2 on Kerbin"
+        /// </summary>
+        private static string AutoDescription(LaunchSiteCategory siteCategory, string group, CelestialBody body)
+        {
+            string bodyName = (body != null) ? body.bodyDisplayName.LocalizeRemoveGender() : "";
+            return siteCategory.ToString() + " at " + group + " on " + bodyName;
+        }
+
+
+        private void RememberDescribedValues()
+        {
+            describedCategory = category;
+            describedGroup = selectedObject.Group;
+            describedBody = selectedObject.CelestialBody;
+        }
+
+
+        /// <summary>
+        /// Category, group or planet changed: a new launch site gets the new automatic description, an existing one only
+        /// if its description was the automatic one (custom text stays)
+        /// </summary>
+        private void UpdateDescription()
+        {
+            if (category == describedCategory && selectedObject.Group == describedGroup && selectedObject.CelestialBody == describedBody)
+            {
+                return;
+            }
+            bool wasAutomatic = (siteDesc == AutoDescription(describedCategory, describedGroup, describedBody));
+            if (isNewSite || wasAutomatic)
+            {
+                siteDesc = AutoDescription(category, selectedObject.Group, selectedObject.CelestialBody);
+            }
+            RememberDescribedValues();
         }
 
 
@@ -324,6 +370,14 @@ namespace KerbalKonstructs.UI2
                 sMaxMass = Math.Round(selectedObject.model.DefaultLaunchSiteMaxMass, 0).ToString();
                 sMaxParts = selectedObject.model.DefaultLaunchSiteMaxParts.ToString();
             }
+
+            // a new launch site: the automatic description
+            isNewSite = !selectedObject.hasLauchSites;
+            if (isNewSite)
+            {
+                siteDesc = AutoDescription(category, selectedObject.Group, selectedObject.CelestialBody);
+            }
+            RememberDescribedValues();
 
             siteAuthor = selectedObject.model.author;
             siteDesc = siteDesc ?? "";
