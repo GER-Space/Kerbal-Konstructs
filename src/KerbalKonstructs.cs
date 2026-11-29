@@ -830,11 +830,13 @@ namespace KerbalKonstructs
                 GroupEditor.instance.CheckEditorKeys();
 
 
-                if (Input.GetKeyDown(KeyCode.K) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)))
+                // KK's own shortcuts don't act while typing into a text field either
+                bool typing = KKEditorWindow.IsTyping();
+                if (!typing && Input.GetKeyDown(KeyCode.K) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)))
                 {
                     StaticsEditorGUI.instance.ToggleEditor();
                 }
-                if (Input.GetKeyDown(KeyCode.Tab) && KKEditorLogic.IsEditorOpen())
+                if (!typing && Input.GetKeyDown(KeyCode.Tab) && KKEditorLogic.IsEditorOpen())
                 {
                     StaticsEditorGUI.instance.SelectMouseObject();
                 }
