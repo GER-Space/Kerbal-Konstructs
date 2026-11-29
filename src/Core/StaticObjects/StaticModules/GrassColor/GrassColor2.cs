@@ -503,36 +503,5 @@ namespace KerbalKonstructs
 
             return grassNode;
         }
-
-
-        internal void UpdateCallBack(GrassColorPresetUI2.ColorPreset2 preset)
-        {
-
-            if (KKGraphics.GetTexture(preset.nearGrassTexture) != null)
-            {
-                //Log.Normal("Updating Texture to: " + newTexture);
-                nearGrassTextureName = preset.nearGrassTexture;
-            }
-
-            if (KKGraphics.GetTexture(preset.farGrassTexture) != null)
-            {
-                //Log.Normal("Updating Texture to: " + newTexture);
-                farGrassTextureName = preset.farGrassTexture;
-            }
-
-            if (KKGraphics.GetTexture(preset.tarmacTexture) != null)
-            {
-                //Log.Normal("Updating Texture to: " + newTexture);
-                tarmacTextureName = preset.tarmacTexture;
-            }
-
-
-            grassColor = preset.grassColor;
-            tarmacColor = preset.tarmacColor;
-
-            ApplySettings();
-
-        }
-
     }
 }

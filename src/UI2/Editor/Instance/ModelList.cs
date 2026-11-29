@@ -110,14 +110,10 @@ namespace KerbalKonstructs.UI2
                 gridColumn
                 ));
 
-            // hint and grass preset
-            DialogGUIButton loadPreset = new DialogGUIButton("Load Preset", LoadGrassPreset, 90f, itemHeight, false);
-            loadPreset.tooltipText = "Choose the grass color preset used for new statics";
+            // hint
             content.Add(new DialogGUIHorizontalLayout(
                 new DialogGUILabel("Left-click: spawn   Right-click: edit model", KKStyle.whiteLabel),
-                new DialogGUIFlexibleSpace(),
-                new DialogGUILabel("Grass Preset: " + StaticsEditorGUI.defaultGrassPreset.name, KKStyle.whiteLabel),
-                loadPreset
+                new DialogGUIFlexibleSpace()
                 ));
         }
 
@@ -333,21 +329,6 @@ namespace KerbalKonstructs.UI2
         }
 
 
-        private static void LoadGrassPreset()
-        {
-            GrassColorPresetUI2.callBack = SetDefaultGrassPreset;
-            GrassColorPresetUI2.instance.Open();
-        }
-
-
-        private static void SetDefaultGrassPreset(GrassColorPresetUI2.ColorPreset2 preset)
-        {
-            StaticsEditorGUI.defaultGrassPreset = preset;
-            if (isOpen)
-            {
-                Reload();
-            }
-        }
 
         #endregion
 

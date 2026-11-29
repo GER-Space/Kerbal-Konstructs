@@ -59,11 +59,6 @@ namespace KerbalKonstructs.Core
         [CFGSetting]
         public int IsRelativeToTerrain = (int)HeightReference.Unset;
 
-        // Special Effects
-        [CFGSetting]
-        public Color GrasColor = Color.clear;
-        [CFGSetting]
-        public string GrasTexture;
         [CFGSetting]
         public string VariantName;
 

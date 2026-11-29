@@ -51,7 +51,6 @@ namespace KerbalKonstructs.UI2
         // Switches
         public bool enableColliders = false;
 
-        public static bool grasColorEnabled = false;
         public static bool grassColor2Enabled = false;
 
         // Holders
@@ -178,7 +177,6 @@ namespace KerbalKonstructs.UI2
             SetupVectors();
             SetupGizmo();
 
-            grasColorEnabled = (selectedInstance.mesh.GetComponent<GrasColor>() != null);
             grassColor2Enabled = (selectedInstance.mesh.GetComponent<GrassColor2>() != null);
 
             origCenter = selectedInstance.groupCenter;
@@ -291,11 +289,9 @@ namespace KerbalKonstructs.UI2
             facilityButton.tooltipText = "Edit the facility of this static";
             content.Add(new DialogGUIHorizontalLayout(Label("Facility type:"), new DialogGUIFlexibleSpace(), facilityButton));
 
-            DialogGUIButton grassPresetButton = new DialogGUIButton("Preset", OpenGrassPreset, GrassButtonsEnabled, 90f, itemHeight, false);
-            grassPresetButton.tooltipText = "Set the grass from a preset";
             DialogGUIButton grassEditButton = new DialogGUIButton("Edit", OpenGrassEditor, GrassButtonsEnabled, 90f, itemHeight, false);
             grassEditButton.tooltipText = "Open the grass editor";
-            content.Add(new DialogGUIHorizontalLayout(Label("Grass color:"), new DialogGUIFlexibleSpace(), grassPresetButton, grassEditButton));
+            content.Add(new DialogGUIHorizontalLayout(Label("Grass color:"), new DialogGUIFlexibleSpace(), grassEditButton));
 
             DialogGUIButton groupButton = new DialogGUIButton(delegate { return selectedInstance.Group; }, SelectGroup, delegate { return !GroupSelectorUI.instance.IsOpen(); }, 185f, itemHeight, false);
             groupButton.tooltipText = "Move this static to another group";
@@ -337,7 +333,7 @@ namespace KerbalKonstructs.UI2
 
         private bool GrassButtonsEnabled()
         {
-            return (grasColorEnabled || grassColor2Enabled) && !GrassEditor.isOpen && !GrassEditorLegacy.instance.IsOpen();
+            return grassColor2Enabled && !GrassEditor.isOpen;
         }
 
 
@@ -481,29 +477,8 @@ namespace KerbalKonstructs.UI2
         }
 
 
-        private void OpenGrassPreset()
-        {
-            StaticInstance instanceToEdit = selectedInstance;
-            if (grasColorEnabled)
-            {
-                GrassColorPresetUI.callBack = delegate (Color color, string texture) { GrassEditorLegacy.ApplyPreset(instanceToEdit, color, texture); };
-                GrassColorPresetUI.instance.Open();
-            }
-            if (grassColor2Enabled)
-            {
-                GrassColor2 grassMod2 = selectedInstance.mesh.GetComponent<GrassColor2>();
-                GrassColorPresetUI2.callBack = delegate (GrassColorPresetUI2.ColorPreset2 preset) { if (grassMod2 != null) { grassMod2.OnUserColorChange(); grassMod2.UpdateCallBack(preset); } };
-                GrassColorPresetUI2.instance.Open();
-            }
-        }
-
-
         private void OpenGrassEditor()
         {
-            if (grasColorEnabled)
-            {
-                GrassEditorLegacy.instance.Open();
-            }
             if (grassColor2Enabled)
             {
                 GrassEditor.Open();
@@ -615,14 +590,10 @@ namespace KerbalKonstructs.UI2
 
             instance.Orientate();
             instance.Activate();
+            // new statics: terrain shader with the terrain color
+            KKTerrain.SetupNewStatic(instance);
 
             KerbalKonstructs.SelectInstance(instance, true);
-
-            GrassColor2 grassMod = instance.gameObject.GetComponent<GrassColor2>();
-            if (grassMod != null)
-            {
-                grassMod.UpdateCallBack(StaticsEditorGUI.defaultGrassPreset);
-            }
         }
 
 

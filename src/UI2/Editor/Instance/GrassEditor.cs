@@ -114,11 +114,9 @@ namespace KerbalKonstructs.UI2
 
         protected override void CreateContent()
         {
-            DialogGUIButton presetButton = new DialogGUIButton("Select Preset", OpenPresets, 120f, itemHeight, false);
-            presetButton.tooltipText = "Set colors and textures from a grass preset";
             DialogGUIButton surfaceButton = new DialogGUIButton("Pick Surface Color", PickSurfaceColor, 140f, itemHeight, false);
             surfaceButton.tooltipText = "Use the color of the terrain below the static as grass color";
-            content.Add(new DialogGUIHorizontalLayout(presetButton, new DialogGUIFlexibleSpace(), surfaceButton));
+            content.Add(new DialogGUIHorizontalLayout(new DialogGUIFlexibleSpace(), surfaceButton));
 
             // more than one grass mesh: choose which one to edit
             GrassColor2[] mods = staticInstance.mesh.GetComponents<GrassColor2>();
@@ -323,14 +321,6 @@ namespace KerbalKonstructs.UI2
 
 
         #region Actions
-
-        private void OpenPresets()
-        {
-            GrassColor2 mod = selectedMod;
-            GrassColorPresetUI2.callBack = delegate (GrassColorPresetUI2.ColorPreset2 preset) { if (mod != null) { mod.OnUserColorChange(); mod.UpdateCallBack(preset); } };
-            GrassColorPresetUI2.instance.Open();
-        }
-
 
         private static void PickSurfaceColor()
         {
