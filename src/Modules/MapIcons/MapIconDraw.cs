@@ -29,7 +29,44 @@ namespace KerbalKonstructs.Modules
 
         static StaticInstance selectedFacility = null;
 
-        internal static bool mapHideIconsBehindBody = true;
+        /// <summary>
+        /// What happens with icons behind the planet: hidden, half transparent (like the stock icons) or shown normally.
+        /// It is KSP's own setting for map icons behind a planet (GameSettings.MAPNODE_BEHINDBODY_OPACITY: 0, 0.5, 1),
+        /// so KK's and KSP's icons always behave the same (StockMapNodes).
+        /// </summary>
+        internal enum OccludedIcons
+        {
+            Hide = 0,
+            Fade = 1,
+            Show = 2
+        }
+
+
+        internal static OccludedIcons occludedIcons
+        {
+            get
+            {
+                return StockMapNodes.OccludedIconsFromOpacity(GameSettings.MAPNODE_BEHINDBODY_OPACITY);
+            }
+            set
+            {
+                StockMapNodes.SetBehindBodyOpacity(StockMapNodes.OpacityFromOccludedIcons(value));
+            }
+        }
+
+        /// <summary>
+        /// The opacity of an icon at a position, or 0 if it isn't shown because it is behind the planet
+        /// </summary>
+        private float IconAlpha(Vector3d position, CelestialBody body)
+        {
+            OccludedIcons mode = occludedIcons;
+            if (mode == OccludedIcons.Show || !IsOccluded(position, body))
+            {
+                return 1f;
+            }
+            // half transparent: the same opacity as KSP's own icons behind the planet (KSP setting, 0.5 by default)
+            return (mode == OccludedIcons.Fade) ? GameSettings.MAPNODE_BEHINDBODY_OPACITY : 0f;
+        }
 
         private static List<StaticInstance> groundStations;
         private static KKLaunchSite[] lauchSites;
@@ -127,7 +164,8 @@ namespace KerbalKonstructs.Modules
             for (int i = 0; i < groundStations.Count; i++)
             {
                 groundStation = groundStations[i];
-                if ((mapHideIconsBehindBody) && (IsOccluded(groundStation.position, body)))
+                float alpha = IconAlpha(groundStation.position, body);
+                if (alpha <= 0f)
                 {
                     continue;
                 }
@@ -164,7 +202,7 @@ namespace KerbalKonstructs.Modules
                     continue;
                 }
 
-                Rect screenRect6 = MapIconTextures.Draw(new Vector2(pos.x, Screen.height - pos.y), MapIconTextures.TrackingStation, MapIconTextures.IsOpen(isOpen));
+                Rect screenRect6 = MapIconTextures.Draw(new Vector2(pos.x, Screen.height - pos.y), MapIconTextures.TrackingStation, MapIconTextures.IsOpen(isOpen), true, alpha);
 
 
                 if (screenRect6.Contains(Event.current.mousePosition) && !displayingTooltip2)
@@ -231,7 +269,8 @@ namespace KerbalKonstructs.Modules
                 //   launchSitePosition = (Vector3)launchSite.lsGameObject.transform.position - MapView.MapCamera.GetComponent<Camera>().transform.position;
                 Vector3d launchSitePosition = launchSite.body.GetWorldSurfacePosition(launchSite.staticInstance.RefLatitude, launchSite.staticInstance.RefLongitude, launchSite.staticInstance.RadiusOffset);
 
-                if (mapHideIconsBehindBody && IsOccluded(launchSitePosition, body))
+                float alpha = IconAlpha(launchSitePosition, body);
+                if (alpha <= 0f)
                 {
                     continue;
                 }
@@ -250,7 +289,7 @@ namespace KerbalKonstructs.Modules
                 }
 
                 // own icons (LaunchSiteIcon) keep their colors when open
-                screenRect = MapIconTextures.Draw(new Vector2(lsPosition.x, Screen.height - lsPosition.y), MapIconTextures.ForLaunchSite(launchSite), MapIconTextures.IsOpen(isOpen), launchSite.icon == null);
+                screenRect = MapIconTextures.Draw(new Vector2(lsPosition.x, Screen.height - lsPosition.y), MapIconTextures.ForLaunchSite(launchSite), MapIconTextures.IsOpen(isOpen), launchSite.icon == null, alpha);
 
                 // Tooltip
                 if (!displayingTooltip && screenRect.Contains(Event.current.mousePosition))
@@ -288,7 +327,8 @@ namespace KerbalKonstructs.Modules
             // Do tracking stations first
             foreach (CustomSpaceCenter customSpaceCenter in spaceCenters)
             {
-                if ((mapHideIconsBehindBody) && (IsOccluded(customSpaceCenter.gameObject.transform.position, body)))
+                float alpha = IconAlpha(customSpaceCenter.gameObject.transform.position, body);
+                if (alpha <= 0f)
                 {
                     continue;
                 }
@@ -320,7 +360,7 @@ namespace KerbalKonstructs.Modules
                     continue;
                 }
 
-                Rect screenRect6 = MapIconTextures.Draw(new Vector2(pos.x, Screen.height - pos.y), MapIconTextures.RecoveryBase, MapIconTextures.IsOpen(cscIsOpen));
+                Rect screenRect6 = MapIconTextures.Draw(new Vector2(pos.x, Screen.height - pos.y), MapIconTextures.RecoveryBase, MapIconTextures.IsOpen(cscIsOpen), true, alpha);
 
                 if (screenRect6.Contains(Event.current.mousePosition) && !displayingTooltip2)
                 {
