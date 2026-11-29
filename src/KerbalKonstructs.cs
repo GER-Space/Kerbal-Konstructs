@@ -322,6 +322,7 @@ namespace KerbalKonstructs
 
         internal void OnMapExitedMapIcons()
         {
+            MapIconSelector.Close();
             MapIconManager.OnMapExited();
         }
 
@@ -329,6 +330,7 @@ namespace KerbalKonstructs
         {
             // leaving the scene: remove the map icon toolbar, keep whether it was open
             MapIconManager.Hide();
+            MapIconSelector.Close();
             TextInputLock.Release();
 
             //GameScenes targetScene = fromTo.to;

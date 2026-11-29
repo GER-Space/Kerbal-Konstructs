@@ -1,99 +1,76 @@
 ﻿using KerbalKonstructs.Core;
 using KerbalKonstructs.Modules;
+using KerbalKonstructs.UI2;
+using KerbalKonstructs.Utilities;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace KerbalKonstructs.UI
 {
-    class MapIconSelector
+    /// <summary>
+    /// The window that opens when a site icon on the map is clicked, styled like KSP's part action window: an orange title
+    /// bar with the site's name and a close button, a light body with the site's description and action rows (a small cyan
+    /// button with its label).
+    /// - Status (open / closed) and "Open base manager" only in career games
+    /// - "Set as launch site" for launch sites that are open, or in games that aren't career games
+    /// - "Create waypoint" always
+    /// KSP's own site icons open it too: those that belong to a KK launch site like KK's icons, the others (e.g. the KSC)
+    /// with their name and "Create waypoint".
+    /// </summary>
+    internal static class MapIconSelector
     {
-        internal static PopupDialog dialog;
-        internal static MultiOptionDialog optionDialog;
-        internal static List<DialogGUIBase> content;
-
-        internal static string windowName = "IconSelector";
-        internal static string windowMessage = "choose action";
-        internal static string windowTitle = "Kerbal Konstructs";
-
-        internal static Rect windowRect = new Rect(0.5f, 0.5f, 150f, 60f);
-
-        internal static float windowWidth = 150f;
-        internal static float windowHeight = 50f;
-
         internal static KKLaunchSite selectedSite;
         internal static StaticInstance staticInstance;
         internal static bool useLaunchSite;
+        // a stock site icon that doesn't belong to a KK launch site
+        private static FinePrint.Waypoint stockSite;
+
+        private static PopupDialog dialog;
+        private const string windowName = "KKSiteWindow";
+        private const float windowWidth = 250f;
+        private const float buttonWidth = 34f;
+        private const float buttonHeight = 13f;
+        // longer descriptions scroll
+        private const int maxPlainDescription = 280;
+
+        // the colors of KSP's part action window
+        private static readonly Color headerColor = new Color(0.86f, 0.53f, 0.11f, 1f);
+        private static readonly Color bodyColor = new Color(0.80f, 0.82f, 0.85f, 0.97f);
+        private static readonly Color textColor = new Color(0.07f, 0.07f, 0.07f, 1f);
+        private static readonly Color buttonColor = new Color(0.22f, 0.74f, 0.86f, 1f);
+
+        private static UIStyle titleStyle, textStyle, boldTextStyle, closeStyle;
+        private static Sprite buttonSprite;
+
+        // created items that get their look after the window is spawned
+        private static DialogGUIBase header;
+        private static DialogGUIBase bodyLayout;
+        private static readonly List<DialogGUIButton> actionButtons = new List<DialogGUIButton>();
 
 
-        internal static void CreateContent()
-        {
-            if (useLaunchSite)
-            {
-                windowMessage = selectedSite.LaunchSiteName + "\n" + "Status: " + selectedSite.OpenCloseState;
-            }
-            else
-            {
-                windowMessage = staticInstance.GetFacility(KKFacilityType.RecoveryBase).FacilityName + "\n" + "Status: " + staticInstance.GetFacility(KKFacilityType.RecoveryBase).OpenCloseState;
-            }
-
-            content = new List<DialogGUIBase>();
-
-            content.Add(new DialogGUIFlexibleSpace());
-            content.Add(new DialogGUIVerticalLayout(
-                           new DialogGUIFlexibleSpace(),
-                           new DialogGUIButton("Create a Waypoint", CreateWayPoint, 140.0f, 30.0f, true),
-                           new DialogGUIButton("Open BaseManager", OpenBaseManager, 140.0f, 30.0f, true),
-                           new DialogGUIButton("Close", () =>
-                           {
-                           }, 140.0f, 30.0f, true)
-                           ));
-        }
-
-
-        internal static void CreateMultiOptionDialog()
-        {
-#if KSP12
-            optionDialog = new MultiOptionDialog(windowMessage, windowTitle, HighLogic.UISkin, windowRect, content.ToArray());
-#else
-            optionDialog = new MultiOptionDialog(windowName, windowMessage, windowTitle, HighLogic.UISkin, windowRect, content.ToArray());
-#endif
-        }
-
-
-        internal static void CreatePopUp()
-        {
-            dialog = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f),
-                   new Vector2(0.5f, 0.5f), optionDialog,
-                   false,
-                   HighLogic.UISkin, false);
-            // allow dragging the window up to the screen border
-            UI2.KKWindowDrag.Attach(dialog);
-        }
-
-
-        internal static Vector2 CreateRectUnderMouse()
-        {
-
-            Vector2 mousePos = Event.current.mousePosition;
-            Vector2 pos = new Vector2();
-
-            pos﻿.x = (mousePos.x - (windowWidth / 2)) / Screen.width;
-            //we need to invert the height
-            pos.y = 1 - (mousePos.y / Screen.height);
-
-            return (pos);
-        }
-
-
+        #region open / close
 
         internal static void Open()
         {
-            windowRect = new Rect(CreateRectUnderMouse(), new Vector2(windowWidth, windowHeight));
+            stockSite = null;
+            Spawn();
+        }
 
-            CreateContent();
-            CreateMultiOptionDialog();
-            CreatePopUp();
+
+        /// <summary>
+        /// A stock site icon without a KK launch site (e.g. the KSC)
+        /// </summary>
+        internal static void OpenStockSite(FinePrint.Waypoint wayPoint)
+        {
+            if (wayPoint == null)
+            {
+                return;
+            }
+            Close();
+            stockSite = wayPoint;
+            Spawn();
         }
 
 
@@ -101,21 +78,342 @@ namespace KerbalKonstructs.UI
         {
             if (dialog != null)
             {
+                WindowManager2.SavePosition(dialog);
                 dialog.Dismiss();
             }
             dialog = null;
             selectedSite = null;
             staticInstance = null;
+            stockSite = null;
+        }
+
+        #endregion
+
+
+        #region content
+
+        private static bool Career => CareerUtils.isCareerGame;
+
+
+        private static string Title()
+        {
+            if (stockSite != null)
+            {
+                return stockSite.name;
+            }
+            if (useLaunchSite)
+            {
+                switch (selectedSite.LaunchSiteName)
+                {
+                    case "LaunchPad":
+                        return "KSC LaunchPad";
+                    case "Runway":
+                        return "KSC Runway";
+                    default:
+                        return selectedSite.LaunchSiteName;
+                }
+            }
+            KKFacility facility = staticInstance.GetFacility(KKFacilityType.RecoveryBase);
+            return (facility != null) ? facility.FacilityName : staticInstance.model.title;
+        }
+
+
+        private static string Description()
+        {
+            if (stockSite != null)
+            {
+                return "";
+            }
+            if (useLaunchSite)
+            {
+                return selectedSite.LaunchSiteDescription ?? "";
+            }
+            return staticInstance.model.description ?? "";
+        }
+
+
+        private static string OpenCloseState()
+        {
+            if (useLaunchSite)
+            {
+                return selectedSite.OpenCloseState;
+            }
+            KKFacility facility = staticInstance.GetFacility(KKFacilityType.RecoveryBase);
+            return (facility != null) ? facility.OpenCloseState : "";
+        }
+
+
+        private static List<DialogGUIBase> CreateContent()
+        {
+            CreateStyles();
+            actionButtons.Clear();
+            List<DialogGUIBase> content = new List<DialogGUIBase>();
+
+            // title bar
+            header = new DialogGUIHorizontalLayout(true, false, 4f, new RectOffset(6, 4, 3, 3), TextAnchor.MiddleLeft,
+                new DialogGUILabel(Title(), titleStyle, true, false),
+                new DialogGUIButton("X", Close, 18f, 18f, false, closeStyle));
+            content.Add(header);
+
+            List<DialogGUIBase> body = new List<DialogGUIBase>();
+            if (stockSite == null)
+            {
+                if (Career)
+                {
+                    body.Add(new DialogGUILabel(delegate { return "Status: " + OpenCloseState(); }, boldTextStyle, true, false));
+                }
+                string description = Description();
+                if (description.Length > 0)
+                {
+                    body.Add(DescriptionBlock(description));
+                }
+
+                // launch sites can be used when open, or always outside career games
+                if (useLaunchSite && (!Career || selectedSite.isOpen))
+                {
+                    body.Add(ActionRow("Set as launch site", SetAsLaunchSite));
+                }
+            }
+            body.Add(ActionRow("Create waypoint", CreateWayPoint));
+            if (stockSite == null && Career)
+            {
+                body.Add(ActionRow("Open base manager", OpenBaseManager));
+            }
+
+            bodyLayout = new DialogGUIVerticalLayout(true, false, 4f, new RectOffset(8, 8, 4, 6), TextAnchor.UpperLeft, body.ToArray());
+            content.Add(bodyLayout);
+            return content;
+        }
+
+
+        private static DialogGUIBase DescriptionBlock(string description)
+        {
+            List<DialogGUIBase> list = new List<DialogGUIBase>
+            {
+                new DialogGUIContentSizer(ContentSizeFitter.FitMode.Unconstrained, ContentSizeFitter.FitMode.PreferredSize, true),
+                new DialogGUILabel(description, textStyle, true, false)
+            };
+            if (description.Length <= maxPlainDescription)
+            {
+                return new DialogGUIVerticalLayout(true, false, 0f, new RectOffset(), TextAnchor.UpperLeft, list.ToArray());
+            }
+            DialogGUIVerticalLayout layout = new DialogGUIVerticalLayout(10, 100, 0f, new RectOffset(0, 16, 0, 0), TextAnchor.UpperLeft, list.ToArray());
+            return new DialogGUIScrollList(new Vector2(windowWidth - 20f, 110f), false, true, layout);
+        }
+
+
+        /// <summary>
+        /// A part action window row: a small cyan button and its label
+        /// </summary>
+        private static DialogGUIBase ActionRow(string text, Callback action)
+        {
+            DialogGUIButton button = new DialogGUIButton("", action, buttonWidth, buttonHeight, false);
+            actionButtons.Add(button);
+            return new DialogGUIHorizontalLayout(false, false, 6f, new RectOffset(), TextAnchor.MiddleLeft,
+                button, new DialogGUILabel(text, textStyle, true, false));
+        }
+
+
+        private static void Spawn()
+        {
+            if (dialog != null)
+            {
+                dialog.Dismiss();
+                dialog = null;
+            }
+            if (stockSite == null && ((useLaunchSite && selectedSite == null) || (!useLaunchSite && staticInstance == null)))
+            {
+                return;
+            }
+
+            List<DialogGUIBase> content = CreateContent();
+            Rect windowRect = new Rect(PositionNextToMouse(), new Vector2(windowWidth, 60f));
+            MultiOptionDialog options = new MultiOptionDialog(windowName, null, Title(), null, windowRect, content.ToArray());
+            dialog = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), options, false, null, false);
+            KKWindowDrag.Attach(dialog);
+            ApplyLook();
+        }
+
+
+        /// <summary>
+        /// Right of the mouse (the window opens on a click on a map icon, outside OnGUI)
+        /// </summary>
+        private static Vector2 PositionNextToMouse()
+        {
+            Vector3 mouse = Input.mousePosition;
+            float x = (mouse.x + windowWidth / 2f + 30f) / Screen.width;
+            float y = mouse.y / Screen.height;
+            return new Vector2(Mathf.Clamp(x, 0.1f, 0.9f), Mathf.Clamp(y, 0.15f, 0.85f));
+        }
+
+        #endregion
+
+
+        #region look
+
+        private static UIStyle LabelStyle(Color color, int fontSize, FontStyle fontStyle)
+        {
+            UIStyle style = new UIStyle
+            {
+                normal = new UIStyleState { textColor = color },
+                active = new UIStyleState { textColor = color },
+                highlight = new UIStyleState { textColor = color },
+                disabled = new UIStyleState { textColor = color },
+                fontSize = fontSize,
+                fontStyle = fontStyle,
+                alignment = TextAnchor.MiddleLeft,
+                wordWrap = true,
+                richText = true
+            };
+            return style;
+        }
+
+
+        private static void CreateStyles()
+        {
+            if (titleStyle != null)
+            {
+                return;
+            }
+            titleStyle = LabelStyle(Color.white, 13, FontStyle.Bold);
+            textStyle = LabelStyle(textColor, 12, FontStyle.Normal);
+            boldTextStyle = LabelStyle(textColor, 12, FontStyle.Bold);
+            closeStyle = LabelStyle(Color.white, 13, FontStyle.Bold);
+            closeStyle.alignment = TextAnchor.MiddleCenter;
+            closeStyle.wordWrap = false;
+            buttonSprite = CreatePillSprite();
+        }
+
+
+        /// <summary>
+        /// A white rounded bar (sliced), tinted cyan by the buttons
+        /// </summary>
+        private static Sprite CreatePillSprite()
+        {
+            const int width = 32, height = 16, radius = 7;
+            Texture2D texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            texture.wrapMode = TextureWrapMode.Clamp;
+            Color32[] pixels = new Color32[width * height];
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    // distance outside the rounded rectangle, anti-aliased over one pixel
+                    float cx = Mathf.Clamp(x + 0.5f, radius, width - radius);
+                    float cy = Mathf.Clamp(y + 0.5f, radius, height - radius);
+                    float distance = Mathf.Sqrt((x + 0.5f - cx) * (x + 0.5f - cx) + (y + 0.5f - cy) * (y + 0.5f - cy)) - radius;
+                    byte alpha = (byte)Mathf.RoundToInt(Mathf.Clamp01(0.5f - distance) * 255f);
+                    // a little lighter at the top, like KSP's buttons
+                    byte shade = (byte)Mathf.RoundToInt(Mathf.Lerp(215f, 255f, (float)y / (height - 1)));
+                    pixels[y * width + x] = new Color32(shade, shade, shade, alpha);
+                }
+            }
+            texture.SetPixels32(pixels);
+            texture.Apply();
+            return Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect,
+                new Vector4(radius + 1, radius + 1, radius + 1, radius + 1));
+        }
+
+
+        /// <summary>
+        /// After the window is spawned: light body, no stock title, orange title bar, cyan buttons
+        /// </summary>
+        private static void ApplyLook()
+        {
+            if (dialog == null)
+            {
+                return;
+            }
+            GameObject title = dialog.gameObject.GetChild("Title");
+            if (title != null)
+            {
+                title.SetActive(false);
+            }
+            Image window = dialog.gameObject.GetComponent<Image>();
+            if (window != null)
+            {
+                window.sprite = null;
+                window.color = bodyColor;
+            }
+
+            // the title bar and the body get their own backgrounds, so they look right whatever the window frame does
+            SetBackground(header, headerColor);
+            SetBackground(bodyLayout, bodyColor);
+
+            foreach (DialogGUIButton actionButton in actionButtons)
+            {
+                if (actionButton.uiItem == null)
+                {
+                    continue;
+                }
+                Button button = actionButton.uiItem.GetComponent<Button>();
+                Image image = (button != null && button.image != null) ? button.image : actionButton.uiItem.GetComponent<Image>();
+                if (image != null)
+                {
+                    image.sprite = buttonSprite;
+                    image.type = Image.Type.Sliced;
+                    image.color = Color.white;
+                }
+                if (button != null)
+                {
+                    button.transition = Selectable.Transition.ColorTint;
+                    ColorBlock colors = button.colors;
+                    colors.normalColor = buttonColor;
+                    colors.highlightedColor = Color.Lerp(buttonColor, Color.white, 0.35f);
+                    colors.pressedColor = Color.Lerp(buttonColor, Color.black, 0.3f);
+                    colors.selectedColor = buttonColor;
+                    colors.disabledColor = new Color(0.55f, 0.6f, 0.62f, 1f);
+                    colors.colorMultiplier = 1f;
+                    button.colors = colors;
+                }
+                TMPro.TextMeshProUGUI text = actionButton.uiItem.GetComponentInChildren<TMPro.TextMeshProUGUI>(true);
+                if (text != null)
+                {
+                    text.text = "";
+                }
+            }
+        }
+
+
+        private static void SetBackground(DialogGUIBase item, Color color)
+        {
+            if (item == null || item.uiItem == null)
+            {
+                return;
+            }
+            Image image = item.uiItem.GetComponent<Image>() ?? item.uiItem.AddComponent<Image>();
+            image.sprite = null;
+            image.color = color;
+            image.raycastTarget = false;
+        }
+
+        #endregion
+
+
+        #region actions
+
+        private static void SetAsLaunchSite()
+        {
+            if (selectedSite == null)
+            {
+                return;
+            }
+            LaunchSiteManager.setLaunchSite(selectedSite);
+            MiscUtils.HUDMessage(Title() + " has been set as the launch site", 10, 0);
         }
 
 
         internal static void CreateWayPoint()
         {
+            if (stockSite != null)
+            {
+                CreateWPForStockSite(stockSite);
+                return;
+            }
             if (useLaunchSite && selectedSite != null)
             {
                 CreateWPForLaunchSite(selectedSite);
             }
-
             if (!useLaunchSite && staticInstance != null)
             {
                 CreateWPForBase(staticInstance);
@@ -127,7 +425,6 @@ namespace KerbalKonstructs.UI
         {
             FinePrint.Waypoint lsWP = new FinePrint.Waypoint();
 
-            //lsWP.altitude = selectedSite.staticInstance.surfaceHeight + 20f;
             lsWP.altitude = 0;
             lsWP.height = 20f;
             lsWP.isOnSurface = true;
@@ -163,10 +460,10 @@ namespace KerbalKonstructs.UI
             site.wayPoint = lsWP;
         }
 
+
         internal static void CreateWPForBase(StaticInstance instance)
         {
             FinePrint.Waypoint lsWP = new FinePrint.Waypoint();
-            //lsWP.altitude = selectedSite.staticInstance.surfaceHeight + 20f;
             lsWP.altitude = 0;
             lsWP.height = 20f;
             lsWP.isOnSurface = true;
@@ -188,6 +485,33 @@ namespace KerbalKonstructs.UI
         }
 
 
+        /// <summary>
+        /// A custom (navigable) waypoint at a stock site, from the site's own waypoint
+        /// </summary>
+        private static void CreateWPForStockSite(FinePrint.Waypoint site)
+        {
+            CelestialBody body = FlightGlobals.GetBodyByName(site.celestialName);
+            FinePrint.Waypoint wayPoint = new FinePrint.Waypoint
+            {
+                altitude = 0,
+                height = 20f,
+                isOnSurface = true,
+                latitude = site.latitude,
+                longitude = site.longitude,
+                name = site.name,
+                celestialName = site.celestialName,
+                isNavigatable = true,
+                navigationId = Guid.NewGuid(),
+                enableMarker = true,
+                fadeRange = (body != null) ? body.Radius : 600000,
+                seed = site.name.GetHashCode(),
+                isCustom = true,
+                id = "custom"
+            };
+            FinePrint.WaypointManager.AddWaypoint(wayPoint);
+        }
+
+
         internal static void OpenBaseManager()
         {
             if (useLaunchSite)
@@ -202,5 +526,6 @@ namespace KerbalKonstructs.UI
             }
         }
 
+        #endregion
     }
 }

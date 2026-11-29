@@ -99,8 +99,10 @@ namespace KerbalKonstructs.Modules
         private readonly Dictionary<object, SiteIcon> icons = new Dictionary<object, SiteIcon>();
         private readonly List<SiteIcon> iconList = new List<SiteIcon>();
 
-        // KSP's site icons that open KK's menu, and those with KK's visibility handler
+        // KSP's site icons that open KK's menu (with their KK launch site, or their own waypoint for the others, e.g. the
+        // KSC), and those with KK's visibility handler
         private readonly Dictionary<MapNode, KKLaunchSite> stockSiteMenus = new Dictionary<MapNode, KKLaunchSite>();
+        private readonly Dictionary<MapNode, Waypoint> stockOtherSites = new Dictionary<MapNode, Waypoint>();
         private readonly Dictionary<MapNode, Callback<MapNode, MapNode.IconData>> stockVisibleHandlers = new Dictionary<MapNode, Callback<MapNode, MapNode.IconData>>();
         private readonly HashSet<KKLaunchSite> stockSites = new HashSet<KKLaunchSite>();
 
@@ -259,13 +261,14 @@ namespace KerbalKonstructs.Modules
                     stockVisibleHandlers.Add(node, visibleHandler);
                 }
 
-                if (stockSiteMenus.ContainsKey(node))
+                if (stockSiteMenus.ContainsKey(node) || stockOtherSites.ContainsKey(node))
                 {
                     continue;
                 }
                 KKLaunchSite site = FindLaunchSite(siteNode.siteObject.GetName());
                 if (site == null)
                 {
+                    stockOtherSites.Add(node, siteNode.wayPoint);
                     continue;
                 }
                 stockSiteMenus.Add(node, site);
@@ -336,6 +339,14 @@ namespace KerbalKonstructs.Modules
                     return;
                 }
             }
+            foreach (KeyValuePair<MapNode, Waypoint> entry in stockOtherSites)
+            {
+                if (entry.Key != null && entry.Key.gameObject.activeSelf && entry.Key.Hover)
+                {
+                    MapIconSelector.OpenStockSite(entry.Value);
+                    return;
+                }
+            }
         }
 
 
@@ -366,6 +377,7 @@ namespace KerbalKonstructs.Modules
             icons.Clear();
 
             stockSiteMenus.Clear();
+            stockOtherSites.Clear();
             foreach (KeyValuePair<MapNode, Callback<MapNode, MapNode.IconData>> entry in stockVisibleHandlers)
             {
                 if (entry.Key != null)
