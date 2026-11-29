@@ -14,17 +14,16 @@ namespace KerbalKonstructs.Modules
     /// In the tracking station the map icon toolbar's buttons sit in KSP's own filter bar at the top, after KSP's buttons
     /// and a small gap, instead of in their own window. Each button is a copy of a KSP filter button
     /// (TrackingStationObjectButton) on a dark yellow background, so it's clear the buttons belong to KK. The icon is white
-    /// when the kind of site is shown and dim when hidden. The last button opens the slider for the opacity of icons behind a planet.
+    /// when the kind of site is shown and dark when hidden. The last button opens the slider for the opacity of icons behind a planet.
     /// </summary>
     internal class TrackingStationMapIconBar : MonoBehaviour
     {
         private static TrackingStationMapIconBar instance;
 
         private static readonly Color onColor = Color.white;
-        private static readonly Color offColor = new Color(0.55f, 0.52f, 0.48f, 0.6f);
-        // derived from KSP's yellow text (0.99, 0.85, 0): the same hue, darker so the white icon stands out
-        private static readonly Color backgroundOnColor = new Color(0.77f, 0.66f, 0.0f, 1f);
-        private static readonly Color backgroundOffColor = new Color(0.45f, 0.39f, 0.0f, 1f);
+        private static readonly Color offColor = new Color(0.28f, 0.28f, 0.24f, 1f);
+        // #9B9B4A, the same whether the button is on or off
+        private static readonly Color backgroundColor = new Color32(0x9B, 0x9B, 0x4A, 0xFF);
         // part of the button's width and height taken by the icon, like KSP's own icons
         private const float iconScale = 0.62f;
 
@@ -268,7 +267,7 @@ namespace KerbalKonstructs.Modules
                     barButton.button.SetState(value);
                 }
                 SetColor(barButton.icon, value ? onColor : offColor);
-                SetColor(barButton.button.image, value ? backgroundOnColor : backgroundOffColor);
+                SetColor(barButton.button.image, backgroundColor);
             }
         }
 
@@ -283,7 +282,7 @@ namespace KerbalKonstructs.Modules
 
 
         /// <summary>
-        /// White rounded square with a lighter rim, tinted yellow by the image color; 9-sliced so it fits any button size
+        /// White rounded square with a slightly darker rim, tinted yellow by the image color; 9-sliced so it fits any button size
         /// </summary>
         private static Sprite BackgroundSprite()
         {
@@ -307,9 +306,9 @@ namespace KerbalKonstructs.Modules
                     float distance = Mathf.Sqrt(Mathf.Max(qx, 0f) * Mathf.Max(qx, 0f) + Mathf.Max(qy, 0f) * Mathf.Max(qy, 0f))
                         + Mathf.Min(Mathf.Max(qx, qy), 0f) - radius;
                     float alpha = Mathf.Clamp01(0.5f - distance);
-                    // a slightly lighter rim
+                    // a slightly darker rim; the inside shows the image color as it is
                     float edge = -distance;
-                    float shade = edge < 1.5f ? 1f : 0.82f;
+                    float shade = edge < 1.5f ? 0.8f : 1f;
                     pixels[y * size + x] = new Color(shade, shade, shade, alpha);
                 }
             }
