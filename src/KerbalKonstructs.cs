@@ -197,12 +197,9 @@ namespace KerbalKonstructs
             GameEvents.onGUIApplicationLauncherReady.Add(TbController.OnGUIAppLauncherReady);
             GameEvents.onVesselRecoveryProcessing.Add(OnProcessRecoveryProcessing);
             GameEvents.OnVesselRollout.Add(OnVesselLaunched);
-            // draw map icons when needed
-            GameEvents.OnMapEntered.Add(MapIconDraw.instance.Open);
-            GameEvents.OnMapExited.Add(MapIconDraw.instance.Close);
             // GameEvents can't take static methods (their target is null): use instance methods
-            GameEvents.OnMapEntered.Add(OnMapEnteredToolbar);
-            GameEvents.OnMapExited.Add(OnMapExitedToolbar);
+            GameEvents.OnMapEntered.Add(OnMapEnteredMapIcons);
+            GameEvents.OnMapExited.Add(OnMapExitedMapIcons);
             GameEvents.OnGameDatabaseLoaded.Add(OnGameDatabaseLoaded);
             GameEvents.onVesselGoOffRails.Add(FixWaterLaunch);
             GameEvents.onGameSceneSwitchRequested.Add(OnSceneSwitchRequested);
@@ -316,12 +313,14 @@ namespace KerbalKonstructs
             }
         }
 
-        internal void OnMapEnteredToolbar()
+        internal void OnMapEnteredMapIcons()
         {
+            // the map icons (KSP map nodes) of KK's sites, then the toolbar
+            MapIconDraw.OnMapEntered();
             MapIconManager.OnMapEntered();
         }
 
-        internal void OnMapExitedToolbar()
+        internal void OnMapExitedMapIcons()
         {
             MapIconManager.OnMapExited();
         }
