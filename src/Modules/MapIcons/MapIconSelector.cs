@@ -48,6 +48,8 @@ namespace KerbalKonstructs.UI
         // created items that get their look after the window is spawned
         private static DialogGUIBase header;
         private static DialogGUIBase bodyLayout;
+        private static DialogGUIButton closeButton;
+        private const float closeButtonSize = 18f;
         private static readonly List<DialogGUIButton> actionButtons = new List<DialogGUIButton>();
 
 
@@ -150,10 +152,12 @@ namespace KerbalKonstructs.UI
             actionButtons.Clear();
             List<DialogGUIBase> content = new List<DialogGUIBase>();
 
-            // title bar
+            // title bar: the name, then the close button at the right (fixed size, the space between takes the rest)
+            closeButton = new DialogGUIButton("X", Close, closeButtonSize, closeButtonSize, false, closeStyle);
             header = new DialogGUIHorizontalLayout(true, false, 4f, new RectOffset(6, 4, 3, 3), TextAnchor.MiddleLeft,
-                new DialogGUILabel(Title(), titleStyle, true, false),
-                new DialogGUIButton("X", Close, 18f, 18f, false, closeStyle));
+                new DialogGUILabel(Title(), titleStyle, false, false),
+                new DialogGUIFlexibleSpace(),
+                closeButton);
             content.Add(header);
 
             List<DialogGUIBase> body = new List<DialogGUIBase>();
@@ -367,6 +371,17 @@ namespace KerbalKonstructs.UI
             // the title bar and the body get their own backgrounds, so they look right whatever the window frame does
             SetBackground(header, headerColor);
             SetBackground(bodyLayout, bodyColor);
+            if (header != null && header.uiItem != null)
+            {
+                // only the space between the name and the close button grows, not the button
+                HorizontalLayoutGroup headerGroup = header.uiItem.GetComponent<HorizontalLayoutGroup>();
+                if (headerGroup != null)
+                {
+                    headerGroup.childForceExpandWidth = false;
+                    headerGroup.childControlWidth = true;
+                }
+            }
+            FixCloseButton();
 
             foreach (DialogGUIButton actionButton in actionButtons)
             {
@@ -399,6 +414,43 @@ namespace KerbalKonstructs.UI
                 {
                     text.text = "";
                 }
+            }
+        }
+
+
+        /// <summary>
+        /// The close button keeps its size and shows only a white X on the orange title bar (lighter while hovered)
+        /// </summary>
+        private static void FixCloseButton()
+        {
+            if (closeButton == null || closeButton.uiItem == null)
+            {
+                return;
+            }
+            LayoutElement layout = closeButton.uiItem.GetComponent<LayoutElement>() ?? closeButton.uiItem.AddComponent<LayoutElement>();
+            layout.minWidth = layout.preferredWidth = closeButtonSize;
+            layout.minHeight = layout.preferredHeight = closeButtonSize;
+            layout.flexibleWidth = 0f;
+            layout.flexibleHeight = 0f;
+
+            Button button = closeButton.uiItem.GetComponent<Button>();
+            Image image = (button != null && button.image != null) ? button.image : closeButton.uiItem.GetComponent<Image>();
+            if (image != null)
+            {
+                image.sprite = buttonSprite;
+                image.type = Image.Type.Sliced;
+                image.color = Color.white;
+            }
+            if (button != null)
+            {
+                button.transition = Selectable.Transition.ColorTint;
+                ColorBlock colors = button.colors;
+                colors.normalColor = new Color(1f, 1f, 1f, 0f);
+                colors.highlightedColor = new Color(1f, 1f, 1f, 0.3f);
+                colors.pressedColor = new Color(0f, 0f, 0f, 0.25f);
+                colors.selectedColor = new Color(1f, 1f, 1f, 0f);
+                colors.colorMultiplier = 1f;
+                button.colors = colors;
             }
         }
 
