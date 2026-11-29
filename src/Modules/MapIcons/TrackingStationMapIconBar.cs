@@ -13,7 +13,7 @@ namespace KerbalKonstructs.Modules
     /// <summary>
     /// In the tracking station the map icon toolbar's buttons sit in KSP's own filter bar at the top, after KSP's buttons
     /// and a small gap, instead of in their own window. Each button is a copy of a KSP filter button
-    /// (TrackingStationObjectButton) on a dark amber background, so it's clear the buttons belong to KK. The icon is white
+    /// (TrackingStationObjectButton) on a dark yellow background, so it's clear the buttons belong to KK. The icon is white
     /// when the kind of site is shown and dim when hidden. The last button opens the slider for the opacity of icons behind a planet.
     /// </summary>
     internal class TrackingStationMapIconBar : MonoBehaviour
@@ -22,8 +22,9 @@ namespace KerbalKonstructs.Modules
 
         private static readonly Color onColor = Color.white;
         private static readonly Color offColor = new Color(0.55f, 0.52f, 0.48f, 0.6f);
-        private static readonly Color backgroundOnColor = new Color(0.50f, 0.30f, 0.04f, 1f);
-        private static readonly Color backgroundOffColor = new Color(0.30f, 0.18f, 0.03f, 1f);
+        // derived from KSP's yellow text (0.99, 0.85, 0): the same hue, darker so the white icon stands out
+        private static readonly Color backgroundOnColor = new Color(0.77f, 0.66f, 0.0f, 1f);
+        private static readonly Color backgroundOffColor = new Color(0.45f, 0.39f, 0.0f, 1f);
         // part of the button's width and height taken by the icon, like KSP's own icons
         private const float iconScale = 0.62f;
 
@@ -211,7 +212,7 @@ namespace KerbalKonstructs.Modules
                 Destroy(copy);
                 return;
             }
-            // KSP's button sprite carries its frame: show a dark amber background instead, with KK's icon on top
+            // KSP's button sprite carries its frame: show a dark yellow background instead, with KK's icon on top
             Sprite background = BackgroundSprite();
             button.spriteTrue = background;
             button.spriteFalse = background;
@@ -282,7 +283,7 @@ namespace KerbalKonstructs.Modules
 
 
         /// <summary>
-        /// White rounded square with a lighter rim, tinted amber by the image color; 9-sliced so it fits any button size
+        /// White rounded square with a lighter rim, tinted yellow by the image color; 9-sliced so it fits any button size
         /// </summary>
         private static Sprite BackgroundSprite()
         {
