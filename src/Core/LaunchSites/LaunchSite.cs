@@ -389,6 +389,8 @@ namespace KerbalKonstructs.Core
         Other
     }
 
+    // This is used to determine which editor to open when clicking on a launch site in the space center
+    // and the launchsites visible inside the editor (VAB or SPH). If Any is set, it will shouw up in both editors.
     public enum SiteType
     {
         VAB,
