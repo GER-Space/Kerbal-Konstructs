@@ -219,6 +219,7 @@
 		<Compile Include="Modules\MapIcons\MapIconSelector.cs" />
 		<Compile Include="Modules\MapIcons\MapIconDraw.cs" />
 		<Compile Include="Modules\MapIcons\MapIconTextures.cs" />
+		<Compile Include="Modules\MapIcons\StockMapNodes.cs" />
 		<Compile Include="Modules\RemoteNet\ConnectionManager.cs" />
 		<Compile Include="Modules\RemoteNet\KKCommNetHome.cs" />
 		<Compile Include="UI2\Editor\EditorModeSelector.cs" />
@@ -267,6 +268,7 @@
 		<Compile Include="Facilities\StaffGUI.cs" />
 		<Compile Include="Facilities\SharedInterfaces.cs" />
 		<Compile Include="UI2\KSCManager.cs" />
+		<Compile Include="UI2\TextInputLock.cs" />
 		<Compile Include="UI\NavGuidanceSystem.cs" />
 		<Compile Include="Facilities\FacilityManager.cs" />
 		<Compile Include="UI2\Editor\Instance\InstanceEditor.cs" />

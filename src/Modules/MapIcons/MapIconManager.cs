@@ -76,12 +76,23 @@ namespace KerbalKonstructs.Modules
             row.Add(Toggle("mapIconRecoveryBase", "Recovery bases", () => kk.mapShowRecovery, value => kk.mapShowRecovery = value));
             row.Add(new DialogGUISpace(groupSpacing));
 
-            row.Add(Toggle("mapIconOcclude", "Hide icons behind the planet", () => MapIconDraw.mapHideIconsBehindBody, value => MapIconDraw.mapHideIconsBehindBody = value));
+            // icons behind the planet: hidden, half transparent or shown; each click switches to the next
+            DialogGUIButton occludeButton = KKControls.IconStates(() => (int)MapIconDraw.occludedIcons, NextOccludedIcons, buttonSize,
+                new Texture2D[] { Icon("mapIconOcclude"), Icon("mapIconOccludeFade"), Icon("mapIconOccludeShow") },
+                new Color[] { onColor, onColor, onColor });
+            occludeButton.tooltipText = "Icons behind the planet: hidden, half transparent or shown (click to switch)";
+            row.Add(occludeButton);
             row.Add(new DialogGUISpace(groupSpacing));
 
             row.Add(new DialogGUIButton("X", Close, 21f, 21f, false, KKStyle.DeadButtonRed));
 
             content.Add(new DialogGUIHorizontalLayout(false, false, buttonSpacing, new RectOffset(), TextAnchor.MiddleCenter, row.ToArray()));
+        }
+
+
+        private static void NextOccludedIcons()
+        {
+            MapIconDraw.occludedIcons = (MapIconDraw.OccludedIcons)(((int)MapIconDraw.occludedIcons + 1) % 3);
         }
 
 

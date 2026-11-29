@@ -13,6 +13,7 @@ namespace KerbalKonstructs.Modules
     {
         internal static readonly Color openColor = new Color(1f, 0.722f, 0.188f, 1f);       // amber #FFB830
         internal static readonly Color closedColor = new Color(0.745f, 0.745f, 0.745f, 0.85f);
+        // pixel size of the map icons
         internal const float iconSize = 24f;
 
         private const string assetPath = "KerbalKonstructs/Assets/";
@@ -49,20 +50,6 @@ namespace KerbalKonstructs.Modules
         internal static Texture ForLaunchSite(KKLaunchSite site)
         {
             return (site.icon != null) ? site.icon : ForCategory(site.sitecategory);
-        }
-
-        /// <summary>
-        /// Draws an icon centered on a screen position (GUI coordinates) in the open or closed color and returns its rect.
-        /// Own launch site icons (which have their own colors) are drawn untinted when open.
-        /// </summary>
-        internal static Rect Draw(Vector2 center, Texture icon, bool open, bool tint = true)
-        {
-            Rect rect = new Rect(center.x - iconSize / 2f, center.y - iconSize / 2f, iconSize, iconSize);
-            Color oldColor = GUI.color;
-            GUI.color = open ? (tint ? openColor : Color.white) : closedColor;
-            GUI.DrawTexture(rect, icon, ScaleMode.ScaleToFit, true);
-            GUI.color = oldColor;
-            return rect;
         }
 
         /// <summary>

@@ -121,9 +121,14 @@ namespace KerbalKonstructs.UI2
                     button = new DialogGUIButton(thisMode.ToString(), delegate { KKEditorLogic.SetMainMode(thisMode); }, buttonSize, buttonSize, false);
                 }
 
-                // the button of the active mode is disabled
+                // the button of the active mode is disabled; editors that need a group are dimmed without one nearby
                 button.OptionInteractableCondition = () => CheckMode(thisMode);
                 button.tooltipText = GetTooltip(thisMode);
+                if (thisMode != KKEditorLogic.MainEditorMode.Group)
+                {
+                    button.tooltipText += " (needs a group nearby)";
+                    KKControls.DimWhen(button, () => !KKEditorLogic.IsModeAvailable(thisMode));
+                }
 
                 buttons.Add(button);
             }
@@ -196,6 +201,8 @@ namespace KerbalKonstructs.UI2
         {
             windowRect = new Rect(WindowManager2.GetPosition(windowName), new Vector2(windowWidth, windowHeight));
             optionDialog = new MultiOptionDialog(windowName, windowMessage, windowTitle, null, windowRect, content.ToArray());
+            // leave the Instance / Terrain Editor when there is no group nearby anymore
+            optionDialog.OnUpdate += delegate { KKEditorLogic.SelectAvailableMode(true); };
         }
 
 
@@ -215,6 +222,7 @@ namespace KerbalKonstructs.UI2
             // tooltipText alone doesn't show anything; attach real tooltips to the created buttons
             KKStyle.ApplyIconButtons(content);
             KKStyle.AttachTooltips(content);
+            KKControls.ApplyControls(content);
 
             //if (SDTest.pickerPrefab == null)
             //    return;
@@ -235,6 +243,10 @@ namespace KerbalKonstructs.UI2
         internal static void Open()
         {
             //windowRect = new Rect(CreateBesidesMainwindow(), new Vector2(windowWidth, windowHeight));
+            // without a group nearby the editor starts with the Group Editor
+            KKEditorLogic.HasLocalGroup(true);
+            KKEditorLogic.SelectAvailableMode(false);
+
             content = new List<DialogGUIBase>();
             KKTitle();
             CreateContent();

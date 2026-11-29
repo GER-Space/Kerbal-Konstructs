@@ -10,7 +10,9 @@ namespace KerbalKonstructs.UI2
     /// Extra controls for UI2 (PopupDialog) windows:
     /// - Switch: an on/off switch instead of a toggle / radio button, always showing the current value
     /// - RepeatButton: a button that acts every frame while it is held down (like GUILayout.RepeatButton)
+    /// - DimWhen: dims a button's picture while a condition is true (e.g. an editor that can't be used right now)
     /// - IconToggle: a button with an icon that has one color when on and another when off
+    /// - IconStates: a button that switches through several states, each with its own icon and color
     /// Create them while building the content, then call ApplyControls(content) after the dialog was spawned.
     /// </summary>
     internal static class KKControls
@@ -23,16 +25,16 @@ namespace KerbalKonstructs.UI2
 
         private static Dictionary<DialogGUIBase, SwitchInfo> pendingSwitches = new Dictionary<DialogGUIBase, SwitchInfo>();
         private static Dictionary<DialogGUIBase, Callback> pendingRepeats = new Dictionary<DialogGUIBase, Callback>();
+        private static Dictionary<DialogGUIBase, Func<bool>> pendingDims = new Dictionary<DialogGUIBase, Func<bool>>();
         private static Dictionary<DialogGUIBase, IconToggleInfo> pendingIconToggles = new Dictionary<DialogGUIBase, IconToggleInfo>();
         private static Dictionary<Texture2D, Sprite> iconSprites = new Dictionary<Texture2D, Sprite>();
 
         private class IconToggleInfo
         {
-            internal Texture2D icon;
-            internal Func<bool> getValue;
+            internal Texture2D[] icons;
+            internal Color[] colors;
+            internal Func<int> getState;
             internal float iconSize;
-            internal Color onColor;
-            internal Color offColor;
         }
 
         private static Sprite switchOnSprite = null;
@@ -60,12 +62,35 @@ namespace KerbalKonstructs.UI2
         /// </summary>
         internal static DialogGUIButton IconToggle(Texture2D icon, Func<bool> getValue, Action<bool> setValue, float size, Color onColor, Color offColor)
         {
-            DialogGUIButton button = new DialogGUIButton("", delegate { setValue(!getValue()); }, size, size, false);
-            if (icon != null)
+            return IconStates(() => getValue() ? 1 : 0, delegate { setValue(!getValue()); }, size, new Texture2D[] { icon, icon }, new Color[] { offColor, onColor });
+        }
+
+
+        /// <summary>
+        /// A normal button with an icon on it that shows the state getState() (an index into icons and colors), also
+        /// when it is changed elsewhere. Clicking it calls onClick, which should switch to the next state.
+        /// </summary>
+        internal static DialogGUIButton IconStates(Func<int> getState, Callback onClick, float size, Texture2D[] icons, Color[] colors)
+        {
+            DialogGUIButton button = new DialogGUIButton("", onClick, size, size, false);
+            if (icons != null && colors != null && icons.Length > 0 && icons.Length == colors.Length)
             {
-                pendingIconToggles[button] = new IconToggleInfo { icon = icon, getValue = getValue, iconSize = size - 6f, onColor = onColor, offColor = offColor };
+                pendingIconToggles[button] = new IconToggleInfo { icons = icons, colors = colors, getState = getState, iconSize = size - 6f };
             }
             return button;
+        }
+
+
+        /// <summary>
+        /// Dims the picture of a button (e.g. an icon button) while dimmed() is true, checked every frame.
+        /// The button itself stays clickable; its action decides what happens.
+        /// </summary>
+        internal static void DimWhen(DialogGUIBase item, Func<bool> dimmed)
+        {
+            if (item != null && dimmed != null)
+            {
+                pendingDims[item] = dimmed;
+            }
         }
 
 
@@ -115,6 +140,24 @@ namespace KerbalKonstructs.UI2
             {
                 pendingIconToggles.Remove(item);
                 SetupIconToggle(item, toggleInfo);
+            }
+
+            Func<bool> dimmed;
+            if (pendingDims.TryGetValue(item, out dimmed))
+            {
+                pendingDims.Remove(item);
+                if (item.uiItem != null)
+                {
+                    UnityEngine.UI.Button button = item.uiItem.GetComponent<UnityEngine.UI.Button>();
+                    UnityEngine.UI.Image image = (button != null && button.image != null) ? button.image : item.uiItem.GetComponent<UnityEngine.UI.Image>();
+                    if (image != null)
+                    {
+                        KKDimView view = item.uiItem.AddComponent<KKDimView>();
+                        view.image = image;
+                        view.dimmed = dimmed;
+                        view.Refresh();
+                    }
+                }
             }
 
             Callback holdAction;
@@ -186,11 +229,21 @@ namespace KerbalKonstructs.UI2
             {
                 return;
             }
-            Sprite sprite;
-            if (!iconSprites.TryGetValue(info.icon, out sprite) || sprite == null)
+            Sprite[] sprites = new Sprite[info.icons.Length];
+            for (int i = 0; i < info.icons.Length; i++)
             {
-                sprite = Sprite.Create(info.icon, new Rect(0, 0, info.icon.width, info.icon.height), new Vector2(0.5f, 0.5f));
-                iconSprites[info.icon] = sprite;
+                Texture2D icon = info.icons[i];
+                if (icon == null)
+                {
+                    continue;
+                }
+                Sprite sprite;
+                if (!iconSprites.TryGetValue(icon, out sprite) || sprite == null)
+                {
+                    sprite = Sprite.Create(icon, new Rect(0, 0, icon.width, icon.height), new Vector2(0.5f, 0.5f));
+                    iconSprites[icon] = sprite;
+                }
+                sprites[i] = sprite;
             }
 
             // the icon sits on top of the normal button background
@@ -204,16 +257,15 @@ namespace KerbalKonstructs.UI2
             UnityEngine.UI.LayoutElement layout = iconObject.AddComponent<UnityEngine.UI.LayoutElement>();
             layout.ignoreLayout = true;
             UnityEngine.UI.Image image = iconObject.AddComponent<UnityEngine.UI.Image>();
-            image.sprite = sprite;
             image.preserveAspect = true;
             image.raycastTarget = false;
 
-            KKIconToggleView view = item.uiItem.AddComponent<KKIconToggleView>();
+            KKIconStateView view = item.uiItem.AddComponent<KKIconStateView>();
             view.image = image;
             view.button = item.uiItem.GetComponent<UnityEngine.UI.Button>();
-            view.getValue = info.getValue;
-            view.onColor = info.onColor;
-            view.offColor = info.offColor;
+            view.getState = info.getState;
+            view.sprites = sprites;
+            view.colors = info.colors;
             view.Refresh();
 
             TMPro.TextMeshProUGUI text = item.uiItem.GetComponentInChildren<TMPro.TextMeshProUGUI>(true);
@@ -286,28 +338,63 @@ namespace KerbalKonstructs.UI2
 
 
     /// <summary>
-    /// Shows the state of an icon toggle every frame: the icon in the on or off color, faded when disabled.
+    /// Shows the state of an icon toggle / icon states button every frame: the icon and color of the current state,
+    /// faded when the button is disabled.
     /// </summary>
-    internal class KKIconToggleView : MonoBehaviour
+    internal class KKIconStateView : MonoBehaviour
     {
-        internal Color onColor = Color.white;
-        internal Color offColor = Color.grey;
-
         internal UnityEngine.UI.Image image;
         internal UnityEngine.UI.Button button;
-        internal Func<bool> getValue;
+        internal Func<int> getState;
+        internal Sprite[] sprites;
+        internal Color[] colors;
 
         internal void Refresh()
         {
-            if (image == null || getValue == null)
+            if (image == null || getState == null || sprites == null || colors == null || sprites.Length == 0)
             {
                 return;
             }
-            Color wanted = getValue() ? onColor : offColor;
+            int state = Mathf.Clamp(getState(), 0, sprites.Length - 1);
+            if (image.sprite != sprites[state])
+            {
+                image.sprite = sprites[state];
+            }
+            Color wanted = colors[state];
             if (button != null && !button.interactable)
             {
                 wanted.a *= 0.4f;
             }
+            if (image.color != wanted)
+            {
+                image.color = wanted;
+            }
+        }
+
+        private void Update()
+        {
+            Refresh();
+        }
+    }
+
+
+    /// <summary>
+    /// Dims a picture while a condition is true, checked every frame.
+    /// </summary>
+    internal class KKDimView : MonoBehaviour
+    {
+        private static readonly Color dimColor = new Color(0.5f, 0.5f, 0.5f, 0.45f);
+
+        internal UnityEngine.UI.Image image;
+        internal Func<bool> dimmed;
+
+        internal void Refresh()
+        {
+            if (image == null || dimmed == null)
+            {
+                return;
+            }
+            Color wanted = dimmed() ? dimColor : Color.white;
             if (image.color != wanted)
             {
                 image.color = wanted;
