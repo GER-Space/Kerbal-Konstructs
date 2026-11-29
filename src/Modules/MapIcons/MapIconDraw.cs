@@ -6,6 +6,7 @@ using KSP.UI.Screens.Mapview;
 using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace KerbalKonstructs.Modules
@@ -14,6 +15,8 @@ namespace KerbalKonstructs.Modules
     /// Shows KK's launch sites, tracking stations and recovery bases on the map as KSP map icons (MapNode), the way KSP
     /// shows its own KSC and launch sites. KSP draws them batched with the other map icons, fades them behind planets,
     /// shows their captions on hover and pins them with the right mouse button; a left click opens KK's site menu.
+    /// KSP only reports right clicks on map icons that don't block input (MapNode.OnClick), so left clicks are detected
+    /// here: the left mouse button released while KSP marks the icon as hovered.
     /// Sites on every planet are shown once the camera is close enough to their planet.
     /// KSP's own site icons (SiteNode) follow the same distance and behind-the-planet rules; those that belong to a KK
     /// launch site open the same menu, and KK doesn't add a second icon for them.
@@ -77,8 +80,8 @@ namespace KerbalKonstructs.Modules
         private readonly Dictionary<object, SiteIcon> icons = new Dictionary<object, SiteIcon>();
         private readonly List<SiteIcon> iconList = new List<SiteIcon>();
 
-        // KSP's site icons with KK's handlers
-        private readonly Dictionary<MapNode, Callback<MapNode, Mouse.Buttons>> stockClickHandlers = new Dictionary<MapNode, Callback<MapNode, Mouse.Buttons>>();
+        // KSP's site icons that open KK's menu, and those with KK's visibility handler
+        private readonly Dictionary<MapNode, KKLaunchSite> stockSiteMenus = new Dictionary<MapNode, KKLaunchSite>();
         private readonly Dictionary<MapNode, Callback<MapNode, MapNode.IconData>> stockVisibleHandlers = new Dictionary<MapNode, Callback<MapNode, MapNode.IconData>>();
         private readonly HashSet<KKLaunchSite> stockSites = new HashSet<KKLaunchSite>();
 
@@ -190,7 +193,6 @@ namespace KerbalKonstructs.Modules
             node.OnUpdatePosition += delegate (MapNode n) { return ScaledSpace.LocalToScaledSpace(GetWorldPosition(icon)); };
             node.OnUpdateCaption += delegate (MapNode n, MapNode.CaptionData data) { UpdateCaption(icon, data); };
             node.OnUpdateType += delegate (MapNode n, MapNode.TypeData data) { data.oType = MapObject.ObjectType.Site; data.sType = MapNode.SiteType.LaunchSite; };
-            node.OnClick += delegate (MapNode n, Mouse.Buttons buttons) { if ((buttons & Mouse.Buttons.Left) != 0) { OnClick(icon); } };
             icon.node = node;
 
             icons.Add(site, icon);
@@ -238,7 +240,7 @@ namespace KerbalKonstructs.Modules
                     stockVisibleHandlers.Add(node, visibleHandler);
                 }
 
-                if (stockClickHandlers.ContainsKey(node))
+                if (stockSiteMenus.ContainsKey(node))
                 {
                     continue;
                 }
@@ -247,15 +249,7 @@ namespace KerbalKonstructs.Modules
                 {
                     continue;
                 }
-                Callback<MapNode, Mouse.Buttons> handler = delegate (MapNode n, Mouse.Buttons buttons)
-                {
-                    if ((buttons & Mouse.Buttons.Left) != 0)
-                    {
-                        OpenLaunchSite(site);
-                    }
-                };
-                node.OnClick += handler;
-                stockClickHandlers.Add(node, handler);
+                stockSiteMenus.Add(node, site);
                 stockSites.Add(site);
             }
         }
@@ -300,6 +294,43 @@ namespace KerbalKonstructs.Modules
                 icon.node.NodeUpdate();
                 ApplySprite(icon);
             }
+
+            if (!LeftClicked())
+            {
+                return;
+            }
+            // one menu per click: KK's icons first, then KSP's site icons
+            for (int i = 0; i < iconList.Count; i++)
+            {
+                SiteIcon icon = iconList[i];
+                if (icon.node != null && icon.node.gameObject.activeSelf && icon.node.Hover)
+                {
+                    OnClick(icon);
+                    return;
+                }
+            }
+            foreach (KeyValuePair<MapNode, KKLaunchSite> entry in stockSiteMenus)
+            {
+                if (entry.Key != null && entry.Key.gameObject.activeSelf && entry.Key.Hover)
+                {
+                    OpenLaunchSite(entry.Value);
+                    return;
+                }
+            }
+        }
+
+
+        /// <summary>
+        /// The left mouse button was released in the map view, not over a window
+        /// </summary>
+        private static bool LeftClicked()
+        {
+            if (!Input.GetMouseButtonUp(0) || !MapView.MapIsEnabled || !InputLockManager.IsUnlocked(ControlTypes.MAP_UI))
+            {
+                return false;
+            }
+            // map icons that don't block input aren't UI raycast targets, so this is true only over windows
+            return (EventSystem.current == null || !EventSystem.current.IsPointerOverGameObject());
         }
 
 
@@ -315,14 +346,7 @@ namespace KerbalKonstructs.Modules
             iconList.Clear();
             icons.Clear();
 
-            foreach (KeyValuePair<MapNode, Callback<MapNode, Mouse.Buttons>> entry in stockClickHandlers)
-            {
-                if (entry.Key != null)
-                {
-                    entry.Key.OnClick -= entry.Value;
-                }
-            }
-            stockClickHandlers.Clear();
+            stockSiteMenus.Clear();
             foreach (KeyValuePair<MapNode, Callback<MapNode, MapNode.IconData>> entry in stockVisibleHandlers)
             {
                 if (entry.Key != null)
