@@ -181,6 +181,8 @@ namespace KerbalKonstructs
 
                 instance.Orientate();
                 instance.Activate();
+                // new statics: terrain shader with the terrain color
+                KKTerrain.SetupNewStatic(instance);
 
                 return instance.UUID;
             }

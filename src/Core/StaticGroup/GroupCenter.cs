@@ -443,6 +443,8 @@ namespace KerbalKonstructs.Core
 
                 instance.Orientate();
                 instance.Activate();
+                // the copies are new statics: terrain shader with the terrain color of their new place
+                KKTerrain.SetupNewStatic(instance);
 
             }
         }

@@ -195,6 +195,24 @@ namespace KerbalKonstructs
 
 
         /// <summary>
+        /// New statics (placed in the editor, career editor, copied groups, API): their grass uses the terrain shader
+        /// (the default without saved settings, TerrainShaderSelected) and the terrain color under the static.
+        /// Call after the instance is activated.
+        /// </summary>
+        internal static void SetupNewStatic(StaticInstance instance)
+        {
+            if (instance == null || instance.mesh == null)
+            {
+                return;
+            }
+            foreach (KKTerrain terrain in instance.mesh.GetComponents<KKTerrain>())
+            {
+                terrain.SetOverwriteColor(false);
+            }
+        }
+
+
+        /// <summary>
         /// Switches between the terrain color and the given color. Turning the given color on starts it at the terrain
         /// color, so the editor's color picker begins with what is shown.
         /// </summary>
