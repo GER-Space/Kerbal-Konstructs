@@ -51,7 +51,6 @@ namespace KerbalKonstructs.UI
             }
         }
 
-        internal static GrassColorPresetUI2.ColorPreset2 defaultGrassPreset = new GrassColorPresetUI2.ColorPreset2();
 
         //static need only be loaded once per three seconnds
         private static float lastloaded = 0f;

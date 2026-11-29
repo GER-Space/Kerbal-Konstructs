@@ -177,7 +177,6 @@
 		<Compile Include="Core\StaticObjects\StaticModules\Water\WaterSurface.cs" />
 		<Compile Include="UI2\Editor\Group\GroupEditor.cs" />
 		<Compile Include="UI2\Editor\Group\GroupSelectorUI.cs" />
-		<Compile Include="UI2\Editor\Instance\GrassColorPresetUI2.cs" />
 		<Compile Include="UI2\Editor\Instance\VariantSelector.cs" />
 		<Compile Include="Editor\KKEditorLogic.cs" />
 		<Compile Include="Editor\Shared\DrawObject.cs" />

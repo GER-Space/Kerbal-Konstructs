@@ -289,11 +289,9 @@ namespace KerbalKonstructs.UI2
             facilityButton.tooltipText = "Edit the facility of this static";
             content.Add(new DialogGUIHorizontalLayout(Label("Facility type:"), new DialogGUIFlexibleSpace(), facilityButton));
 
-            DialogGUIButton grassPresetButton = new DialogGUIButton("Preset", OpenGrassPreset, GrassButtonsEnabled, 90f, itemHeight, false);
-            grassPresetButton.tooltipText = "Set the grass from a preset";
             DialogGUIButton grassEditButton = new DialogGUIButton("Edit", OpenGrassEditor, GrassButtonsEnabled, 90f, itemHeight, false);
             grassEditButton.tooltipText = "Open the grass editor";
-            content.Add(new DialogGUIHorizontalLayout(Label("Grass color:"), new DialogGUIFlexibleSpace(), grassPresetButton, grassEditButton));
+            content.Add(new DialogGUIHorizontalLayout(Label("Grass color:"), new DialogGUIFlexibleSpace(), grassEditButton));
 
             DialogGUIButton groupButton = new DialogGUIButton(delegate { return selectedInstance.Group; }, SelectGroup, delegate { return !GroupSelectorUI.instance.IsOpen(); }, 185f, itemHeight, false);
             groupButton.tooltipText = "Move this static to another group";
@@ -479,17 +477,6 @@ namespace KerbalKonstructs.UI2
         }
 
 
-        private void OpenGrassPreset()
-        {
-            if (grassColor2Enabled)
-            {
-                GrassColor2 grassMod2 = selectedInstance.mesh.GetComponent<GrassColor2>();
-                GrassColorPresetUI2.callBack = delegate (GrassColorPresetUI2.ColorPreset2 preset) { if (grassMod2 != null) { grassMod2.OnUserColorChange(); grassMod2.UpdateCallBack(preset); } };
-                GrassColorPresetUI2.instance.Open();
-            }
-        }
-
-
         private void OpenGrassEditor()
         {
             if (grassColor2Enabled)
@@ -605,12 +592,6 @@ namespace KerbalKonstructs.UI2
             instance.Activate();
 
             KerbalKonstructs.SelectInstance(instance, true);
-
-            GrassColor2 grassMod = instance.gameObject.GetComponent<GrassColor2>();
-            if (grassMod != null)
-            {
-                grassMod.UpdateCallBack(StaticsEditorGUI.defaultGrassPreset);
-            }
         }
 
 
