@@ -11,6 +11,7 @@ namespace KerbalKonstructs.Modules
     /// The map icon toolbar (UI2): switches which kinds of sites are shown on the map. The buttons use the map icons,
     /// white when the kind is shown and grey when it is hidden.
     /// Whether it is open is saved (KerbalKonstructs.mapShowToolbar), so it opens again when you come back to the map view.
+    /// The last button opens a slider for the opacity of map icons behind a planet (KSP's own setting, MapIconDraw).
     /// </summary>
     internal static class MapIconManager
     {
@@ -76,12 +77,8 @@ namespace KerbalKonstructs.Modules
             row.Add(Toggle("mapIconRecoveryBase", "Recovery bases", () => kk.mapShowRecovery, value => kk.mapShowRecovery = value));
             row.Add(new DialogGUISpace(groupSpacing));
 
-            // icons behind the planet: hidden, half transparent or shown; each click switches to the next
-            DialogGUIButton occludeButton = KKControls.IconStates(() => (int)MapIconDraw.occludedIcons, NextOccludedIcons, buttonSize,
-                new Texture2D[] { Icon("mapIconOcclude"), Icon("mapIconOccludeFade"), Icon("mapIconOccludeShow") },
-                new Color[] { onColor, onColor, onColor });
-            occludeButton.tooltipText = "Icons behind the planet: hidden, half transparent or shown (click to switch)";
-            row.Add(occludeButton);
+            // icons behind a planet: opens the opacity slider (white while it is open)
+            row.Add(Toggle("mapIconOccludeFade", "Opacity of map icons behind a planet", () => opacityDialog != null, value => ToggleOpacitySlider()));
             row.Add(new DialogGUISpace(groupSpacing));
 
             row.Add(new DialogGUIButton("X", Close, 21f, 21f, false, KKStyle.DeadButtonRed));
@@ -90,10 +87,85 @@ namespace KerbalKonstructs.Modules
         }
 
 
-        private static void NextOccludedIcons()
+        #region opacity slider
+
+        private static PopupDialog opacityDialog;
+        private const string opacityWindowName = "MapIconOpacity";
+        private static readonly Vector2 opacityDefaultPosition = new Vector2(0.55f, 0.84f);
+        private static bool opacityChanged = false;
+
+
+        private static void ToggleOpacitySlider()
         {
-            MapIconDraw.occludedIcons = (MapIconDraw.OccludedIcons)(((int)MapIconDraw.occludedIcons + 1) % 3);
+            if (opacityDialog != null)
+            {
+                CloseOpacitySlider();
+            }
+            else
+            {
+                OpenOpacitySlider();
+            }
         }
+
+
+        /// <summary>
+        /// A small window with a slider (0 to 100 %) for KSP's opacity of map icons behind a planet; it applies right away
+        /// to KK's and KSP's icons and is saved to settings.cfg when the window closes
+        /// </summary>
+        private static void OpenOpacitySlider()
+        {
+            if (opacityDialog != null)
+            {
+                return;
+            }
+            List<DialogGUIBase> items = new List<DialogGUIBase>
+            {
+                new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
+                    new DialogGUILabel("Icons behind a planet:", KKStyle.whiteLabel),
+                    new DialogGUIFlexibleSpace(),
+                    new DialogGUILabel(delegate { return Mathf.RoundToInt(MapIconDraw.BehindBodyOpacity * 100f) + " %"; }, KKStyle.whiteLabel),
+                    new DialogGUISpace(6f),
+                    new DialogGUIButton("X", CloseOpacitySlider, 21f, 21f, false, KKStyle.DeadButtonRed)),
+                new DialogGUISlider(delegate { return MapIconDraw.BehindBodyOpacity * 100f; }, 0f, 100f, true, 230f, 20f, SetOpacity),
+                new DialogGUILabel("0 %: hidden   100 %: shown", KKStyle.whiteLabel)
+            };
+
+            Rect windowRect = new Rect(WindowManager2.GetPosition(opacityWindowName, opacityDefaultPosition), new Vector2(260f, 90f));
+            MultiOptionDialog options = new MultiOptionDialog(opacityWindowName, null, "Map icon opacity", null, windowRect, items.ToArray());
+            opacityDialog = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), options, false, null, false);
+            KKWindowDrag.Attach(opacityDialog);
+            opacityDialog.gameObject.GetChild("Title").SetActive(false);
+        }
+
+
+        private static void SetOpacity(float percent)
+        {
+            float opacity = percent / 100f;
+            if (!Mathf.Approximately(opacity, MapIconDraw.BehindBodyOpacity))
+            {
+                MapIconDraw.BehindBodyOpacity = opacity;
+                opacityChanged = true;
+            }
+        }
+
+
+        private static void CloseOpacitySlider()
+        {
+            if (opacityDialog == null)
+            {
+                return;
+            }
+            WindowManager2.SavePosition(opacityDialog);
+            opacityDialog.Dismiss();
+            opacityDialog = null;
+            if (opacityChanged)
+            {
+                MapIconDraw.SaveBehindBodyOpacity();
+                opacityChanged = false;
+            }
+        }
+
+        #endregion
 
 
         private static void Spawn()
@@ -121,6 +193,7 @@ namespace KerbalKonstructs.Modules
         /// </summary>
         internal static void Hide()
         {
+            CloseOpacitySlider();
             if (dialog == null)
             {
                 return;
