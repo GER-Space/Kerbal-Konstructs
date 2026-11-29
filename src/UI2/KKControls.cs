@@ -10,6 +10,7 @@ namespace KerbalKonstructs.UI2
     /// Extra controls for UI2 (PopupDialog) windows:
     /// - Switch: an on/off switch instead of a toggle / radio button, always showing the current value
     /// - RepeatButton: a button that acts every frame while it is held down (like GUILayout.RepeatButton)
+    /// - DimWhen: dims a button's picture while a condition is true (e.g. an editor that can't be used right now)
     /// - IconToggle: a button with an icon that has one color when on and another when off
     /// Create them while building the content, then call ApplyControls(content) after the dialog was spawned.
     /// </summary>
@@ -23,6 +24,7 @@ namespace KerbalKonstructs.UI2
 
         private static Dictionary<DialogGUIBase, SwitchInfo> pendingSwitches = new Dictionary<DialogGUIBase, SwitchInfo>();
         private static Dictionary<DialogGUIBase, Callback> pendingRepeats = new Dictionary<DialogGUIBase, Callback>();
+        private static Dictionary<DialogGUIBase, Func<bool>> pendingDims = new Dictionary<DialogGUIBase, Func<bool>>();
         private static Dictionary<DialogGUIBase, IconToggleInfo> pendingIconToggles = new Dictionary<DialogGUIBase, IconToggleInfo>();
         private static Dictionary<Texture2D, Sprite> iconSprites = new Dictionary<Texture2D, Sprite>();
 
@@ -66,6 +68,19 @@ namespace KerbalKonstructs.UI2
                 pendingIconToggles[button] = new IconToggleInfo { icon = icon, getValue = getValue, iconSize = size - 6f, onColor = onColor, offColor = offColor };
             }
             return button;
+        }
+
+
+        /// <summary>
+        /// Dims the picture of a button (e.g. an icon button) while dimmed() is true, checked every frame.
+        /// The button itself stays clickable; its action decides what happens.
+        /// </summary>
+        internal static void DimWhen(DialogGUIBase item, Func<bool> dimmed)
+        {
+            if (item != null && dimmed != null)
+            {
+                pendingDims[item] = dimmed;
+            }
         }
 
 
@@ -115,6 +130,24 @@ namespace KerbalKonstructs.UI2
             {
                 pendingIconToggles.Remove(item);
                 SetupIconToggle(item, toggleInfo);
+            }
+
+            Func<bool> dimmed;
+            if (pendingDims.TryGetValue(item, out dimmed))
+            {
+                pendingDims.Remove(item);
+                if (item.uiItem != null)
+                {
+                    UnityEngine.UI.Button button = item.uiItem.GetComponent<UnityEngine.UI.Button>();
+                    UnityEngine.UI.Image image = (button != null && button.image != null) ? button.image : item.uiItem.GetComponent<UnityEngine.UI.Image>();
+                    if (image != null)
+                    {
+                        KKDimView view = item.uiItem.AddComponent<KKDimView>();
+                        view.image = image;
+                        view.dimmed = dimmed;
+                        view.Refresh();
+                    }
+                }
             }
 
             Callback holdAction;
@@ -308,6 +341,36 @@ namespace KerbalKonstructs.UI2
             {
                 wanted.a *= 0.4f;
             }
+            if (image.color != wanted)
+            {
+                image.color = wanted;
+            }
+        }
+
+        private void Update()
+        {
+            Refresh();
+        }
+    }
+
+
+    /// <summary>
+    /// Dims a picture while a condition is true, checked every frame.
+    /// </summary>
+    internal class KKDimView : MonoBehaviour
+    {
+        private static readonly Color dimColor = new Color(0.5f, 0.5f, 0.5f, 0.45f);
+
+        internal UnityEngine.UI.Image image;
+        internal Func<bool> dimmed;
+
+        internal void Refresh()
+        {
+            if (image == null || dimmed == null)
+            {
+                return;
+            }
+            Color wanted = dimmed() ? dimColor : Color.white;
             if (image.color != wanted)
             {
                 image.color = wanted;
