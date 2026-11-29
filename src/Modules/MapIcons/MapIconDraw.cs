@@ -15,8 +15,8 @@ namespace KerbalKonstructs.Modules
     /// shows its own KSC and launch sites. KSP draws them batched with the other map icons, fades them behind planets,
     /// shows their captions on hover and pins them with the right mouse button; a left click opens KK's site menu.
     /// Sites on every planet are shown once the camera is close enough to their planet.
-    /// KSP's own site icons (SiteNode) that belong to a KK launch site open the same menu; KK doesn't add a second icon
-    /// for them.
+    /// KSP's own site icons (SiteNode) follow the same distance and behind-the-planet rules; those that belong to a KK
+    /// launch site open the same menu, and KK doesn't add a second icon for them.
     /// One instance per scene, created when the map view is entered.
     /// </summary>
     internal class MapIconDraw : MonoBehaviour
@@ -77,8 +77,9 @@ namespace KerbalKonstructs.Modules
         private readonly Dictionary<object, SiteIcon> icons = new Dictionary<object, SiteIcon>();
         private readonly List<SiteIcon> iconList = new List<SiteIcon>();
 
-        // KSP's site icons with KK's click handler
+        // KSP's site icons with KK's handlers
         private readonly Dictionary<MapNode, Callback<MapNode, Mouse.Buttons>> stockClickHandlers = new Dictionary<MapNode, Callback<MapNode, Mouse.Buttons>>();
+        private readonly Dictionary<MapNode, Callback<MapNode, MapNode.IconData>> stockVisibleHandlers = new Dictionary<MapNode, Callback<MapNode, MapNode.IconData>>();
         private readonly HashSet<KKLaunchSite> stockSites = new HashSet<KKLaunchSite>();
 
 
@@ -209,7 +210,8 @@ namespace KerbalKonstructs.Modules
 
 
         /// <summary>
-        /// KSP's own site icons (launch pad, runway, Making History sites) that belong to a KK launch site open KK's menu
+        /// KSP's own site icons (KSC, launch pad, runway, Making History sites): KSP shows them at any distance, so they get
+        /// the same distance and behind-the-planet rules as KK's icons. Those that belong to a KK launch site open KK's menu.
         /// </summary>
         private void HookStockSites()
         {
@@ -220,6 +222,22 @@ namespace KerbalKonstructs.Modules
                     continue;
                 }
                 MapNode node = siteNode.wayPoint.node;
+
+                if (!stockVisibleHandlers.ContainsKey(node))
+                {
+                    // runs after KSP's own visibility handler (added when the node was created)
+                    SiteNode stockSite = siteNode;
+                    Callback<MapNode, MapNode.IconData> visibleHandler = delegate (MapNode n, MapNode.IconData data)
+                    {
+                        if (data.visible && stockSite != null && stockSite.siteObject != null)
+                        {
+                            data.visible = IsShownAt(GetStockSiteBody(stockSite), stockSite.siteObject.GetWorldPos().position);
+                        }
+                    };
+                    node.OnUpdateVisible += visibleHandler;
+                    stockVisibleHandlers.Add(node, visibleHandler);
+                }
+
                 if (stockClickHandlers.ContainsKey(node))
                 {
                     continue;
@@ -240,6 +258,20 @@ namespace KerbalKonstructs.Modules
                 stockClickHandlers.Add(node, handler);
                 stockSites.Add(site);
             }
+        }
+
+
+        /// <summary>
+        /// The planet of a stock site: its launch site's planet, the home planet for the KSC
+        /// </summary>
+        private static CelestialBody GetStockSiteBody(SiteNode siteNode)
+        {
+            LaunchSite launchSite = siteNode.siteObject as LaunchSite;
+            if (launchSite != null && launchSite.Body != null)
+            {
+                return launchSite.Body;
+            }
+            return FlightGlobals.GetHomeBody();
         }
 
 
@@ -291,6 +323,14 @@ namespace KerbalKonstructs.Modules
                 }
             }
             stockClickHandlers.Clear();
+            foreach (KeyValuePair<MapNode, Callback<MapNode, MapNode.IconData>> entry in stockVisibleHandlers)
+            {
+                if (entry.Key != null)
+                {
+                    entry.Key.OnUpdateVisible -= entry.Value;
+                }
+            }
+            stockVisibleHandlers.Clear();
             stockSites.Clear();
 
             if (instance == this)
@@ -508,17 +548,7 @@ namespace KerbalKonstructs.Modules
                 return;
             }
 
-            // only near enough to the site's planet, on every planet
-            CelestialBody body = GetBody(icon);
-            Vector3d worldPosition = GetWorldPosition(icon);
-            Vector3d cameraPosition = ScaledSpace.ScaledToLocalSpace(PlanetariumCamera.Camera.transform.position);
-            if ((cameraPosition - worldPosition).magnitude > body.Radius * showDistanceInRadii)
-            {
-                return;
-            }
-
-            // KSP fades icons behind a planet (MAPNODE_BEHINDBODY_OPACITY); hidden ones shouldn't react to the mouse either
-            if (occludedIcons == OccludedIcons.Hide && Vector3d.Angle(cameraPosition - worldPosition, body.position - worldPosition) <= 90)
+            if (!IsShownAt(GetBody(icon), GetWorldPosition(icon)))
             {
                 return;
             }
@@ -527,6 +557,30 @@ namespace KerbalKonstructs.Modules
             bool open = MapIconTextures.IsOpen(isOpen);
             bool tint = (icon.kind != SiteKind.LaunchSite || icon.launchSite.icon == null);
             data.color = open ? (tint ? MapIconTextures.openColor : Color.white) : MapIconTextures.closedColor;
+        }
+
+
+        /// <summary>
+        /// Whether a site icon at a position on a planet is shown: only while the camera is near enough to the planet (on
+        /// every planet), and not behind the planet when those icons are hidden. KSP fades icons behind a planet
+        /// (MAPNODE_BEHINDBODY_OPACITY), but a hidden icon would still pop up when the mouse is over it.
+        /// </summary>
+        private static bool IsShownAt(CelestialBody body, Vector3d worldPosition)
+        {
+            if (body == null || PlanetariumCamera.Camera == null)
+            {
+                return true;
+            }
+            Vector3d cameraPosition = ScaledSpace.ScaledToLocalSpace(PlanetariumCamera.Camera.transform.position);
+            if ((cameraPosition - worldPosition).magnitude > body.Radius * showDistanceInRadii)
+            {
+                return false;
+            }
+            if (occludedIcons == OccludedIcons.Hide && Vector3d.Angle(cameraPosition - worldPosition, body.position - worldPosition) <= 90)
+            {
+                return false;
+            }
+            return true;
         }
 
 
