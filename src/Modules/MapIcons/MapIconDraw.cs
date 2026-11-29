@@ -630,9 +630,10 @@ namespace KerbalKonstructs.Modules
         private static void UpdateCaption(SiteIcon icon, MapNode.CaptionData data)
         {
             data.Header = GetName(icon);
+            // launch sites: only the name
             if (icon.kind == SiteKind.LaunchSite)
             {
-                data.captionLine1 = GetBody(icon).bodyDisplayName.LocalizeRemoveGender();
+                data.captionLine1 = string.Empty;
                 return;
             }
             StaticInstance staticInstance = GetInstance(icon);
