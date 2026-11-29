@@ -174,9 +174,12 @@ namespace KerbalKonstructs.UI
                 }
 
                 // launch sites can be used when open, or always outside career games
+                // inactive while the site already is the active launch site
                 if (useLaunchSite && (!Career || selectedSite.isOpen))
                 {
-                    body.Add(ActionRow("Set as launch site", SetAsLaunchSite));
+                    KKLaunchSite site = selectedSite;
+                    body.Add(ActionRow(delegate { return IsActiveLaunchSite(site) ? "Active launch site" : "Set as launch site"; },
+                        SetAsLaunchSite, delegate { return !IsActiveLaunchSite(site); }));
                 }
             }
             body.Add(ActionRow("Create waypoint", CreateWayPoint));
@@ -212,10 +215,29 @@ namespace KerbalKonstructs.UI
         /// </summary>
         private static DialogGUIBase ActionRow(string text, Callback action)
         {
+            return ActionRow(delegate { return text; }, action, null);
+        }
+
+
+        /// <summary>
+        /// A row whose label can change and whose button is only active while interactable() is true
+        /// </summary>
+        private static DialogGUIBase ActionRow(Func<string> text, Callback action, Func<bool> interactable)
+        {
             DialogGUIButton button = new DialogGUIButton("", action, buttonWidth, buttonHeight, false);
+            if (interactable != null)
+            {
+                button.OptionInteractableCondition = interactable;
+            }
             actionButtons.Add(button);
             return new DialogGUIHorizontalLayout(false, false, 6f, new RectOffset(), TextAnchor.MiddleLeft,
                 button, new DialogGUILabel(text, textStyle, true, false));
+        }
+
+
+        private static bool IsActiveLaunchSite(KKLaunchSite site)
+        {
+            return site != null && LaunchSiteManager.getCurrentLaunchSite() == site.LaunchSiteName;
         }
 
 
