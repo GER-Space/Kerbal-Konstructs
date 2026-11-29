@@ -78,6 +78,36 @@ namespace KerbalKonstructs.UI2
         }
 
 
+        // the category buttons: the map icons, white for the selected category, grey for the others (like the map icon toolbar)
+        private const float categoryButtonSize = 30f;
+        private static readonly Color categoryOffColor = new Color(0.45f, 0.45f, 0.45f, 0.6f);
+        private static readonly LaunchSiteCategory[] categories =
+        {
+            LaunchSiteCategory.RocketPad,
+            LaunchSiteCategory.Runway,
+            LaunchSiteCategory.Helipad,
+            LaunchSiteCategory.Waterlaunch,
+            LaunchSiteCategory.Other
+        };
+
+
+        /// <summary>
+        /// "Category:", the name of the selected category, then one map icon button per category
+        /// </summary>
+        private DialogGUIBase CategoryRow()
+        {
+            List<DialogGUIBase> row = new List<DialogGUIBase> { Label("Category:"), new DialogGUIFlexibleSpace(), GoldLabel(delegate { return category.ToString(); }), new DialogGUISpace(6f) };
+            foreach (LaunchSiteCategory thisCategory in categories)
+            {
+                LaunchSiteCategory value = thisCategory;
+                DialogGUIButton button = KKControls.IconToggle(Modules.MapIconTextures.ForCategory(value) as Texture2D, delegate { return category == value; }, delegate (bool on) { category = value; }, categoryButtonSize, Color.white, categoryOffColor);
+                button.tooltipText = value.ToString();
+                row.Add(button);
+            }
+            return new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft, row.ToArray());
+        }
+
+
         protected override void CreateContent()
         {
             content.Add(new DialogGUIHorizontalLayout(new DialogGUIFlexibleSpace(), GoldLabel(delegate { return selectedObject.model.title; }), new DialogGUIFlexibleSpace()));
@@ -87,15 +117,7 @@ namespace KerbalKonstructs.UI2
             content.Add(TextRow("Author:", delegate { return siteAuthor; }, delegate (string s) { siteAuthor = s; }, 60, fieldWidth));
 
             Separator();
-            content.Add(ChoiceRow("Category:", new List<KeyValuePair<string, LaunchSiteCategory>>
-                {
-                    new KeyValuePair<string, LaunchSiteCategory>("RP", LaunchSiteCategory.RocketPad),
-                    new KeyValuePair<string, LaunchSiteCategory>("RW", LaunchSiteCategory.Runway),
-                    new KeyValuePair<string, LaunchSiteCategory>("HP", LaunchSiteCategory.Helipad),
-                    new KeyValuePair<string, LaunchSiteCategory>("WA", LaunchSiteCategory.Waterlaunch),
-                    new KeyValuePair<string, LaunchSiteCategory>("OT", LaunchSiteCategory.Other)
-                }, delegate { return category; }, delegate (LaunchSiteCategory c) { category = c; }, 36f));
-            content.Add(new DialogGUIHorizontalLayout(new DialogGUIFlexibleSpace(), GoldLabel(delegate { return category.ToString(); })));
+            content.Add(CategoryRow());
             content.Add(ChoiceRow("Site type:", new List<KeyValuePair<string, SiteType>>
                 {
                     new KeyValuePair<string, SiteType>("VAB", SiteType.VAB),
