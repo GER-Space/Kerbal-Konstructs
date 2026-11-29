@@ -13,19 +13,26 @@ namespace KerbalKonstructs.Modules
     /// <summary>
     /// In the tracking station the map icon toolbar's buttons sit in KSP's own filter bar at the top, after KSP's buttons
     /// and a small gap, instead of in their own window. Each button is a copy of a KSP filter button
-    /// (TrackingStationObjectButton) with KK's map icon: white when the kind of site is shown, dark when hidden, like KSP's.
-    /// The last button opens the slider for the opacity of icons behind a planet.
+    /// (TrackingStationObjectButton) on a dark amber background, so it's clear the buttons belong to KK. The icon is white
+    /// when the kind of site is shown and dim when hidden. The last button opens the slider for the opacity of icons behind a planet.
     /// </summary>
     internal class TrackingStationMapIconBar : MonoBehaviour
     {
         private static TrackingStationMapIconBar instance;
 
         private static readonly Color onColor = Color.white;
-        private static readonly Color offColor = new Color(0.4f, 0.4f, 0.42f, 1f);
+        private static readonly Color offColor = new Color(0.55f, 0.52f, 0.48f, 0.6f);
+        private static readonly Color backgroundOnColor = new Color(0.50f, 0.30f, 0.04f, 1f);
+        private static readonly Color backgroundOffColor = new Color(0.30f, 0.18f, 0.03f, 1f);
+        // part of the button's width and height taken by the icon, like KSP's own icons
+        private const float iconScale = 0.62f;
+
+        private static Sprite backgroundSprite;
 
         private class BarButton
         {
             internal TrackingStationObjectButton button;
+            internal Image icon;
             internal Func<bool> getValue;
             internal Action<bool> setValue;
             internal Func<bool> available;
@@ -199,13 +206,32 @@ namespace KerbalKonstructs.Modules
             x += pitch;
 
             TrackingStationObjectButton button = copy.GetComponent<TrackingStationObjectButton>();
-            Sprite sprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(0.5f, 0.5f));
-            button.spriteTrue = sprite;
-            button.spriteFalse = sprite;
-            if (button.image != null)
+            if (button.image == null)
             {
-                button.image.preserveAspect = true;
+                Destroy(copy);
+                return;
             }
+            // KSP's button sprite carries its frame: show a dark amber background instead, with KK's icon on top
+            Sprite background = BackgroundSprite();
+            button.spriteTrue = background;
+            button.spriteFalse = background;
+            button.image.sprite = background;
+            button.image.type = Image.Type.Sliced;
+            button.image.preserveAspect = false;
+
+            GameObject iconObject = new GameObject("KK_Icon", typeof(RectTransform));
+            RectTransform iconRect = (RectTransform)iconObject.transform;
+            iconRect.SetParent(button.image.transform, false);
+            float inset = (1f - iconScale) / 2f;
+            iconRect.anchorMin = new Vector2(inset, inset);
+            iconRect.anchorMax = new Vector2(1f - inset, 1f - inset);
+            iconRect.offsetMin = Vector2.zero;
+            iconRect.offsetMax = Vector2.zero;
+            Image icon = iconObject.AddComponent<Image>();
+            icon.sprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(0.5f, 0.5f));
+            icon.preserveAspect = true;
+            icon.raycastTarget = false;
+
             // the copy doesn't keep KSP's filter listeners (added at runtime); right click (solo) does nothing here
             button.OnClickLeft.RemoveAllListeners();
             button.OnClickRight.RemoveAllListeners();
@@ -218,7 +244,7 @@ namespace KerbalKonstructs.Modules
                 tooltipController.SetText(tooltip);
             }
 
-            BarButton barButton = new BarButton { button = button, getValue = getValue, setValue = setValue, available = available };
+            BarButton barButton = new BarButton { button = button, icon = icon, getValue = getValue, setValue = setValue, available = available };
             button.OnClickLeft.AddListener(delegate { barButton.setValue(barButton.button.state); });
             buttons.Add(barButton);
         }
@@ -240,15 +266,57 @@ namespace KerbalKonstructs.Modules
                 {
                     barButton.button.SetState(value);
                 }
-                if (barButton.button.image != null)
+                SetColor(barButton.icon, value ? onColor : offColor);
+                SetColor(barButton.button.image, value ? backgroundOnColor : backgroundOffColor);
+            }
+        }
+
+
+        private static void SetColor(Image image, Color color)
+        {
+            if (image != null && image.color != color)
+            {
+                image.color = color;
+            }
+        }
+
+
+        /// <summary>
+        /// White rounded square with a lighter rim, tinted amber by the image color; 9-sliced so it fits any button size
+        /// </summary>
+        private static Sprite BackgroundSprite()
+        {
+            if (backgroundSprite != null)
+            {
+                return backgroundSprite;
+            }
+            const int size = 32;
+            const float radius = 5f;
+            Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            texture.wrapMode = TextureWrapMode.Clamp;
+            texture.filterMode = FilterMode.Bilinear;
+            Color[] pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
                 {
-                    Color wanted = value ? onColor : offColor;
-                    if (barButton.button.image.color != wanted)
-                    {
-                        barButton.button.image.color = wanted;
-                    }
+                    // signed distance to the rounded square's edge (negative inside)
+                    float qx = Mathf.Abs(x + 0.5f - size / 2f) - (size / 2f - radius);
+                    float qy = Mathf.Abs(y + 0.5f - size / 2f) - (size / 2f - radius);
+                    float distance = Mathf.Sqrt(Mathf.Max(qx, 0f) * Mathf.Max(qx, 0f) + Mathf.Max(qy, 0f) * Mathf.Max(qy, 0f))
+                        + Mathf.Min(Mathf.Max(qx, qy), 0f) - radius;
+                    float alpha = Mathf.Clamp01(0.5f - distance);
+                    // a slightly lighter rim
+                    float edge = -distance;
+                    float shade = edge < 1.5f ? 1f : 0.82f;
+                    pixels[y * size + x] = new Color(shade, shade, shade, alpha);
                 }
             }
+            texture.SetPixels(pixels);
+            texture.Apply(false, true);
+            Vector4 border = new Vector4(radius + 2f, radius + 2f, radius + 2f, radius + 2f);
+            backgroundSprite = Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, border);
+            return backgroundSprite;
         }
 
 
