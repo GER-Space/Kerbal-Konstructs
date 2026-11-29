@@ -169,12 +169,6 @@ namespace KerbalKonstructs.Core
                     continue;
                 }
 
-                // Remove legacy GrassColor values
-                //if ((instanceSetting.Key == "GrasColor") || (instanceSetting.Key == "GrasTexture"))
-                //{
-                //    continue;
-                //}
-
                 // No Longer save Legacy Values
                 if (instanceSetting.Key == "RadialPosition" || instanceSetting.Key == "RadiusOffset" || instanceSetting.Key == "RotationAngle" || instanceSetting.Key == "RefLatitude" || instanceSetting.Key == "RefLongitude" || instanceSetting.Key == "IsRelativeToTerrain")
                 {

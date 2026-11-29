@@ -106,12 +106,15 @@ namespace KerbalKonstructs.Modules
                 return;
             }
 
+            // before the launch site: registering a launch site spawns the static (instance.mesh), and its grass
+            // modules read their settings from grassColor2Configs when they start
+            instance.grassColor2Configs = cfgNode.GetNodes("GrassColor2").ToList();
+
             LaunchSiteManager.AttachLaunchSite(instance, cfgNode);
             KerbalKonstructs.AttachFacilities(instance, cfgNode);
 
 
 
-            instance.grassColor2Configs = cfgNode.GetNodes("GrassColor2").ToList();
 
             // update the references
             foreach (var facility in instance.myFacilities)
