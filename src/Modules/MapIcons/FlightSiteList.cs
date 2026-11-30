@@ -122,10 +122,11 @@ namespace KerbalKonstructs.Modules
         {
             UISkinDef skin = UISkinManager.defaultSkin;
 
-            // left side of the screen, below the time and date
+            // left side of the screen, between the time warp widget at the top and the staging and control widgets at
+            // the bottom
             RectTransform panel = (RectTransform)transform;
-            panel.anchorMin = new Vector2(0f, 0.1f);
-            panel.anchorMax = new Vector2(0f, 0.86f);
+            panel.anchorMin = new Vector2(0f, 0.13f);
+            panel.anchorMax = new Vector2(0f, 0.905f);
             panel.pivot = new Vector2(0f, 0.5f);
             panel.anchoredPosition = new Vector2(8f, 0f);
             panel.sizeDelta = new Vector2(panelWidth, 0f);
