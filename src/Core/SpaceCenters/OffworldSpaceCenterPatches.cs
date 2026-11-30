@@ -240,6 +240,7 @@ namespace KerbalKonstructs.Core
     internal static class ResearchBodiesObservatoryPatch
     {
         private static FieldInfo observatoryField;
+        private static readonly AccessTools.FieldRef<SpaceCenterBuilding, Renderer[]> buildingRenderers = AccessTools.FieldRefAccess<SpaceCenterBuilding, Renderer[]>("buildingRenderers");
 
         private static MethodBase TargetMethod() => ResearchBodiesPickerPatch.ObservatoryType()?.GetMethod("onLevelWasLoaded", ResearchBodiesPickerPatch.AnyMember);
 
@@ -262,6 +263,14 @@ namespace KerbalKonstructs.Core
                 return;
             }
             Log.Normal("ResearchBodies: removing the observatory left from the last Space Center, it is built again");
+            // KSP's OnDestroy un-highlights the building's renderers, which only its Start sets
+            foreach (SpaceCenterBuilding building in observatory.GetComponentsInChildren<SpaceCenterBuilding>(true))
+            {
+                if (buildingRenderers(building) == null)
+                {
+                    buildingRenderers(building) = new Renderer[0];
+                }
+            }
             UnityEngine.Object.DestroyImmediate(observatory);
             observatoryField.SetValue(__instance, null);
         }
