@@ -10,8 +10,8 @@ namespace KerbalKonstructs.Modules
     /// <summary>
     /// The launch site list shared by the tracking station tab (TrackingStationSiteList) and the flight map panel
     /// (FlightSiteList): the sites the map filters let through, in a tree like Better Tracking's. Planets at the top
-    /// (by distance from the sun), their moons below them and the sites below their planet or moon (by name), joined by
-    /// green lines. The views make the rows; this class makes the groups, the indents and the lines.
+    /// (by distance from the sun); below each planet first its moons (each with its sites), then its own sites (by
+    /// name), joined by green lines. The views make the rows; this class makes the groups, the indents and the lines.
     /// </summary>
     internal class LaunchSiteTree
     {
@@ -172,7 +172,7 @@ namespace KerbalKonstructs.Modules
 
 
         /// <summary>
-        /// A planet's row and, below it and indented, its sites and its moons (each with what is below them)
+        /// A planet's row and, below it and indented, its moons (each with what is below them) and its sites
         /// </summary>
         private void AddBodyGroup(Transform parent, CelestialBody body, bool withMoons)
         {
@@ -198,17 +198,18 @@ namespace KerbalKonstructs.Modules
             header.transform.SetAsFirstSibling();
             SetHeight(header, rowHeight);
 
+            // like Better Tracking: the moons first (each can be hidden with its row), then the planet's own sites
             int total = sites.Count + moons.Count;
             int index = 0;
-            foreach (KKLaunchSite site in sites)
-            {
-                GameObject slot = NewSlot(children.transform, ++index == total);
-                SetHeight(siteRow(slot.transform, site), rowHeight);
-            }
             foreach (CelestialBody moon in moons)
             {
                 GameObject slot = NewSlot(children.transform, ++index == total);
                 AddBodyGroup(slot.transform, moon, true);
+            }
+            foreach (KKLaunchSite site in sites)
+            {
+                GameObject slot = NewSlot(children.transform, ++index == total);
+                SetHeight(siteRow(slot.transform, site), rowHeight);
             }
         }
 
