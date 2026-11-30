@@ -199,10 +199,20 @@ namespace KerbalKonstructs.Core
     [HarmonyPatch]
     internal static class ResearchBodiesPickerPatch
     {
+        /// <summary>
+        /// Plain reflection: never throws, also when ResearchBodies isn't installed (then the patch is skipped)
+        /// </summary>
         private static MethodBase TargetMethod()
         {
-            Type observatory = AccessTools.TypeByName("ResearchBodies.ResearchBodies_Observatory");
-            return (observatory != null) ? AccessTools.Method(observatory, "setupBuildingPicker") : null;
+            foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                Type observatory = assembly.GetType("ResearchBodies.ResearchBodies_Observatory", false);
+                if (observatory != null)
+                {
+                    return observatory.GetMethod("setupBuildingPicker", BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                }
+            }
+            return null;
         }
 
         private static bool Prepare() => TargetMethod() != null;
