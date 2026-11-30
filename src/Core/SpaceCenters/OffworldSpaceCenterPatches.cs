@@ -199,25 +199,70 @@ namespace KerbalKonstructs.Core
     [HarmonyPatch]
     internal static class ResearchBodiesPickerPatch
     {
+        internal const BindingFlags AnyMember = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+
         /// <summary>
-        /// Plain reflection: never throws, also when ResearchBodies isn't installed (then the patch is skipped)
+        /// ResearchBodies' observatory addon. Plain reflection: never throws, also when ResearchBodies isn't installed
+        /// (then null, and the ResearchBodies patches are skipped)
         /// </summary>
-        private static MethodBase TargetMethod()
+        internal static Type ObservatoryType()
         {
             foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
             {
                 Type observatory = assembly.GetType("ResearchBodies.ResearchBodies_Observatory", false);
                 if (observatory != null)
                 {
-                    return observatory.GetMethod("setupBuildingPicker", BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                    return observatory;
                 }
             }
             return null;
         }
 
+        private static MethodBase TargetMethod() => ObservatoryType()?.GetMethod("setupBuildingPicker", AnyMember);
+
         private static bool Prepare() => TargetMethod() != null;
 
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) => BuildingPickerPatch.ReplaceBuildingSearch(instructions, "ResearchBodies' building picker setup");
+    }
+
+
+    /// <summary>
+    /// ResearchBodies builds its observatory as a Space Center building under the KSC on every Space Center load.
+    /// KSP destroys such a building when the scene is left, but only once the building has started: at a site on
+    /// another body the KSC is switched off, the observatory never starts and stays. On the next Space Center load
+    /// (back at the KSC, or the site again) ResearchBodies then finds it still there and doesn't build it again
+    /// ("Failed to Create the Observatory Transform"), and it is missing. The one left from such a visit is removed
+    /// before ResearchBodies builds a new one. After a visit at the KSC it is already gone and nothing changes.
+    /// </summary>
+    [HarmonyPatch]
+    internal static class ResearchBodiesObservatoryPatch
+    {
+        private static FieldInfo observatoryField;
+
+        private static MethodBase TargetMethod() => ResearchBodiesPickerPatch.ObservatoryType()?.GetMethod("onLevelWasLoaded", ResearchBodiesPickerPatch.AnyMember);
+
+        private static bool Prepare()
+        {
+            MethodBase method = TargetMethod();
+            observatoryField = method?.DeclaringType.GetField("ObservatoryGo", ResearchBodiesPickerPatch.AnyMember);
+            return method != null && observatoryField != null;
+        }
+
+        private static void Prefix(object __instance, GameScenes scene)
+        {
+            if (scene != GameScenes.SPACECENTER)
+            {
+                return;
+            }
+            GameObject observatory = observatoryField.GetValue(__instance) as GameObject;
+            if (observatory == null)
+            {
+                return;
+            }
+            Log.Normal("ResearchBodies: removing the observatory left from the last Space Center, it is built again");
+            UnityEngine.Object.DestroyImmediate(observatory);
+            observatoryField.SetValue(__instance, null);
+        }
     }
 
 
