@@ -161,7 +161,7 @@ namespace KerbalKonstructs.Modules
             SetSprite(closeImage, skin.button.normal.background, Color.white);
             Button closeButton = close.AddComponent<Button>();
             closeButton.targetGraphic = closeImage;
-            closeButton.onClick.AddListener(() => SetOpen(false));
+            closeButton.onClick.AddListener(OnCloseClicked);
             Place((RectTransform)close.transform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-26f, -24f), new Vector2(-6f, -4f));
             TextMeshProUGUI closeText = NewText(close.transform, "X", "X", 12, Color.white, FontStyles.Bold);
             closeText.alignment = TextAlignmentOptions.Center;
@@ -204,6 +204,21 @@ namespace KerbalKonstructs.Modules
 
             tree = InEditor ? new LaunchSiteTree(rowHeight, rowSpacing, AddBodyRow, AddSiteRow, ShowsInEditor, EditorState) : new LaunchSiteTree(rowHeight, rowSpacing, AddBodyRow, AddSiteRow);
             tree.Build(content);
+        }
+
+
+        /// <summary>
+        /// The X: in the editors KK's toolbar button opens the panel, so it is shown as off again (else the next click on it
+        /// only turned it off), and the base manager closes with it as with the button
+        /// </summary>
+        private static void OnCloseClicked()
+        {
+            SetOpen(false);
+            if (InEditor)
+            {
+                ToolbarController.SetButtonState(false);
+                UI2.BaseManager.Close();
+            }
         }
 
 
