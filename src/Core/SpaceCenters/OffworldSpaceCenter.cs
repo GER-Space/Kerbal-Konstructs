@@ -19,7 +19,8 @@ namespace KerbalKonstructs.Core
     /// back when the next scene is requested. The Space Center camera finds its PQS and pivot by name: they are set
     /// before it starts. KSP's vessel markers and "warp to morning" are made for the site too (Harmony patches below).
     ///
-    /// KSP's buildings only exist at the KSC, so a small window offers the facilities (OffworldSpaceCenterWindow).
+    /// KSP's buildings stay at the KSC: their buttons in KSP's building picker open the facilities (BuildingPickerPatch),
+    /// and a small window goes back to the KSC (OffworldSpaceCenterWindow).
     /// Based on the Offworld Space Centers mod by yayafino (MIT license).
     /// </summary>
     internal static class OffworldSpaceCenter
@@ -268,6 +269,11 @@ namespace KerbalKonstructs.Core
 
         #region camera
 
+        private static readonly AccessTools.FieldRef<SpaceCenterCamera2, PQS> cameraPqs = AccessTools.FieldRefAccess<SpaceCenterCamera2, PQS>("pqs");
+        private static readonly AccessTools.FieldRef<SpaceCenterCamera2, Transform> cameraPivot = AccessTools.FieldRefAccess<SpaceCenterCamera2, Transform>("initialPosition");
+        private static readonly AccessTools.FieldRef<SpaceCenterCamera2, Transform> cameraTransform = AccessTools.FieldRefAccess<SpaceCenterCamera2, Transform>("t");
+
+
         /// <summary>
         /// SpaceCenterCamera2.Start (prefix): the camera's PQS and pivot (by name), heading and height (it adds the
         /// terrain height at the pivot to the altitude)
@@ -282,6 +288,32 @@ namespace KerbalKonstructs.Core
             camera.initialPositionTransformName = Anchor.name;
             camera.rotationInitial = Site.InitialCameraRotation;
             camera.altitudeInitial = cameraHeight - terrainAltitude;
+        }
+
+
+        /// <summary>
+        /// SpaceCenterCamera2.Start (postfix): the camera looks its PQS and pivot up by name, which can find another
+        /// object (KSP then logs "Cannot find transform" and the camera stays in space): they are set directly
+        /// </summary>
+        internal static void AfterCameraStart(SpaceCenterCamera2 camera)
+        {
+            if (!Active || Anchor == null)
+            {
+                return;
+            }
+            if (cameraPqs(camera) == Body.pqsController && cameraPivot(camera) == Anchor)
+            {
+                return;
+            }
+            Log.Normal("Space Center camera: found " + (cameraPqs(camera) != null ? cameraPqs(camera).name : "no PQS") + " / " +
+                (cameraPivot(camera) != null ? cameraPivot(camera).name : "no pivot") + ", setting " + Body.pqsController.name + " / " + Anchor.name);
+            cameraPqs(camera) = Body.pqsController;
+            cameraPivot(camera) = Anchor;
+            Transform pivot = cameraTransform(camera) ?? camera.transform;
+            pivot.SetParent(Anchor, false);
+            pivot.localPosition = Vector3.zero;
+            pivot.localRotation = Quaternion.identity;
+            camera.ResetCamera();
         }
 
         #endregion
@@ -312,16 +344,15 @@ namespace KerbalKonstructs.Core
 
 
     /// <summary>
-    /// KSP's buildings only exist at the KSC: at a Space Center on another body this window opens the facilities
-    /// (the stock screens of Astronaut Complex, R&amp;D, Mission Control and Administration open right there) and goes
-    /// to the KSC for one visit.
+    /// At a Space Center on another body: the site and its body, and a button to go to the KSC for one visit. The
+    /// facilities are in KSP's building picker (BuildingPickerPatch).
     /// </summary>
     internal static class OffworldSpaceCenterWindow
     {
         private static PopupDialog dialog;
         private const string windowName = "KKOffworldSpaceCenter";
-        private static readonly Vector2 defaultPosition = new Vector2(0.86f, 0.75f);
-        private const float buttonWidth = 200f;
+        private static readonly Vector2 defaultPosition = new Vector2(0.86f, 0.85f);
+        private const float buttonWidth = 160f;
         private const float buttonHeight = 26f;
 
 
@@ -335,14 +366,6 @@ namespace KerbalKonstructs.Core
             List<DialogGUIBase> content = new List<DialogGUIBase>
             {
                 new DialogGUILabel(site.body.bodyDisplayName.LocalizeRemoveGender()),
-                Button("Vehicle Assembly Building", () => EditorDriver.StartEditor(EditorFacility.VAB)),
-                Button("Space Plane Hangar", () => EditorDriver.StartEditor(EditorFacility.SPH)),
-                Button("Tracking Station", () => LoadScene(GameScenes.TRACKSTATION, false)),
-                Button("Astronaut Complex", () => GameEvents.onGUIAstronautComplexSpawn.Fire()),
-                Button("Research and Development", () => GameEvents.onGUIRnDComplexSpawn.Fire()),
-                Button("Mission Control", () => GameEvents.onGUIMissionControlSpawn.Fire()),
-                Button("Administration", () => GameEvents.onGUIAdministrationFacilitySpawn.Fire()),
-                new DialogGUISpace(6f),
                 Button("Go to the KSC", () => LoadScene(GameScenes.SPACECENTER, true))
             };
             Rect windowRect = new Rect(WindowManager2.GetPosition(windowName, defaultPosition), new Vector2(buttonWidth + 24f, 10f));

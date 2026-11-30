@@ -1,9 +1,12 @@
 using HarmonyLib;
 using KSP.UI;
 using KSP.UI.Screens;
+using KSP.UI.Screens.SpaceCenter;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
+using System.Reflection.Emit;
 using UnityEngine;
 
 namespace KerbalKonstructs.Core
@@ -28,6 +31,134 @@ namespace KerbalKonstructs.Core
         private static void Prefix(SpaceCenterCamera2 __instance)
         {
             OffworldSpaceCenter.OnCameraStart(__instance);
+        }
+
+        private static void Postfix(SpaceCenterCamera2 __instance)
+        {
+            OffworldSpaceCenter.AfterCameraStart(__instance);
+        }
+    }
+
+
+    /// <summary>
+    /// KSP's building picker (the facility buttons on the left) lists the buildings it finds active in the scene. At a
+    /// site on another body the KSC's buildings are switched off with the home world, so it lists them as they are:
+    /// the current level of each facility, under the switched off planet or KSC.
+    /// </summary>
+    [HarmonyPatch(typeof(BuildingPicker), "ConstructBuildingList")]
+    internal static class BuildingPickerPatch
+    {
+        private static readonly MethodInfo buildingsMethod = AccessTools.Method(typeof(BuildingPickerPatch), nameof(Buildings));
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            foreach (CodeInstruction instruction in instructions)
+            {
+                if (IsFindBuildings(instruction))
+                {
+                    yield return new CodeInstruction(OpCodes.Call, buildingsMethod).WithLabels(instruction.labels).WithBlocks(instruction.blocks);
+                }
+                else
+                {
+                    yield return instruction;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Object.FindObjectsOfType&lt;SpaceCenterBuilding&gt;()
+        /// </summary>
+        private static bool IsFindBuildings(CodeInstruction instruction)
+        {
+            return (instruction.opcode == OpCodes.Call || instruction.opcode == OpCodes.Callvirt) && instruction.operand is MethodInfo method &&
+                method.Name == nameof(UnityEngine.Object.FindObjectsOfType) && method.IsGenericMethod && method.GetParameters().Length == 0 &&
+                method.GetGenericArguments()[0] == typeof(SpaceCenterBuilding);
+        }
+
+
+        internal static SpaceCenterBuilding[] Buildings()
+        {
+            if (!OffworldSpaceCenter.Active)
+            {
+                return UnityEngine.Object.FindObjectsOfType<SpaceCenterBuilding>();
+            }
+            Dictionary<string, SpaceCenterBuilding> buildings = new Dictionary<string, SpaceCenterBuilding>();
+            foreach (SpaceCenterBuilding building in Resources.FindObjectsOfTypeAll<SpaceCenterBuilding>())
+            {
+                // not prefabs, one per facility, the current level
+                if (building == null || !building.gameObject.scene.IsValid() || string.IsNullOrEmpty(building.facilityName) || !IsCurrent(building.transform))
+                {
+                    continue;
+                }
+                if (!buildings.ContainsKey(building.facilityName))
+                {
+                    buildings.Add(building.facilityName, building);
+                }
+            }
+            return new List<SpaceCenterBuilding>(buildings.Values).ToArray();
+        }
+
+        /// <summary>
+        /// Everything between the building and its planet's terrain (or its PQSCity) is switched on: a facility's other
+        /// levels are switched off
+        /// </summary>
+        private static bool IsCurrent(Transform transform)
+        {
+            for (Transform parent = transform; parent != null; parent = parent.parent)
+            {
+                if (parent.GetComponent<PQS>() != null || parent.GetComponent<PQSCity>() != null || parent.GetComponent<PQSCity2>() != null)
+                {
+                    return true;
+                }
+                if (!parent.gameObject.activeSelf)
+                {
+                    return false;
+                }
+            }
+            return false;
+        }
+    }
+
+
+    /// <summary>
+    /// A switched off building (the KSC seen from another body) is entered directly: KSP's click first checks the
+    /// building's damage and its menu, which need the building to have started. Right clicks (the building's menu with
+    /// upgrades) and the pointer line to the building, which is on another planet, are left out.
+    /// </summary>
+    [HarmonyPatch(typeof(SpaceCenterBuilding), nameof(SpaceCenterBuilding.OnLeftClick))]
+    internal static class BuildingLeftClickPatch
+    {
+        private static bool Prefix(SpaceCenterBuilding __instance)
+        {
+            if (!OffworldSpaceCenter.Active || __instance.gameObject.activeInHierarchy)
+            {
+                return true;
+            }
+            __instance.EnterBuilding();
+            return false;
+        }
+    }
+
+
+    [HarmonyPatch(typeof(SpaceCenterBuilding), nameof(SpaceCenterBuilding.OnRightClick))]
+    internal static class BuildingRightClickPatch
+    {
+        private static bool Prefix(SpaceCenterBuilding __instance)
+        {
+            return !OffworldSpaceCenter.Active || __instance.gameObject.activeInHierarchy;
+        }
+    }
+
+
+    [HarmonyPatch(typeof(BuildingPickerItem), nameof(BuildingPickerItem.OnPointerEnter))]
+    internal static class BuildingPickerHoverPatch
+    {
+        private static readonly AccessTools.FieldRef<BuildingPickerItem, SpaceCenterBuilding> building = AccessTools.FieldRefAccess<BuildingPickerItem, SpaceCenterBuilding>("building");
+
+        private static bool Prefix(BuildingPickerItem __instance)
+        {
+            SpaceCenterBuilding target = building(__instance);
+            return !OffworldSpaceCenter.Active || target == null || target.gameObject.activeInHierarchy;
         }
     }
 
