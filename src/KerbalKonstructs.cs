@@ -205,6 +205,8 @@ namespace KerbalKonstructs
             GameEvents.OnGameDatabaseLoaded.Add(OnGameDatabaseLoaded);
             GameEvents.onVesselGoOffRails.Add(FixWaterLaunch);
             GameEvents.onGameSceneSwitchRequested.Add(OnSceneSwitchRequested);
+            // KSP's editor sets its own default launch site when it has started: KK's is set again
+            GameEvents.onEditorStarted.Add(OnEditorStarted);
             if (Expansions.ExpansionsLoader.IsExpansionInstalled("MakingHistory"))
             {
 
@@ -401,6 +403,26 @@ namespace KerbalKonstructs
         /// GameEvent function for toggeling the visiblility of Statics
         /// </summary>
         /// <param name="data"></param>
+        /// <summary>
+        /// GameEvents.onEditorStarted: KSP's editor startup (EditorDriver.Start) sets the launch site to KSP's own last
+        /// one, after KK set its current launch site when the scene was loaded. A site chosen outside the editors (on
+        /// the map, in the tracking station) was lost and had to be chosen again in the editor. KK's current launch
+        /// site is set again, as when the scene was loaded (the default site if it isn't valid in this editor).
+        /// </summary>
+        private void OnEditorStarted()
+        {
+            KKLaunchSite site = LaunchSiteManager.GetCurrentLaunchSite();
+            if (!LaunchSiteManager.CheckLaunchSiteIsValid(site))
+            {
+                site = LaunchSiteManager.GetDefaultSite();
+            }
+            if (site != null)
+            {
+                LaunchSiteManager.setLaunchSite(site);
+            }
+        }
+
+
         void OnLevelWasLoad(GameScenes data)
         {
             
