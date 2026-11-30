@@ -57,17 +57,21 @@ namespace KerbalKonstructs.Core
 
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
-            foreach (CodeInstruction instruction in instructions)
+            List<CodeInstruction> code = new List<CodeInstruction>(instructions);
+            int replaced = 0;
+            for (int i = 0; i < code.Count; i++)
             {
-                if (IsFindBuildings(instruction))
+                if (IsFindBuildings(code[i]))
                 {
-                    yield return new CodeInstruction(OpCodes.Call, buildingsMethod).WithLabels(instruction.labels).WithBlocks(instruction.blocks);
-                }
-                else
-                {
-                    yield return instruction;
+                    code[i] = new CodeInstruction(OpCodes.Call, buildingsMethod).WithLabels(code[i].labels).WithBlocks(code[i].blocks);
+                    replaced++;
                 }
             }
+            if (replaced == 0)
+            {
+                Log.UserWarning("Building picker: KSP's building search was not found, the facility buttons stay empty at sites on other planets");
+            }
+            return code;
         }
 
         /// <summary>
@@ -87,40 +91,62 @@ namespace KerbalKonstructs.Core
             {
                 return UnityEngine.Object.FindObjectsOfType<SpaceCenterBuilding>();
             }
-            Dictionary<string, SpaceCenterBuilding> buildings = new Dictionary<string, SpaceCenterBuilding>();
+            // one per facility: the current level if it can be told, otherwise the first found
+            Dictionary<string, SpaceCenterBuilding> current = new Dictionary<string, SpaceCenterBuilding>();
+            Dictionary<string, SpaceCenterBuilding> other = new Dictionary<string, SpaceCenterBuilding>();
             foreach (SpaceCenterBuilding building in Resources.FindObjectsOfTypeAll<SpaceCenterBuilding>())
             {
-                // not prefabs, one per facility, the current level
-                if (building == null || !building.gameObject.scene.IsValid() || string.IsNullOrEmpty(building.facilityName) || !IsCurrent(building.transform))
+                // not prefabs
+                if (building == null || !building.gameObject.scene.IsValid() || string.IsNullOrEmpty(building.facilityName))
                 {
                     continue;
                 }
-                if (!buildings.ContainsKey(building.facilityName))
+                Dictionary<string, SpaceCenterBuilding> list = IsCurrent(building.transform) ? current : other;
+                if (!list.ContainsKey(building.facilityName))
                 {
-                    buildings.Add(building.facilityName, building);
+                    list.Add(building.facilityName, building);
                 }
             }
-            return new List<SpaceCenterBuilding>(buildings.Values).ToArray();
+            foreach (KeyValuePair<string, SpaceCenterBuilding> entry in other)
+            {
+                if (!current.ContainsKey(entry.Key))
+                {
+                    current.Add(entry.Key, entry.Value);
+                }
+            }
+            Log.Normal("Building picker at " + OffworldSpaceCenter.Site.LaunchSiteName + ": " + string.Join(", ", current.Keys));
+            return new List<SpaceCenterBuilding>(current.Values).ToArray();
         }
 
         /// <summary>
-        /// Everything between the building and its planet's terrain (or its PQSCity) is switched on: a facility's other
-        /// levels are switched off
+        /// Everything between the building and the KSC (its PQSCity) or the planet's terrain is switched on: a
+        /// facility's other levels are switched off. The KSC switches its own children off with the planet, so the
+        /// objects right under it don't count.
         /// </summary>
         private static bool IsCurrent(Transform transform)
         {
-            for (Transform parent = transform; parent != null; parent = parent.parent)
+            for (Transform child = transform; child != null; child = child.parent)
             {
-                if (parent.GetComponent<PQS>() != null || parent.GetComponent<PQSCity>() != null || parent.GetComponent<PQSCity2>() != null)
+                Transform parent = child.parent;
+                if (parent == null)
+                {
+                    return false;
+                }
+                if (IsBoundary(child) || IsBoundary(parent))
                 {
                     return true;
                 }
-                if (!parent.gameObject.activeSelf)
+                if (!child.gameObject.activeSelf)
                 {
                     return false;
                 }
             }
             return false;
+        }
+
+        private static bool IsBoundary(Transform transform)
+        {
+            return transform.GetComponent<PQS>() != null || transform.GetComponent<PQSCity>() != null || transform.GetComponent<PQSCity2>() != null;
         }
     }
 
