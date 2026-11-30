@@ -258,3 +258,6 @@ ModelManifest.xml
 
 # Build output
 GameData/KerbalKonstructs/KerbalKonstructs.dll
+
+# KK writes its cached planet pictures here in the game folder
+GameData/KerbalKonstructs/Cache/

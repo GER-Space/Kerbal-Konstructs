@@ -901,7 +901,11 @@ namespace KerbalKonstructs.Core
             Log.Normal("Setting LaunchSite to " + site.LaunchSiteName);
             currentLaunchSite = site.LaunchSiteName;
 
-            EditorLogic.fetch.launchSiteName = site.LaunchSiteName;
+            // outside the editors (e.g. from the map) only KK's current site is set; the editor reads it when it opens
+            if (EditorLogic.fetch != null)
+            {
+                EditorLogic.fetch.launchSiteName = site.LaunchSiteName;
+            }
         }
 
 

@@ -319,11 +319,14 @@ namespace KerbalKonstructs
             MapIconDraw.OnMapEntered();
             // tracking station: the toolbar's buttons go into KSP's filter bar
             TrackingStationMapIconBar.Create();
+            // tracking station: a tab with the launch sites next to the tracked objects
+            TrackingStationSiteList.Create();
             MapIconManager.OnMapEntered();
         }
 
         internal void OnMapExitedMapIcons()
         {
+            MapIconSelector.Close();
             MapIconManager.OnMapExited();
         }
 
@@ -331,6 +334,7 @@ namespace KerbalKonstructs
         {
             // leaving the scene: remove the map icon toolbar, keep whether it was open
             MapIconManager.Hide();
+            MapIconSelector.Close();
             TextInputLock.Release();
 
             //GameScenes targetScene = fromTo.to;

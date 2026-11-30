@@ -99,8 +99,10 @@ namespace KerbalKonstructs.Modules
         private readonly Dictionary<object, SiteIcon> icons = new Dictionary<object, SiteIcon>();
         private readonly List<SiteIcon> iconList = new List<SiteIcon>();
 
-        // KSP's site icons that open KK's menu, and those with KK's visibility handler
+        // KSP's site icons that open KK's menu (with their KK launch site, or their own waypoint for the others, e.g. the
+        // KSC), and those with KK's visibility handler
         private readonly Dictionary<MapNode, KKLaunchSite> stockSiteMenus = new Dictionary<MapNode, KKLaunchSite>();
+        private readonly Dictionary<MapNode, Waypoint> stockOtherSites = new Dictionary<MapNode, Waypoint>();
         private readonly Dictionary<MapNode, Callback<MapNode, MapNode.IconData>> stockVisibleHandlers = new Dictionary<MapNode, Callback<MapNode, MapNode.IconData>>();
         private readonly HashSet<KKLaunchSite> stockSites = new HashSet<KKLaunchSite>();
 
@@ -259,13 +261,14 @@ namespace KerbalKonstructs.Modules
                     stockVisibleHandlers.Add(node, visibleHandler);
                 }
 
-                if (stockSiteMenus.ContainsKey(node))
+                if (stockSiteMenus.ContainsKey(node) || stockOtherSites.ContainsKey(node))
                 {
                     continue;
                 }
                 KKLaunchSite site = FindLaunchSite(siteNode.siteObject.GetName());
                 if (site == null)
                 {
+                    stockOtherSites.Add(node, siteNode.wayPoint);
                     continue;
                 }
                 stockSiteMenus.Add(node, site);
@@ -336,6 +339,14 @@ namespace KerbalKonstructs.Modules
                     return;
                 }
             }
+            foreach (KeyValuePair<MapNode, Waypoint> entry in stockOtherSites)
+            {
+                if (entry.Key != null && entry.Key.gameObject.activeSelf && entry.Key.Hover)
+                {
+                    MapIconSelector.OpenStockSite(entry.Value);
+                    return;
+                }
+            }
         }
 
 
@@ -366,6 +377,7 @@ namespace KerbalKonstructs.Modules
             icons.Clear();
 
             stockSiteMenus.Clear();
+            stockOtherSites.Clear();
             foreach (KeyValuePair<MapNode, Callback<MapNode, MapNode.IconData>> entry in stockVisibleHandlers)
             {
                 if (entry.Key != null)
@@ -522,6 +534,45 @@ namespace KerbalKonstructs.Modules
 
 
         /// <summary>
+        /// Whether the toolbar filters, the open state and a hidden group allow the launch site on the map
+        /// (also used by the tracking station's launch site list)
+        /// </summary>
+        internal static bool ShowsLaunchSite(KKLaunchSite site)
+        {
+            KerbalKonstructs kk = KerbalKonstructs.instance;
+            bool career = MiscUtils.isCareerGame();
+            bool isOpen = site.isOpen;
+            if (career && ((isOpen && !kk.mapShowOpen) || (!isOpen && !kk.mapShowClosed)))
+            {
+                return false;
+            }
+            return ShowsCategory(site.sitecategory) && !(career && site.LaunchSiteIsHidden && !isOpen);
+        }
+
+
+        /// <summary>
+        /// Whether the toolbar filter of the launch site category is on
+        /// </summary>
+        internal static bool ShowsCategory(LaunchSiteCategory category)
+        {
+            KerbalKonstructs kk = KerbalKonstructs.instance;
+            switch (category)
+            {
+                case LaunchSiteCategory.RocketPad:
+                    return kk.mapShowRocketbases;
+                case LaunchSiteCategory.Runway:
+                    return kk.mapShowRunways;
+                case LaunchSiteCategory.Helipad:
+                    return kk.mapShowHelipads;
+                case LaunchSiteCategory.Waterlaunch:
+                    return kk.mapShowWaterLaunch;
+                default:
+                    return kk.mapShowOther;
+            }
+        }
+
+
+        /// <summary>
         /// Whether the toolbar filters, the open state and hidden groups allow the site on the map
         /// </summary>
         private static bool PassesFilters(SiteIcon icon, bool isOpen)
@@ -536,23 +587,9 @@ namespace KerbalKonstructs.Modules
             switch (icon.kind)
             {
                 case SiteKind.LaunchSite:
-                    switch (icon.launchSite.sitecategory)
+                    if (!ShowsCategory(icon.launchSite.sitecategory))
                     {
-                        case LaunchSiteCategory.RocketPad:
-                            if (!kk.mapShowRocketbases) return false;
-                            break;
-                        case LaunchSiteCategory.Runway:
-                            if (!kk.mapShowRunways) return false;
-                            break;
-                        case LaunchSiteCategory.Helipad:
-                            if (!kk.mapShowHelipads) return false;
-                            break;
-                        case LaunchSiteCategory.Waterlaunch:
-                            if (!kk.mapShowWaterLaunch) return false;
-                            break;
-                        default:
-                            if (!kk.mapShowOther) return false;
-                            break;
+                        return false;
                     }
                     // don't show hidden bases when closed
                     return !(career && icon.launchSite.LaunchSiteIsHidden && !isOpen);
@@ -680,12 +717,21 @@ namespace KerbalKonstructs.Modules
         }
 
 
-        private static void OpenLaunchSite(KKLaunchSite site)
+        /// <param name="rightOfCenter">the window opens right of the screen's center (the camera was focused on the site)
+        /// instead of next to the mouse</param>
+        internal static void OpenLaunchSite(KKLaunchSite site, bool rightOfCenter = false)
         {
             MapIconSelector.Close();
             MapIconSelector.selectedSite = site;
             MapIconSelector.useLaunchSite = true;
-            MapIconSelector.Open();
+            if (rightOfCenter)
+            {
+                MapIconSelector.OpenRightOfCenter();
+            }
+            else
+            {
+                MapIconSelector.Open();
+            }
             NavGuidanceSystem.setTargetSite(site);
         }
 
