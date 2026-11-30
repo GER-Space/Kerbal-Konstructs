@@ -168,6 +168,9 @@ namespace KerbalKonstructs
         // the map icon toolbar was open when the map view was left: open it again
         [KSPField]
         public Boolean mapShowToolbar = false;
+        // the launch site list of the flight map was open when the map view was left: open it again
+        [KSPField]
+        public Boolean mapShowSiteList = false;
         [KSPField]
         public string defaultVABlaunchsite = "LaunchPad";
         [KSPField]
@@ -321,12 +324,15 @@ namespace KerbalKonstructs
             TrackingStationMapIconBar.Create();
             // tracking station: a tab with the launch sites next to the tracked objects
             TrackingStationSiteList.Create();
+            // flight: the launch site list panel, if it was open
+            FlightSiteList.OnMapEntered();
             MapIconManager.OnMapEntered();
         }
 
         internal void OnMapExitedMapIcons()
         {
             MapIconSelector.Close();
+            FlightSiteList.Hide();
             MapIconManager.OnMapExited();
         }
 
@@ -335,6 +341,7 @@ namespace KerbalKonstructs
             // leaving the scene: remove the map icon toolbar, keep whether it was open
             MapIconManager.Hide();
             MapIconSelector.Close();
+            FlightSiteList.Hide();
             TextInputLock.Release();
 
             //GameScenes targetScene = fromTo.to;
