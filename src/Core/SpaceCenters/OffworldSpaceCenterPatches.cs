@@ -74,6 +74,40 @@ namespace KerbalKonstructs.Core
             return code;
         }
 
+        private static readonly FieldInfo facilityInfosField = AccessTools.Field(typeof(BuildingPicker), "faciltyInfos");
+
+        /// <summary>
+        /// KSP only builds the buttons when every facility of its list has a building (otherwise it shows nothing, without
+        /// a message). At a site on another body a facility it can't find (e.g. a mod's building that only exists while
+        /// the home world is on) just gets no button: KSP's button setup skips facilities without a building.
+        /// </summary>
+        private static void Postfix(BuildingPicker __instance, ref bool __result)
+        {
+            if (!OffworldSpaceCenter.Active || __result)
+            {
+                return;
+            }
+            List<string> missing = new List<string>();
+            if (facilityInfosField?.GetValue(__instance) is Array infos)
+            {
+                foreach (object info in infos)
+                {
+                    if (info == null)
+                    {
+                        continue;
+                    }
+                    Traverse entry = Traverse.Create(info);
+                    if (entry.Field("scBuilding").GetValue<SpaceCenterBuilding>() == null)
+                    {
+                        missing.Add(entry.Field("name").GetValue<string>());
+                    }
+                }
+            }
+            Log.Normal("Building picker: no building for " + string.Join(", ", missing) + "; showing the others");
+            __result = true;
+        }
+
+
         /// <summary>
         /// Object.FindObjectsOfType&lt;SpaceCenterBuilding&gt;()
         /// </summary>
