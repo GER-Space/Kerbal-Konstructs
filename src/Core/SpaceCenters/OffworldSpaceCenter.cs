@@ -1,3 +1,4 @@
+using HarmonyLib;
 using KerbalKonstructs.UI2;
 using KSP.Localization;
 using System;
@@ -13,13 +14,13 @@ namespace KerbalKonstructs.Core
     ///
     /// KSP sets the Space Center scene up from three fields of PSystemSetup: the PQS mod of the body to activate and to
     /// use as the rotating frame (cb), the PQS (pqs) and the transform the floating origin goes to (scTransform). KSP
-    /// stored the home world there, but SetSpaceCentre() uses whatever they hold. When the Space Center scene is
-    /// requested, KK points them at the site's body and at an anchor transform under that body's PQS, on the ground at
-    /// the site, and puts them back when the next scene is requested. The Space Center camera finds its PQS and pivot
-    /// by name, so those are set before it starts and corrected afterwards (CameraController.SetSpaceCenterCam).
+    /// stored the home world there, but SetSpaceCentre() uses whatever they hold. Right before it runs, KK points them
+    /// at the site's body and at an anchor transform under that body's PQS, on the ground at the site, and puts them
+    /// back when the next scene is requested. The Space Center camera finds its PQS and pivot by name: they are set
+    /// before it starts. KSP's vessel markers and "warp to morning" are made for the site too (Harmony patches below).
     ///
     /// KSP's buildings only exist at the KSC, so a small window offers the facilities (OffworldSpaceCenterWindow).
-    /// Based on the Offworld Space Centers mod by yayafino (MIT license), done here without Harmony.
+    /// Based on the Offworld Space Centers mod by yayafino (MIT license).
     /// </summary>
     internal static class OffworldSpaceCenter
     {
@@ -32,13 +33,12 @@ namespace KerbalKonstructs.Core
         /// Set before loading the Space Center scene that must show the KSC this once ("Go to the KSC")
         /// </summary>
         internal static bool StockOnce;
+        // the Space Center scene being loaded shows the KSC (StockOnce was set when it was requested)
+        private static bool stockThisLoad;
 
-        private static readonly BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
-        private static readonly FieldInfo cbField = typeof(PSystemSetup).GetField("cb", flags);
-        private static readonly FieldInfo pqsField = typeof(PSystemSetup).GetField("pqs", flags);
-        private static readonly FieldInfo scTransformField = typeof(PSystemSetup).GetField("scTransform", flags);
-        private static readonly FieldInfo cameraPqsField = typeof(SpaceCenterCamera2).GetField("pqs", flags);
-        private static readonly FieldInfo cameraPivotField = typeof(SpaceCenterCamera2).GetField("initialPosition", flags);
+        private static readonly FieldInfo cbField = AccessTools.Field(typeof(PSystemSetup), "cb");
+        private static readonly FieldInfo pqsField = AccessTools.Field(typeof(PSystemSetup), "pqs");
+        private static readonly FieldInfo scTransformField = AccessTools.Field(typeof(PSystemSetup), "scTransform");
 
         private static object savedCb, savedPqs, savedScTransform;
         private static PQSMod_CelestialBodyTransform targetCb;
@@ -55,15 +55,23 @@ namespace KerbalKonstructs.Core
         #region scene
 
         /// <summary>
-        /// GameEvents.onGameSceneLoadRequested: every scene starts from the home world; the Space Center scene is moved
-        /// to the last launch site if it is on another body
+        /// GameEvents.onGameSceneLoadRequested: every scene starts from the home world
         /// </summary>
         internal static void OnSceneLoadRequested(GameScenes scene)
         {
             Restore();
-            bool stock = StockOnce;
+            stockThisLoad = scene == GameScenes.SPACECENTER && StockOnce;
             StockOnce = false;
-            if (scene != GameScenes.SPACECENTER || stock)
+        }
+
+
+        /// <summary>
+        /// PSystemSetup.SetSpaceCentre (prefix): the Space Center scene is moved to the last launch site if it is on
+        /// another body
+        /// </summary>
+        internal static void OnSetSpaceCentre(PSystemSetup setup)
+        {
+            if (swapped || stockThisLoad)
             {
                 return;
             }
@@ -72,7 +80,7 @@ namespace KerbalKonstructs.Core
                 KKLaunchSite site = TargetSite();
                 if (site != null)
                 {
-                    Prepare(site);
+                    Prepare(setup, site);
                 }
             }
             catch (Exception e)
@@ -128,15 +136,10 @@ namespace KerbalKonstructs.Core
         }
 
 
-        private static void Prepare(KKLaunchSite site)
+        private static void Prepare(PSystemSetup setup, KKLaunchSite site)
         {
-            PSystemSetup setup = PSystemSetup.Instance;
             CelestialBody body = site.body;
             PQS pqs = body.pqsController;
-            if (setup == null)
-            {
-                return;
-            }
             PQSMod_CelestialBodyTransform cbMod = null;
             foreach (PQSMod_CelestialBodyTransform mod in pqs.GetComponentsInChildren<PQSMod_CelestialBodyTransform>(true))
             {
@@ -155,11 +158,6 @@ namespace KerbalKonstructs.Core
             savedCb = cbField.GetValue(setup);
             savedPqs = pqsField.GetValue(setup);
             savedScTransform = scTransformField.GetValue(setup);
-            // KSP switches the PQS in its field off when the scene changes: make sure the home world's isn't left on
-            if (savedCb is PQSMod_CelestialBodyTransform homeCb)
-            {
-                homeCb.forceActivate = false;
-            }
             cbField.SetValue(setup, cbMod);
             pqsField.SetValue(setup, pqs);
             scTransformField.SetValue(setup, Anchor);
@@ -271,72 +269,19 @@ namespace KerbalKonstructs.Core
         #region camera
 
         /// <summary>
-        /// The camera's settings for the site: its PQS and pivot (by name), heading and height (it adds the terrain
-        /// height at the pivot to the altitude)
+        /// SpaceCenterCamera2.Start (prefix): the camera's PQS and pivot (by name), heading and height (it adds the
+        /// terrain height at the pivot to the altitude)
         /// </summary>
-        private static void ApplyCameraSettings(SpaceCenterCamera2 camera)
+        internal static void OnCameraStart(SpaceCenterCamera2 camera)
         {
+            if (!Active || Anchor == null)
+            {
+                return;
+            }
             camera.pqsName = Body.pqsController.gameObject.name;
             camera.initialPositionTransformName = Anchor.name;
             camera.rotationInitial = Site.InitialCameraRotation;
             camera.altitudeInitial = cameraHeight - terrainAltitude;
-        }
-
-
-        private static IEnumerable<SpaceCenterCamera2> SceneCameras()
-        {
-            foreach (SpaceCenterCamera2 camera in Resources.FindObjectsOfTypeAll<SpaceCenterCamera2>())
-            {
-                // FindObjectsOfTypeAll also returns prefabs
-                if (camera != null && camera.gameObject.scene.IsValid())
-                {
-                    yield return camera;
-                }
-            }
-        }
-
-
-        /// <summary>
-        /// Before the camera starts (Space Center scene loaded)
-        /// </summary>
-        internal static void PrepareCamera()
-        {
-            if (!Active || Anchor == null)
-            {
-                return;
-            }
-            foreach (SpaceCenterCamera2 camera in SceneCameras())
-            {
-                ApplyCameraSettings(camera);
-            }
-        }
-
-
-        /// <summary>
-        /// After the camera started (KK's Space Center scene setup): its PQS and pivot fields, its parent, a reset
-        /// </summary>
-        internal static void FixCamera()
-        {
-            if (!Active || Anchor == null)
-            {
-                return;
-            }
-            foreach (SpaceCenterCamera2 camera in SceneCameras())
-            {
-                try
-                {
-                    ApplyCameraSettings(camera);
-                    cameraPqsField?.SetValue(camera, Body.pqsController);
-                    cameraPivotField?.SetValue(camera, Anchor);
-                    camera.transform.parent = Anchor;
-                    camera.transform.position = Anchor.position;
-                    camera.ResetCamera();
-                }
-                catch (Exception e)
-                {
-                    Log.UserWarning("Could not move the Space Center camera to " + Site.LaunchSiteName + ": " + e.Message);
-                }
-            }
         }
 
         #endregion
@@ -344,17 +289,11 @@ namespace KerbalKonstructs.Core
 
 
     /// <summary>
-    /// Space Center scene: the camera's settings before it starts, and the facility window at a site on another body
+    /// Space Center scene: the facility window at a site on another body
     /// </summary>
     [KSPAddon(KSPAddon.Startup.SpaceCentre, false)]
     internal class OffworldSpaceCenterScene : MonoBehaviour
     {
-        private void Awake()
-        {
-            OffworldSpaceCenter.PrepareCamera();
-        }
-
-
         private void Start()
         {
             if (OffworldSpaceCenter.Active)

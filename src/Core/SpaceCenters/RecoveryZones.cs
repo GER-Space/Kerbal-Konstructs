@@ -6,7 +6,7 @@ namespace KerbalKonstructs.Core
     /// <summary>
     /// Recovery zones: the circles of the recovery radius (KK setting) around KK's space centers (launch sites and
     /// recovery bases; in career games only open ones). Inside a zone a vessel is recovered at full value, and on another
-    /// planet or moon (KK setting "Recovery on other planets") it can be recovered at all (OffworldRecovery).
+    /// planet or moon (KK setting "Recovery on other planets") it can be recovered at all (RecoveryPatches).
     /// The idea comes from the Offworld Space Centers mod by yayafino (MIT license).
     /// </summary>
     internal static class RecoveryZones
@@ -52,9 +52,7 @@ namespace KerbalKonstructs.Core
                 {
                     continue;
                 }
-                Vector3d sitePosition = body.GetRelSurfaceNVector(instance.RefLatitude, instance.RefLongitude);
-                double angle = Math.Acos(Math.Max(-1d, Math.Min(1d, Vector3d.Dot(position, sitePosition))));
-                double siteDistance = angle * body.Radius;
+                double siteDistance = Distance(body, position, instance.RefLatitude, instance.RefLongitude);
                 if (siteDistance < distance)
                 {
                     distance = siteDistance;
@@ -62,6 +60,22 @@ namespace KerbalKonstructs.Core
                 }
             }
             return nearest;
+        }
+
+
+        /// <summary>
+        /// Great circle distance at sea level
+        /// </summary>
+        internal static double Distance(CelestialBody body, double latitude1, double longitude1, double latitude2, double longitude2)
+        {
+            return Distance(body, body.GetRelSurfaceNVector(latitude1, longitude1), latitude2, longitude2);
+        }
+
+
+        private static double Distance(CelestialBody body, Vector3d position, double latitude, double longitude)
+        {
+            double cos = Vector3d.Dot(position, body.GetRelSurfaceNVector(latitude, longitude));
+            return Math.Acos(Math.Max(-1d, Math.Min(1d, cos))) * body.Radius;
         }
 
 
@@ -86,6 +100,30 @@ namespace KerbalKonstructs.Core
                 return null;
             }
             return ZoneAt(vessel.mainBody, vessel.latitude, vessel.longitude, out distance);
+        }
+
+
+        /// <summary>
+        /// The zone a vessel being recovered is in (landed, splashed or on the launch pad), or null. On the home world
+        /// the KK setting "Disable Remote Recovery" switches the zones off, on other bodies "Recovery on other planets".
+        /// </summary>
+        internal static CustomSpaceCenter ZoneForRecovery(ProtoVessel protoVessel)
+        {
+            if (protoVessel == null || HighLogic.CurrentGame == null)
+            {
+                return null;
+            }
+            Vessel.Situations situation = protoVessel.situation;
+            if (situation != Vessel.Situations.LANDED && situation != Vessel.Situations.SPLASHED && situation != Vessel.Situations.PRELAUNCH)
+            {
+                return null;
+            }
+            CelestialBody body = BodyOf(protoVessel);
+            if (body == null || (body.isHomeWorld ? KerbalKonstructs.instance.disableRemoteRecovery : !OffworldEnabled))
+            {
+                return null;
+            }
+            return ZoneAt(body, protoVessel.latitude, protoVessel.longitude, out double distance);
         }
 
 

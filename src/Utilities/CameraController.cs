@@ -172,10 +172,9 @@ namespace KerbalKonstructs.Core
         {
             KKLaunchSite kscSite = LaunchSiteManager.launchpad;
 
-            // the Space Center scene runs at a site on another body (OffworldSpaceCenter)
+            // the Space Center scene runs at a site on another body: the camera started there (OffworldSpaceCenter)
             if (OffworldSpaceCenter.Active)
             {
-                OffworldSpaceCenter.FixCamera();
                 KerbalKonstructs.scCamWasAltered = true;
                 return;
             }
@@ -194,7 +193,6 @@ namespace KerbalKonstructs.Core
             //if (KerbalKonstructs.focusLastLaunchSite && (currentSite.body == FlightGlobals.currentMainBody))
             {
                 float nomHeight = 45f - (float)currentSite.body.GetAltitude(currentSite.staticInstance.transform.position);
-                //KerbalKonstructs.instance.FuckUpKSP();
 
                 foreach (SpaceCenterCamera2 scCam in Resources.FindObjectsOfTypeAll<SpaceCenterCamera2>())
                 {
