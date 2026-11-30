@@ -692,7 +692,7 @@ namespace KerbalKonstructs.Modules
         }
 
 
-        private static void OpenLaunchSite(KKLaunchSite site)
+        internal static void OpenLaunchSite(KKLaunchSite site)
         {
             MapIconSelector.Close();
             MapIconSelector.selectedSite = site;

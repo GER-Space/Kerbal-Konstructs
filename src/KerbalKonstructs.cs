@@ -319,6 +319,8 @@ namespace KerbalKonstructs
             MapIconDraw.OnMapEntered();
             // tracking station: the toolbar's buttons go into KSP's filter bar
             TrackingStationMapIconBar.Create();
+            // tracking station: a tab with the launch sites next to the tracked objects
+            TrackingStationSiteList.Create();
             MapIconManager.OnMapEntered();
         }
 
