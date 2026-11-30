@@ -534,6 +534,45 @@ namespace KerbalKonstructs.Modules
 
 
         /// <summary>
+        /// Whether the toolbar filters, the open state and a hidden group allow the launch site on the map
+        /// (also used by the tracking station's launch site list)
+        /// </summary>
+        internal static bool ShowsLaunchSite(KKLaunchSite site)
+        {
+            KerbalKonstructs kk = KerbalKonstructs.instance;
+            bool career = MiscUtils.isCareerGame();
+            bool isOpen = site.isOpen;
+            if (career && ((isOpen && !kk.mapShowOpen) || (!isOpen && !kk.mapShowClosed)))
+            {
+                return false;
+            }
+            return ShowsCategory(site.sitecategory) && !(career && site.LaunchSiteIsHidden && !isOpen);
+        }
+
+
+        /// <summary>
+        /// Whether the toolbar filter of the launch site category is on
+        /// </summary>
+        internal static bool ShowsCategory(LaunchSiteCategory category)
+        {
+            KerbalKonstructs kk = KerbalKonstructs.instance;
+            switch (category)
+            {
+                case LaunchSiteCategory.RocketPad:
+                    return kk.mapShowRocketbases;
+                case LaunchSiteCategory.Runway:
+                    return kk.mapShowRunways;
+                case LaunchSiteCategory.Helipad:
+                    return kk.mapShowHelipads;
+                case LaunchSiteCategory.Waterlaunch:
+                    return kk.mapShowWaterLaunch;
+                default:
+                    return kk.mapShowOther;
+            }
+        }
+
+
+        /// <summary>
         /// Whether the toolbar filters, the open state and hidden groups allow the site on the map
         /// </summary>
         private static bool PassesFilters(SiteIcon icon, bool isOpen)
@@ -548,23 +587,9 @@ namespace KerbalKonstructs.Modules
             switch (icon.kind)
             {
                 case SiteKind.LaunchSite:
-                    switch (icon.launchSite.sitecategory)
+                    if (!ShowsCategory(icon.launchSite.sitecategory))
                     {
-                        case LaunchSiteCategory.RocketPad:
-                            if (!kk.mapShowRocketbases) return false;
-                            break;
-                        case LaunchSiteCategory.Runway:
-                            if (!kk.mapShowRunways) return false;
-                            break;
-                        case LaunchSiteCategory.Helipad:
-                            if (!kk.mapShowHelipads) return false;
-                            break;
-                        case LaunchSiteCategory.Waterlaunch:
-                            if (!kk.mapShowWaterLaunch) return false;
-                            break;
-                        default:
-                            if (!kk.mapShowOther) return false;
-                            break;
+                        return false;
                     }
                     // don't show hidden bases when closed
                     return !(career && icon.launchSite.LaunchSiteIsHidden && !isOpen);
