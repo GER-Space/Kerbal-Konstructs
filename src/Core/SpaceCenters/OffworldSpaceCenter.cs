@@ -380,18 +380,17 @@ namespace KerbalKonstructs.Core
 
 
     /// <summary>
-    /// Space Center scene at a site on another body: the site's name on screen, dawn for "warp to next morning" and
-    /// flight's shadow settings
+    /// Space Center scene at a site on another body: the site's name on screen, dawn for "warp to next morning", and the
+    /// floating origin at the site
     /// </summary>
     [KSPAddon(KSPAddon.Startup.SpaceCentre, false)]
     internal class OffworldSpaceCenterScene : MonoBehaviour
     {
-        private static readonly AccessTools.FieldRef<Sun, Light> sunLight = AccessTools.FieldRefAccess<Sun, Light>("lgt");
+        // the site is kept closer than this to the world origin
+        private const float maxOriginDistance = 1000f;
 
         private double savedDawn;
         private bool dawnChanged;
-        private Light light;
-        private float savedNormalBias;
 
 
         private void Start()
@@ -405,63 +404,21 @@ namespace KerbalKonstructs.Core
             savedDawn = KSP.UI.UIWarpToNextMorning.timeOfDawn;
             KSP.UI.UIWarpToNextMorning.timeOfDawn = WarpToMorningPatch.dawn;
             dawnChanged = true;
-            UseFlightShadows();
         }
 
 
         /// <summary>
-        /// KSP's shadow settings for the Space Center are made for the KSC: on another body's terrain they draw stripes
-        /// (shadow acne) where the sun is low. Flight's settings are used, as for that terrain in flight: the sun's bias,
-        /// the shadow distance and cascades, and the normal bias by camera distance (in LateUpdate). KSP sets the bias and
-        /// the distances again for the next scene; the normal bias is put back in OnDestroy.
-        /// </summary>
-        private void UseFlightShadows()
-        {
-            try
-            {
-                Sun sun = Sun.Instance;
-                light = (sun != null) ? sunLight(sun) : null;
-                if (light != null)
-                {
-                    savedNormalBias = light.shadowNormalBias;
-                    light.shadowBias = sun.shadowBiasFlight;
-                }
-                DynamicShadowSettings shadows = DynamicShadowSettings.Instance;
-                if (shadows != null)
-                {
-                    shadows.ApplyShadowSettings(shadows.Flight);
-                }
-            }
-            catch (Exception e)
-            {
-                light = null;
-                Log.UserWarning("Could not use the flight shadow settings at " + OffworldSpaceCenter.Site.LaunchSiteName + ": " + e.Message);
-            }
-        }
-
-
-        /// <summary>
-        /// The normal bias as in flight (Sun.LateUpdate), by the camera's distance to the site
+        /// KSP puts the world origin at the Space Center when it sets the scene up. At a site on a moon the reversed orbits
+        /// (OffworldSpaceCenter.AfterSetSpaceCentre) then move the bodies: the site ended up thousands of km from the
+        /// origin, where Unity's float positions are coarse and the shadows flickered in stripes. The origin is moved back
+        /// to the site (as KSP does at the KSC) whenever the site is too far from it.
         /// </summary>
         private void LateUpdate()
         {
-            Sun sun = Sun.Instance;
-            if (light == null || sun == null || FlightCamera.fetch == null || OffworldSpaceCenter.Anchor == null)
+            Transform anchor = OffworldSpaceCenter.Anchor;
+            if (OffworldSpaceCenter.Active && anchor != null && anchor.position.sqrMagnitude > maxOriginDistance * maxOriginDistance)
             {
-                return;
-            }
-            float distance = Vector3.Distance(FlightCamera.fetch.transform.position, OffworldSpaceCenter.Anchor.position);
-            if (distance < sun.shadowNmlBiasMidDist)
-            {
-                light.shadowNormalBias = Mathf.Lerp(sun.shadowNmlBiasZero, sun.shadowNmlBiasMid, Mathf.InverseLerp(0f, sun.shadowNmlBiasMidDist, distance));
-            }
-            else if (distance < sun.shadowNmlBiasFarDist)
-            {
-                light.shadowNormalBias = Mathf.Lerp(sun.shadowNmlBiasMid, sun.shadowNmlBiasFar, Mathf.InverseLerp(sun.shadowNmlBiasMidDist, sun.shadowNmlBiasFarDist, distance));
-            }
-            else
-            {
-                light.shadowNormalBias = sun.shadowNmlBiasFar;
+                FloatingOrigin.SetOffset(anchor.position);
             }
         }
 
@@ -471,10 +428,6 @@ namespace KerbalKonstructs.Core
             if (dawnChanged)
             {
                 KSP.UI.UIWarpToNextMorning.timeOfDawn = savedDawn;
-            }
-            if (light != null)
-            {
-                light.shadowNormalBias = savedNormalBias;
             }
         }
     }
