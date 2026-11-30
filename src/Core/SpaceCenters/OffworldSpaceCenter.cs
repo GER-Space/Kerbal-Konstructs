@@ -209,6 +209,10 @@ namespace KerbalKonstructs.Core
                 }
                 // after the sphere started: its setup resets the flag
                 targetCb.forceActivate = true;
+                // the reference frame: KSP reverses only the body's own orbit, which is enough for a planet of the sun.
+                // For a moon its planet's orbit must be reversed too (as in flight), otherwise the sun stays where it
+                // is and the sky doesn't move during time warp.
+                SetReverseOrbits(true);
             }
             catch (Exception e)
             {
@@ -216,6 +220,19 @@ namespace KerbalKonstructs.Core
             }
             Log.Normal("After SetSpaceCentre: PQS " + pqs.name + " active " + pqs.gameObject.activeInHierarchy + ", sphere active " + pqs.isActive +
                 ", started " + pqs.isStarted + ", force " + targetCb.forceActivate + ", anchor under " + (Anchor.parent != null ? Anchor.parent.name : "nothing"));
+        }
+
+
+        /// <summary>
+        /// The orbits from the body up to the sun's planet are reversed: the body stays still and its planet and the sun
+        /// move around it (KSP does the same for the active vessel's body in flight, OrbitPhysicsManager.SetReverseOrbit)
+        /// </summary>
+        private static void SetReverseOrbits(bool reverse)
+        {
+            for (CelestialBody body = Body; body != null && body.orbitDriver != null && body.referenceBody != null && body.referenceBody != body; body = body.referenceBody)
+            {
+                body.orbitDriver.reverse = reverse;
+            }
         }
 
 
@@ -242,10 +259,7 @@ namespace KerbalKonstructs.Core
                     if (Body != null)
                     {
                         Body.inverseRotation = false;
-                        if (Body.orbitDriver != null)
-                        {
-                            Body.orbitDriver.reverse = false;
-                        }
+                        SetReverseOrbits(false);
                     }
                 }
                 catch (Exception e)
