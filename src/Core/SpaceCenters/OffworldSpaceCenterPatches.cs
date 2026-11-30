@@ -55,7 +55,12 @@ namespace KerbalKonstructs.Core
     {
         private static readonly MethodInfo buildingsMethod = AccessTools.Method(typeof(BuildingPickerPatch), nameof(Buildings));
 
-        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) => ReplaceBuildingSearch(instructions, "KSP's building picker");
+
+        /// <summary>
+        /// Every Object.FindObjectsOfType&lt;SpaceCenterBuilding&gt;() becomes BuildingPickerPatch.Buildings()
+        /// </summary>
+        internal static IEnumerable<CodeInstruction> ReplaceBuildingSearch(IEnumerable<CodeInstruction> instructions, string what)
         {
             List<CodeInstruction> code = new List<CodeInstruction>(instructions);
             int replaced = 0;
@@ -69,7 +74,7 @@ namespace KerbalKonstructs.Core
             }
             if (replaced == 0)
             {
-                Log.UserWarning("Building picker: KSP's building search was not found, the facility buttons stay empty at sites on other planets");
+                Log.UserWarning(what + ": the building search was not found, the facility buttons may stay empty at sites on other planets");
             }
             return code;
         }
@@ -186,21 +191,80 @@ namespace KerbalKonstructs.Core
 
 
     /// <summary>
+    /// ResearchBodies adds its Observatory to KSP's building picker by rebuilding the picker's facility list from the
+    /// buildings it finds active in the scene. At a site on another body that is none (the KSC is switched off with
+    /// the home world), so the list ended up empty and the picker showed no buttons. Its search gets the same
+    /// buildings as the picker's (only when ResearchBodies is installed).
+    /// </summary>
+    [HarmonyPatch]
+    internal static class ResearchBodiesPickerPatch
+    {
+        private static MethodBase TargetMethod()
+        {
+            Type observatory = AccessTools.TypeByName("ResearchBodies.ResearchBodies_Observatory");
+            return (observatory != null) ? AccessTools.Method(observatory, "setupBuildingPicker") : null;
+        }
+
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) => BuildingPickerPatch.ReplaceBuildingSearch(instructions, "ResearchBodies' building picker setup");
+    }
+
+
+    /// <summary>
     /// A switched off building (the KSC seen from another body) is entered directly: KSP's click first checks the
     /// building's damage and its menu, which need the building to have started. Right clicks (the building's menu with
     /// upgrades) and the pointer line to the building, which is on another planet, are left out.
+    /// A switched off building never started, so its facility setup (OnStart) is run once before: the launch pad and
+    /// runway only register there what unlocks the scene when their vessel dialog closes.
     /// </summary>
     [HarmonyPatch(typeof(SpaceCenterBuilding), nameof(SpaceCenterBuilding.OnLeftClick))]
     internal static class BuildingLeftClickPatch
     {
+        private static readonly MethodInfo onStartMethod = AccessTools.Method(typeof(SpaceCenterBuilding), "OnStart");
+        private static readonly MethodInfo onDestroyMethod = AccessTools.Method(typeof(SpaceCenterBuilding), "OnOnDestroy");
+        private static readonly List<SpaceCenterBuilding> started = new List<SpaceCenterBuilding>();
+
         private static bool Prefix(SpaceCenterBuilding __instance)
         {
             if (!OffworldSpaceCenter.Active || __instance.gameObject.activeInHierarchy)
             {
                 return true;
             }
+            StartOnce(__instance);
             __instance.EnterBuilding();
             return false;
+        }
+
+        /// <summary>
+        /// Once per scene: the building is switched off, so KSP's Start didn't get to it while it was (if ever). Running the
+        /// setup again is harmless (the launch pad's unlock is only done twice).
+        /// </summary>
+        private static void StartOnce(SpaceCenterBuilding building)
+        {
+            if (started.Contains(building))
+            {
+                return;
+            }
+            started.Add(building);
+            Log.Normal("Setting up " + building.facilityName + " for the site on another body");
+            onStartMethod.Invoke(building, null);
+        }
+
+        /// <summary>
+        /// Scene change: what OnStart registered is removed again (KSP's OnDestroy doesn't run for a building that was
+        /// never switched on)
+        /// </summary>
+        internal static void Release()
+        {
+            foreach (SpaceCenterBuilding building in started)
+            {
+                if (building != null)
+                {
+                    onDestroyMethod.Invoke(building, null);
+                }
+            }
+            started.Clear();
         }
     }
 
