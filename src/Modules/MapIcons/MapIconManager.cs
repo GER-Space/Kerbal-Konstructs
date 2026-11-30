@@ -11,7 +11,9 @@ namespace KerbalKonstructs.Modules
     /// The map icon toolbar (UI2): switches which kinds of sites are shown on the map. The buttons use the map icons,
     /// white when the kind is shown and grey when it is hidden.
     /// Whether it is open is saved (KerbalKonstructs.mapShowToolbar), so it opens again when you come back to the map view.
-    /// The last button opens a slider for the opacity of map icons behind a planet (KSP's own setting, MapIconDraw).
+    /// The last button opens a slider for the opacity of map icons behind a planet (KSP's own setting, MapIconDraw);
+    /// in flight a further button closes or opens the launch site list (FlightSiteList), which opens and closes with the
+    /// toolbar.
     /// In the tracking station the buttons sit in KSP's filter bar instead (TrackingStationMapIconBar), so the window
     /// isn't shown there.
     /// </summary>
@@ -28,10 +30,12 @@ namespace KerbalKonstructs.Modules
         private const float buttonSpacing = 4f;
         private const float groupSpacing = 10f;
         private const float windowPadding = 28f;
-        // open, closed | tracking | rocket pads, helipads, runways, water, other, recovery | occlude | close
-        private const int buttonCount = 10;
-        private const int groupCount = 4;
-        private static readonly float windowWidth = buttonCount * buttonSize + 21f + (buttonCount + groupCount) * buttonSpacing + groupCount * groupSpacing + windowPadding;
+        // open, closed | tracking | rocket pads, helipads, runways, water, other, recovery | occlude | close,
+        // in flight also | launch site list
+        private static bool InFlight => HighLogic.LoadedScene == GameScenes.FLIGHT;
+        private static int ButtonCount => InFlight ? 11 : 10;
+        private static int GroupCount => InFlight ? 5 : 4;
+        private static float WindowWidth => ButtonCount * buttonSize + 21f + (ButtonCount + GroupCount) * buttonSpacing + GroupCount * groupSpacing + windowPadding;
         private const float windowHeight = 50f;
 
         // top left, where the old toolbar was
@@ -82,6 +86,13 @@ namespace KerbalKonstructs.Modules
             // icons behind a planet: opens the opacity slider (white while it is open)
             row.Add(Toggle("mapIconOccludeFade", "Opacity of map icons behind a planet", () => opacityDialog != null, value => ToggleOpacitySlider()));
             row.Add(new DialogGUISpace(groupSpacing));
+
+            // flight: the launch site list panel (in the tracking station it is a tab of the side bar)
+            if (InFlight)
+            {
+                row.Add(Toggle("mapIconSiteList", "Launch site list", () => FlightSiteList.IsOpen, value => FlightSiteList.SetOpen(value)));
+                row.Add(new DialogGUISpace(groupSpacing));
+            }
 
             row.Add(new DialogGUIButton("X", Close, 21f, 21f, false, KKStyle.DeadButtonRed));
 
@@ -182,7 +193,7 @@ namespace KerbalKonstructs.Modules
             content = new List<DialogGUIBase>();
             CreateContent();
 
-            Rect windowRect = new Rect(WindowManager2.GetPosition(windowName, defaultPosition), new Vector2(windowWidth, windowHeight));
+            Rect windowRect = new Rect(WindowManager2.GetPosition(windowName, defaultPosition), new Vector2(WindowWidth, windowHeight));
             optionDialog = new MultiOptionDialog(windowName, null, windowTitle, null, windowRect, content.ToArray());
             dialog = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), optionDialog, false, null, false);
             KKWindowDrag.Attach(dialog);
@@ -190,6 +201,12 @@ namespace KerbalKonstructs.Modules
 
             KKControls.ApplyControls(content);
             KKStyle.AttachTooltips(content);
+
+            // flight: the launch site list opens with the toolbar
+            if (InFlight)
+            {
+                FlightSiteList.OnToolbarOpened();
+            }
         }
 
 
@@ -199,6 +216,7 @@ namespace KerbalKonstructs.Modules
         internal static void Hide()
         {
             CloseOpacitySlider();
+            FlightSiteList.Hide();
             if (dialog == null)
             {
                 return;

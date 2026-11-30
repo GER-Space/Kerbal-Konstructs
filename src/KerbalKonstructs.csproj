@@ -217,7 +217,9 @@
 		<Compile Include="Modules\MapIcons\MapIconTextures.cs" />
 		<Compile Include="Modules\MapIcons\TrackingStationMapIconBar.cs" />
 		<Compile Include="Modules\MapIcons\BodyThumbnails.cs" />
+		<Compile Include="Modules\MapIcons\LaunchSiteTree.cs" />
 		<Compile Include="Modules\MapIcons\TrackingStationSiteList.cs" />
+		<Compile Include="Modules\MapIcons\FlightSiteList.cs" />
 		<Compile Include="Modules\RemoteNet\ConnectionManager.cs" />
 		<Compile Include="Modules\RemoteNet\KKCommNetHome.cs" />
 		<Compile Include="UI2\Editor\EditorModeSelector.cs" />
