@@ -163,12 +163,59 @@ namespace KerbalKonstructs.Core
             pqsField.SetValue(setup, pqs);
             scTransformField.SetValue(setup, Anchor);
 
+            // the camera looks for an active PQS: KSP may have switched the body's off
+            if (!pqs.gameObject.activeSelf)
+            {
+                Log.Normal("PQS " + pqs.name + " was switched off: switching it on");
+                pqs.gameObject.SetActive(true);
+            }
+
             targetCb = cbMod;
             swapped = true;
             Site = site;
             Body = body;
             Active = true;
-            Log.Normal("Space Center scene moved to " + site.LaunchSiteName + " on " + body.name);
+            Log.Normal("Space Center scene moved to " + site.LaunchSiteName + " on " + body.name + " (PQS " + pqs.name + ", active " + pqs.gameObject.activeInHierarchy +
+                ", started " + pqs.isStarted + ", body transform mod on " + (cbMod.sphere != null ? cbMod.sphere.name : "no sphere yet") + ")");
+        }
+
+
+        /// <summary>
+        /// PSystemSetup.SetSpaceCentre (postfix): KSP force-activates the body's PQS, but a PQS that starts for the first
+        /// time resets that flag while it sets up (PQSMod_CelestialBodyTransform.OnSetup), so the terrain never comes on.
+        /// The flag is set again and the sphere activated, targeted at the camera.
+        /// </summary>
+        internal static void AfterSetSpaceCentre()
+        {
+            if (!Active || targetCb == null || Body == null)
+            {
+                return;
+            }
+            PQS pqs = Body.pqsController;
+            try
+            {
+                pqs.isDisabled = false;
+                if (!pqs.gameObject.activeInHierarchy)
+                {
+                    pqs.gameObject.SetActive(true);
+                }
+                if (FlightCamera.fetch != null)
+                {
+                    pqs.SetTarget(FlightCamera.fetch.transform);
+                }
+                if (!pqs.isActive)
+                {
+                    pqs.ActivateSphere();
+                }
+                // after the sphere started: its setup resets the flag
+                targetCb.forceActivate = true;
+            }
+            catch (Exception e)
+            {
+                Log.UserWarning("Could not switch on the terrain of " + Body.name + ": " + e);
+            }
+            Log.Normal("After SetSpaceCentre: PQS " + pqs.name + " active " + pqs.gameObject.activeInHierarchy + ", sphere active " + pqs.isActive +
+                ", started " + pqs.isStarted + ", force " + targetCb.forceActivate + ", anchor under " + (Anchor.parent != null ? Anchor.parent.name : "nothing"));
         }
 
 
@@ -288,6 +335,10 @@ namespace KerbalKonstructs.Core
             camera.initialPositionTransformName = Anchor.name;
             camera.rotationInitial = Site.InitialCameraRotation;
             camera.altitudeInitial = cameraHeight - terrainAltitude;
+            // the camera keeps this PQS when it finds no active PQS of that name (it then found the home world's)
+            cameraPqs(camera) = Body.pqsController;
+            Log.Normal("Space Center camera start: PQS " + Body.pqsController.name + " active " + Body.pqsController.gameObject.activeInHierarchy +
+                ", anchor " + Anchor.name + " under " + (Anchor.parent != null ? Anchor.parent.name : "nothing") + ", active " + Anchor.gameObject.activeInHierarchy);
         }
 
 
@@ -303,6 +354,8 @@ namespace KerbalKonstructs.Core
             }
             if (cameraPqs(camera) == Body.pqsController && cameraPivot(camera) == Anchor)
             {
+                Log.Normal("Space Center camera at " + Anchor.name + ", camera active " + camera.gameObject.activeInHierarchy +
+                    ", main camera " + (FlightCamera.fetch != null && FlightCamera.fetch.gameObject.activeInHierarchy));
                 return;
             }
             Log.Normal("Space Center camera: found " + (cameraPqs(camera) != null ? cameraPqs(camera).name : "no PQS") + " / " +

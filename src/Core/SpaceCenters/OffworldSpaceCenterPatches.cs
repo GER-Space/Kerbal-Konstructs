@@ -22,6 +22,11 @@ namespace KerbalKonstructs.Core
         {
             OffworldSpaceCenter.OnSetSpaceCentre(__instance);
         }
+
+        private static void Postfix()
+        {
+            OffworldSpaceCenter.AfterSetSpaceCentre();
+        }
     }
 
 
