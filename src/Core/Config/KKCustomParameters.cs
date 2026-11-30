@@ -55,6 +55,12 @@ namespace KerbalKonstructs.Core
 
         [GameParameters.CustomParameterUI("Disable Remote Recoovery", toolTip = "Disable the usage of open bases for the calculation of the recovery value", autoPersistance = true)]
         public bool disableRemoteRecovery = false;
+        [GameParameters.CustomParameterUI("Recovery on other planets", toolTip = "Vessels landed or splashed down within the recovery radius of an open base\n" +
+                                            "on another planet or moon can be recovered with the Recover button (flight and tracking station)", autoPersistance = true)]
+        public bool enableOffworldRecovery = true;
+        [GameParameters.CustomFloatParameterUI("Recovery radius (m)", toolTip = "Vessels within this distance of an open base are recovered at full value,\n" +
+                                            "and on other planets and moons can be recovered at all", minValue = 500, maxValue = 25000, stepCount = 50, displayFormat = "N0", autoPersistance = true)]
+        public float recoveryRadius = 2500;
         //[GameParameters.CustomFloatParameterUI("Default recovery factor" , toolTip = "How good is KK base at recovering a vessel, this might be overwritten the bases configuration" , minValue = 0 , maxValue = 100 , autoPersistance = true)]
         //public float defaultRecoveryFactor = 50;
         //[GameParameters.CustomFloatParameterUI("Default recovery range", toolTip = "until which distance should a base be able to recover a vessel, this might be overwritten the bases configuration",  minValue = 0, maxValue = 500000, stepCount = 100, autoPersistance = true)]
@@ -73,6 +79,9 @@ namespace KerbalKonstructs.Core
         public float soundMasterVolume = 1f;
         [GameParameters.CustomParameterUI("Focus last LaunchSite", toolTip = "Switch the SpaceCenter view to the Last LaunchSite used", autoPersistance = true)]
         public bool focusLastLaunchSite = false;
+        [GameParameters.CustomParameterUI("Focus launch sites on other planets", toolTip = "With \"Focus last LaunchSite\": when the last launch site is on another planet or moon,\n" +
+                                            "the Space Center scene opens there (experimental)", autoPersistance = true)]
+        public bool focusOffworldLaunchSites = true;
 
         public override bool Interactible(MemberInfo member, GameParameters parameters)
         {

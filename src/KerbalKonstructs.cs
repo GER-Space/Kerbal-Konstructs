@@ -200,6 +200,8 @@ namespace KerbalKonstructs
             // GameEvents can't take static methods (their target is null): use instance methods
             GameEvents.OnMapEntered.Add(OnMapEnteredMapIcons);
             GameEvents.OnMapExited.Add(OnMapExitedMapIcons);
+            // the Space Center scene at the last launch site on another planet, see OffworldSpaceCenter
+            GameEvents.onGameSceneLoadRequested.Add(OnGameSceneLoadRequestedOffworld);
             GameEvents.OnGameDatabaseLoaded.Add(OnGameDatabaseLoaded);
             GameEvents.onVesselGoOffRails.Add(FixWaterLaunch);
             GameEvents.onGameSceneSwitchRequested.Add(OnSceneSwitchRequested);
@@ -322,6 +324,11 @@ namespace KerbalKonstructs
             // tracking station: a tab with the launch sites next to the tracked objects
             TrackingStationSiteList.Create();
             MapIconManager.OnMapEntered();
+        }
+
+        internal void OnGameSceneLoadRequestedOffworld(GameScenes scene)
+        {
+            OffworldSpaceCenter.OnSceneLoadRequested(scene);
         }
 
         internal void OnMapExitedMapIcons()
@@ -575,14 +582,19 @@ namespace KerbalKonstructs
                         }
 
                         //currentBody = currentSite.body;
-                        currentBody = ConfigUtil.GetCelestialBody("HomeWorld");
+                        // the Space Center scene runs on another body when the last launch site is there
+                        currentBody = OffworldSpaceCenter.Active ? OffworldSpaceCenter.Body : ConfigUtil.GetCelestialBody("HomeWorld");
                         // 
                         //}
                         Log.Normal("SC Body is: " + currentBody.name);
                         StaticDatabase.OnBodyChanged(currentBody);
                         //updateCache();
                         // save the camera's own KSC start position to the LaunchPad and Runway sites, before KK changes the camera
-                        CameraController.SaveStockSpaceCenterCam();
+                        // (not at a site on another body: the camera was set up for that site)
+                        if (!OffworldSpaceCenter.Active)
+                        {
+                            CameraController.SaveStockSpaceCenterCam();
+                        }
                         if (scCamWasAltered || focusLastLaunchSite)
                         {
                             CameraController.SetSpaceCenterCam(currentSite);
@@ -673,28 +685,31 @@ namespace KerbalKonstructs
             {
 
                 Log.Normal("OnProcessRecovery");
-                CustomSpaceCenter customSC = null;
-
-                double smallestDist = SpaceCenterManager.KSC.GreatCircleDistance(SpaceCenterManager.KSC.cb.GetRelSurfaceNVector(vessel.latitude, vessel.longitude));
-
-                Log.Normal("Distance to KSC is " + smallestDist);
-
-                foreach (CustomSpaceCenter csc in SpaceCenterManager.spaceCenters)
+                CelestialBody body = RecoveryZones.BodyOf(vessel);
+                if (body == null)
                 {
-                    if (csc.isOpen == false)
-                    {
-                        continue;
-                    }
+                    return;
+                }
 
-                    SpaceCenter closestSpaceCenter = csc.GetSpaceCenter();
-                    double dist = closestSpaceCenter.GreatCircleDistance(csc.staticInstance.CelestialBody.GetRelSurfaceNVector(vessel.latitude, vessel.longitude));
-
-                    if (dist < smallestDist)
+                // the nearest open base on the vessel's planet (KSP measures the distance to the KSC on the home world)
+                CustomSpaceCenter customSC = RecoveryZones.Nearest(body, vessel.latitude, vessel.longitude, out double smallestDist);
+                if (body.isHomeWorld)
+                {
+                    double kscDist = SpaceCenterManager.KSC.GreatCircleDistance(SpaceCenterManager.KSC.cb.GetRelSurfaceNVector(vessel.latitude, vessel.longitude));
+                    Log.Normal("Distance to KSC is " + kscDist);
+                    if (kscDist <= smallestDist)
                     {
-                        customSC = csc;
-                        smallestDist = dist;
-                        Log.Normal("closest updated to " + csc.SpaceCenterName + ", distance " + smallestDist);
+                        customSC = null;
                     }
+                }
+                else if (smallestDist > RecoveryZones.Radius)
+                {
+                    // other planets: only the recovery zones count
+                    customSC = null;
+                }
+                if (customSC != null)
+                {
+                    Log.Normal("closest base is " + customSC.SpaceCenterName + ", distance " + smallestDist);
                 }
 
                 if (customSC != null && recovery > 0)
@@ -702,7 +717,7 @@ namespace KerbalKonstructs
                     float oldRecovery = recovery;
                     double oldFundsEarned = dialog.fundsEarned;
                     double shipvalue = dialog.fundsEarned / oldRecovery;
-                    if (smallestDist < 2500d)
+                    if (smallestDist <= RecoveryZones.Radius)
                     {
                         recovery = 1;
                         dialog.fundsEarned = shipvalue;

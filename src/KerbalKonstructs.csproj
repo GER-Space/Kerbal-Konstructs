@@ -249,6 +249,9 @@
 		<Compile Include="Core\StaticObjects\StaticModules\OnClick\AnimateOnClick.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\Compat\AnimateOnClick.cs" />
 		<Compile Include="Core\SpaceCenters\CustomSpaceCenter.cs" />
+		<Compile Include="Core\SpaceCenters\OffworldRecovery.cs" />
+		<Compile Include="Core\SpaceCenters\OffworldSpaceCenter.cs" />
+		<Compile Include="Core\SpaceCenters\RecoveryZones.cs" />
 		<Compile Include="Core\SpaceCenters\SpaceCenterManager.cs" />
 		<Compile Include="Core\StaticObjects\InstanceUtil.cs" />
 		<Compile Include="UI\KKWindow.cs" />

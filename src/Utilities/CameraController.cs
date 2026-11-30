@@ -172,6 +172,14 @@ namespace KerbalKonstructs.Core
         {
             KKLaunchSite kscSite = LaunchSiteManager.launchpad;
 
+            // the Space Center scene runs at a site on another body (OffworldSpaceCenter)
+            if (OffworldSpaceCenter.Active)
+            {
+                OffworldSpaceCenter.FixCamera();
+                KerbalKonstructs.scCamWasAltered = true;
+                return;
+            }
+
             if (KerbalKonstructs.focusLastLaunchSite && currentSite.hasStockCamera && (currentSite.body.name == ConfigUtil.GetCelestialBody("HomeWorld").name))
             {
                 // KSC launch sites: use the camera's own start position and heading
