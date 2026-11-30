@@ -13,6 +13,8 @@ Dependencies
 ---
 [Custom Prelaunch Checks](https://github.com/KSP-RO/CustomPreLaunchChecks/)
 
+[Harmony for KSP](https://github.com/KSPModdingLibs/HarmonyKSP/) (Harmony 2, installed as GameData/000_Harmony)
+
 
 FAQ
 ---

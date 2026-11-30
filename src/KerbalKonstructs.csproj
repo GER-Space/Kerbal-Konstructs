@@ -61,6 +61,10 @@
 			<HintPath>$(KSPRoot)\KSP_x64_Data\Managed\Assembly-CSharp-firstpass.dll</HintPath>
 			<Private>False</Private>
 		</Reference>
+		<Reference Include="0Harmony">
+			<HintPath>$(KSPRoot)\GameData\000_Harmony\0Harmony.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
 		<Reference Include="CustomPreLaunchChecks">
 			<HintPath>$(KSPRoot)\GameData\CustomPreLaunchChecks\CustomPreLaunchChecks.dll</HintPath>
 			<Private>False</Private>
@@ -248,7 +252,13 @@
 		<Compile Include="Core\StaticObjects\StaticModules\OnClick\GUIOnClick.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\OnClick\AnimateOnClick.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\Compat\AnimateOnClick.cs" />
+		<Compile Include="Core\KKHarmony.cs" />
 		<Compile Include="Core\SpaceCenters\CustomSpaceCenter.cs" />
+		<Compile Include="Core\SpaceCenters\OffworldRecovery.cs" />
+		<Compile Include="Core\SpaceCenters\OffworldSpaceCenter.cs" />
+		<Compile Include="Core\SpaceCenters\OffworldSpaceCenterPatches.cs" />
+		<Compile Include="Core\SpaceCenters\RecoveryPatches.cs" />
+		<Compile Include="Core\SpaceCenters\RecoveryZones.cs" />
 		<Compile Include="Core\SpaceCenters\SpaceCenterManager.cs" />
 		<Compile Include="Core\StaticObjects\InstanceUtil.cs" />
 		<Compile Include="UI\KKWindow.cs" />

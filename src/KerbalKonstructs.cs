@@ -200,9 +200,13 @@ namespace KerbalKonstructs
             // GameEvents can't take static methods (their target is null): use instance methods
             GameEvents.OnMapEntered.Add(OnMapEnteredMapIcons);
             GameEvents.OnMapExited.Add(OnMapExitedMapIcons);
+            // the Space Center scene at the last launch site on another planet, see OffworldSpaceCenter
+            GameEvents.onGameSceneLoadRequested.Add(OnGameSceneLoadRequestedOffworld);
             GameEvents.OnGameDatabaseLoaded.Add(OnGameDatabaseLoaded);
             GameEvents.onVesselGoOffRails.Add(FixWaterLaunch);
             GameEvents.onGameSceneSwitchRequested.Add(OnSceneSwitchRequested);
+            // KSP's editor sets its own default launch site when it has started: KK's is set again
+            GameEvents.onEditorStarted.Add(OnEditorStarted);
             if (Expansions.ExpansionsLoader.IsExpansionInstalled("MakingHistory"))
             {
 
@@ -324,6 +328,11 @@ namespace KerbalKonstructs
             MapIconManager.OnMapEntered();
         }
 
+        internal void OnGameSceneLoadRequestedOffworld(GameScenes scene)
+        {
+            OffworldSpaceCenter.OnSceneLoadRequested(scene);
+        }
+
         internal void OnMapExitedMapIcons()
         {
             MapIconSelector.Close();
@@ -338,81 +347,6 @@ namespace KerbalKonstructs
             MapIconSelector.Close();
             FlightSiteList.Hide();
             TextInputLock.Release();
-
-            //GameScenes targetScene = fromTo.to;
-
-            //if (targetScene == GameScenes.SPACECENTER && fromTo.from != GameScenes.MAINMENU)
-            //{
-            //    Log.Normal("Requested scene is SpaceCenter");
-            //    FuckUpKSP();
-            //}
-        }
-
-        internal void FuckUpKSP()
-        {
-
-            if (!KerbalKonstructs.focusLastLaunchSite)
-            {
-                return;
-            }
-
-            Log.Normal("Let the fun begin");
-
-            KKLaunchSite currentSite = LaunchSiteManager.GetCurrentLaunchSite();
-            if (currentSite == null)
-            {
-                currentSite = LaunchSiteManager.GetLaunchSiteByName("LaunchPad");
-            }
-            currentBody = currentSite.body;
-
-            if (FlightGlobals.currentMainBody != currentBody)
-            {
-                FlightGlobals.currentMainBody = currentBody;
-                PQSMod_CelestialBodyTransform bodyPQS = currentBody.GetComponentInChildren<PQSMod_CelestialBodyTransform>(true);
-
-                if (bodyPQS == null)
-                {
-                    Log.Normal("cannot find CB PQS: " + currentBody.name);
-                    return;
-                }
-
-                Log.Normal("switching to: " + currentBody.name);
-
-                PSystemSetup.Instance.GetType().GetField("pqs", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(PSystemSetup.Instance, currentBody.pqsController);
-                PSystemSetup.Instance.GetType().GetField("cb", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(PSystemSetup.Instance, bodyPQS);
-                PSystemSetup.Instance.GetType().GetField("scTransform", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(PSystemSetup.Instance, currentSite.staticInstance.transform);
-                //    currentBody.pqsController.target = currentSite.lsGameObject.transform;
-                //    currentBody.pqsController.StartUpSphere();
-                //currentBody.pqsController.ForceStart();
-
-                //  currentBody.pqsController.EnableSphere();
-
-                //    PSystemSetup.Instance.GetType().GetMethod("SetSpaceCentre", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(PSystemSetup.Instance, null);
-
-
-                ConfigUtil.GetCelestialBody("HomeWorld").isHomeWorld = false;
-                ConfigUtil.bodiesInitialized = false;
-                currentBody.isHomeWorld = true;
-                Planetarium.fetch.Home = currentBody;
-
-            }
-
-            StaticDatabase.lastActiveBody = currentSite.body;
-
-
-            foreach (SpaceCenterCamera2 scCam in Resources.FindObjectsOfTypeAll<SpaceCenterCamera2>())
-            {
-                scCam.GetType().GetField("pqs", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(scCam, currentBody.pqsController);
-            }
-
-
-
-            if (!currentSite.isSquad)
-            {
-                currentSite.staticInstance.groupCenter.SetInstancesEnabled(true);
-            }
-
-
         }
 
         /// <summary>
@@ -469,6 +403,26 @@ namespace KerbalKonstructs
         /// GameEvent function for toggeling the visiblility of Statics
         /// </summary>
         /// <param name="data"></param>
+        /// <summary>
+        /// GameEvents.onEditorStarted: KSP's editor startup (EditorDriver.Start) sets the launch site to KSP's own last
+        /// one, after KK set its current launch site when the scene was loaded. A site chosen outside the editors (on
+        /// the map, in the tracking station) was lost and had to be chosen again in the editor. KK's current launch
+        /// site is set again, as when the scene was loaded (the default site if it isn't valid in this editor).
+        /// </summary>
+        private void OnEditorStarted()
+        {
+            KKLaunchSite site = LaunchSiteManager.GetCurrentLaunchSite();
+            if (!LaunchSiteManager.CheckLaunchSiteIsValid(site))
+            {
+                site = LaunchSiteManager.GetDefaultSite();
+            }
+            if (site != null)
+            {
+                LaunchSiteManager.setLaunchSite(site);
+            }
+        }
+
+
         void OnLevelWasLoad(GameScenes data)
         {
             
@@ -575,14 +529,19 @@ namespace KerbalKonstructs
                         }
 
                         //currentBody = currentSite.body;
-                        currentBody = ConfigUtil.GetCelestialBody("HomeWorld");
+                        // the Space Center scene runs on another body when the last launch site is there
+                        currentBody = OffworldSpaceCenter.Active ? OffworldSpaceCenter.Body : ConfigUtil.GetCelestialBody("HomeWorld");
                         // 
                         //}
                         Log.Normal("SC Body is: " + currentBody.name);
                         StaticDatabase.OnBodyChanged(currentBody);
                         //updateCache();
                         // save the camera's own KSC start position to the LaunchPad and Runway sites, before KK changes the camera
-                        CameraController.SaveStockSpaceCenterCam();
+                        // (not at a site on another body: the camera was set up for that site)
+                        if (!OffworldSpaceCenter.Active)
+                        {
+                            CameraController.SaveStockSpaceCenterCam();
+                        }
                         if (scCamWasAltered || focusLastLaunchSite)
                         {
                             CameraController.SetSpaceCenterCam(currentSite);
@@ -673,49 +632,32 @@ namespace KerbalKonstructs
             {
 
                 Log.Normal("OnProcessRecovery");
-                CustomSpaceCenter customSC = null;
-
-                double smallestDist = SpaceCenterManager.KSC.GreatCircleDistance(SpaceCenterManager.KSC.cb.GetRelSurfaceNVector(vessel.latitude, vessel.longitude));
-
-                Log.Normal("Distance to KSC is " + smallestDist);
-
-                foreach (CustomSpaceCenter csc in SpaceCenterManager.spaceCenters)
+                // in a recovery zone KSP already paid the full value (VesselRecoveryPatch)
+                if (RecoveryZones.ZoneForRecovery(vessel) != null)
                 {
-                    if (csc.isOpen == false)
-                    {
-                        continue;
-                    }
-
-                    SpaceCenter closestSpaceCenter = csc.GetSpaceCenter();
-                    double dist = closestSpaceCenter.GreatCircleDistance(csc.staticInstance.CelestialBody.GetRelSurfaceNVector(vessel.latitude, vessel.longitude));
-
-                    if (dist < smallestDist)
-                    {
-                        customSC = csc;
-                        smallestDist = dist;
-                        Log.Normal("closest updated to " + csc.SpaceCenterName + ", distance " + smallestDist);
-                    }
+                    return;
                 }
-
-                if (customSC != null && recovery > 0)
+                // outside the zones only the home world's bases count: the value drops with the distance to the
+                // nearest one (KSP measures it to the KSC)
+                CelestialBody body = RecoveryZones.BodyOf(vessel);
+                if (body == null || !body.isHomeWorld)
                 {
+                    return;
+                }
+                CustomSpaceCenter customSC = RecoveryZones.Nearest(body, vessel.latitude, vessel.longitude, out double smallestDist);
+                double kscDist = SpaceCenterManager.KSC.GreatCircleDistance(SpaceCenterManager.KSC.cb.GetRelSurfaceNVector(vessel.latitude, vessel.longitude));
+                Log.Normal("Distance to KSC is " + kscDist);
+
+                if (customSC != null && smallestDist < kscDist && recovery > 0)
+                {
+                    Log.Normal("closest base is " + customSC.SpaceCenterName + ", distance " + smallestDist);
                     float oldRecovery = recovery;
                     double oldFundsEarned = dialog.fundsEarned;
                     double shipvalue = dialog.fundsEarned / oldRecovery;
-                    if (smallestDist < 2500d)
-                    {
-                        recovery = 1;
-                        dialog.fundsEarned = shipvalue;
-                        dialog.recoveryFactor = "100%";
-                        dialog.recoveryLocation = "Landed at " + customSC.SpaceCenterName;
-                    }
-                    else
-                    {
-                        recovery = (float)Math.Max(0, (0.98 - ((smallestDist / 1000) / 2150)));
-                        dialog.fundsEarned = shipvalue * recovery;
-                        dialog.recoveryFactor = Math.Round(recovery * 100, 1).ToString() + "%";
-                        dialog.recoveryLocation = Math.Round(smallestDist / 1000, 1) + "km from " + customSC.SpaceCenterName;
-                    }
+                    recovery = (float)Math.Max(0, (0.98 - ((smallestDist / 1000) / 2150)));
+                    dialog.fundsEarned = shipvalue * recovery;
+                    dialog.recoveryFactor = Math.Round(recovery * 100, 1).ToString() + "%";
+                    dialog.recoveryLocation = Math.Round(smallestDist / 1000, 1) + "km from " + customSC.SpaceCenterName;
 
                     foreach (var part in dialog.GetComponentsInChildren<KSP.UI.Screens.SpaceCenter.MissionSummaryDialog.PartWidget>(true))
                     {
