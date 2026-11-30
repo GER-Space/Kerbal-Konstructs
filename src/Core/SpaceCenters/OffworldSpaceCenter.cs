@@ -19,8 +19,7 @@ namespace KerbalKonstructs.Core
     /// back when the next scene is requested. The Space Center camera finds its PQS and pivot by name: they are set
     /// before it starts. KSP's vessel markers and "warp to morning" are made for the site too (Harmony patches below).
     ///
-    /// KSP's buildings stay at the KSC: their buttons in KSP's building picker open the facilities (BuildingPickerPatch),
-    /// and a small window goes back to the KSC (OffworldSpaceCenterWindow).
+    /// KSP's buildings stay at the KSC: their buttons in KSP's building picker open the facilities (BuildingPickerPatch).
     /// Based on the Offworld Space Centers mod by yayafino (MIT license).
     /// </summary>
     internal static class OffworldSpaceCenter
@@ -29,13 +28,6 @@ namespace KerbalKonstructs.Core
         internal static KKLaunchSite Site { get; private set; }
         internal static CelestialBody Body { get; private set; }
         internal static Transform Anchor { get; private set; }
-
-        /// <summary>
-        /// Set before loading the Space Center scene that must show the KSC this once ("Go to the KSC")
-        /// </summary>
-        internal static bool StockOnce;
-        // the Space Center scene being loaded shows the KSC (StockOnce was set when it was requested)
-        private static bool stockThisLoad;
 
         private static readonly FieldInfo cbField = AccessTools.Field(typeof(PSystemSetup), "cb");
         private static readonly FieldInfo pqsField = AccessTools.Field(typeof(PSystemSetup), "pqs");
@@ -62,8 +54,6 @@ namespace KerbalKonstructs.Core
         {
             BuildingLeftClickPatch.Release();
             Restore();
-            stockThisLoad = scene == GameScenes.SPACECENTER && StockOnce;
-            StockOnce = false;
         }
 
 
@@ -73,7 +63,7 @@ namespace KerbalKonstructs.Core
         /// </summary>
         internal static void OnSetSpaceCentre(PSystemSetup setup)
         {
-            if (swapped || stockThisLoad)
+            if (swapped)
             {
                 return;
             }
@@ -390,7 +380,7 @@ namespace KerbalKonstructs.Core
 
 
     /// <summary>
-    /// Space Center scene: the facility window at a site on another body
+    /// Space Center scene at a site on another body: the site's name on screen, and dawn for "warp to next morning"
     /// </summary>
     [KSPAddon(KSPAddon.Startup.SpaceCentre, false)]
     internal class OffworldSpaceCenterScene : MonoBehaviour
@@ -399,7 +389,6 @@ namespace KerbalKonstructs.Core
         {
             if (OffworldSpaceCenter.Active)
             {
-                OffworldSpaceCenterWindow.Open();
                 ScreenMessages.PostScreenMessage(OffworldSpaceCenter.Site.LaunchSiteName + " Space Center", 4f, ScreenMessageStyle.UPPER_CENTER);
                 // "warp to next morning": dawn at the site (KSP's local time there, see WarpToMorningPatch)
                 savedDawn = KSP.UI.UIWarpToNextMorning.timeOfDawn;
@@ -414,81 +403,9 @@ namespace KerbalKonstructs.Core
 
         private void OnDestroy()
         {
-            OffworldSpaceCenterWindow.Close();
             if (dawnChanged)
             {
                 KSP.UI.UIWarpToNextMorning.timeOfDawn = savedDawn;
-            }
-        }
-    }
-
-
-    /// <summary>
-    /// At a Space Center on another body: the site and its body, and a button to go to the KSC for one visit. The
-    /// facilities are in KSP's building picker (BuildingPickerPatch).
-    /// </summary>
-    internal static class OffworldSpaceCenterWindow
-    {
-        private static PopupDialog dialog;
-        private const string windowName = "KKOffworldSpaceCenter";
-        // not in the top right corner: something there takes the clicks in the Space Center scene
-        private static readonly Vector2 defaultPosition = new Vector2(0.5f, 0.7f);
-        private const float buttonWidth = 160f;
-        private const float buttonHeight = 26f;
-
-
-        internal static void Open()
-        {
-            if (dialog != null || !OffworldSpaceCenter.Active)
-            {
-                return;
-            }
-            KKLaunchSite site = OffworldSpaceCenter.Site;
-            List<DialogGUIBase> content = new List<DialogGUIBase>
-            {
-                new DialogGUILabel(site.body.bodyDisplayName.LocalizeRemoveGender()),
-                Button("Go to the KSC", () => LoadScene(GameScenes.SPACECENTER, true))
-            };
-            Rect windowRect = new Rect(WindowManager2.GetPosition(windowName, defaultPosition), new Vector2(buttonWidth + 24f, 10f));
-            MultiOptionDialog options = new MultiOptionDialog(windowName, null, site.LaunchSiteName, null, windowRect,
-                new DialogGUIVerticalLayout(false, false, 3f, new RectOffset(4, 4, 4, 4), TextAnchor.UpperCenter, content.ToArray()));
-            dialog = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), options, false, null, false);
-            KKWindowDrag.Attach(dialog);
-        }
-
-
-        internal static void Close()
-        {
-            if (dialog == null)
-            {
-                return;
-            }
-            WindowManager2.SavePosition(dialog);
-            dialog.Dismiss();
-            dialog = null;
-        }
-
-
-        private static DialogGUIButton Button(string text, Callback onClick)
-        {
-            return new DialogGUIButton(text, onClick, buttonWidth, buttonHeight, false);
-        }
-
-
-        /// <summary>
-        /// Saves the game and loads the scene; "Go to the KSC" shows the KSC this once
-        /// </summary>
-        private static void LoadScene(GameScenes scene, bool stockSpaceCenter)
-        {
-            try
-            {
-                GamePersistence.SaveGame("persistent", HighLogic.SaveFolder, SaveMode.OVERWRITE);
-                OffworldSpaceCenter.StockOnce = stockSpaceCenter;
-                HighLogic.LoadScene(scene);
-            }
-            catch (Exception e)
-            {
-                Log.UserError("Could not load " + scene + ": " + e);
             }
         }
     }
