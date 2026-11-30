@@ -262,32 +262,42 @@ namespace KerbalKonstructs.Core
 
 
     /// <summary>
-    /// KSP's "warp to next morning" uses the local time at the KSC and the home world's day: at a site on another body
-    /// it uses the site's local time and that body's solar day
+    /// KSP's "warp to next morning" uses the local time at the KSC and the home world's day (both Setup overloads):
+    /// at a site on another body it uses the site's local time and that body's solar day. KSP's dawn
+    /// (UIWarpToNextMorning.timeOfDawn) is set for the site while the scene runs (OffworldSpaceCenterScene).
     /// </summary>
     [HarmonyPatch(typeof(UIWarpToNextMorning), "Setup", new[] { typeof(double) }, new[] { ArgumentType.Ref })]
     internal static class WarpToMorningPatch
     {
-        // the part of the local day KSP warps to
-        private const double dawn = 0.3d;
+        // KSP's local time is 0 at midnight and 0.5 at noon: shortly after sunrise
+        internal const double dawn = 0.27d;
         private const double margin = 60d;
 
         private static bool Prefix(ref double timeToDaylight)
         {
-            if (!OffworldSpaceCenter.Active || HighLogic.LoadedScene != GameScenes.SPACECENTER || Sun.Instance == null)
+            if (!SiteTime(out double localTime, out double day))
             {
                 return true;
+            }
+            timeToDaylight = UtilMath.WrapAround(UIWarpToNextMorning.timeOfDawn - localTime, 0d, 1d) * day + margin;
+            return false;
+        }
+
+        /// <summary>
+        /// The site's local time (0 to 1) and the body's solar day, at a site on another body
+        /// </summary>
+        internal static bool SiteTime(out double localTime, out double day)
+        {
+            localTime = day = 0d;
+            if (!OffworldSpaceCenter.Active || HighLogic.LoadedScene != GameScenes.SPACECENTER || Sun.Instance == null)
+            {
+                return false;
             }
             CelestialBody body = OffworldSpaceCenter.Body;
             StaticInstance site = OffworldSpaceCenter.Site.staticInstance;
-            double localTime = Sun.Instance.GetLocalTimeAtPosition(site.RefLatitude, site.RefLongitude, body);
-            double day = SolarDay(body);
-            if (double.IsNaN(localTime) || double.IsNaN(day) || double.IsInfinity(day) || day <= 0d)
-            {
-                return true;
-            }
-            timeToDaylight = UtilMath.WrapAround(dawn - localTime, 0d, 1d) * day + margin;
-            return false;
+            localTime = Sun.Instance.GetLocalTimeAtPosition(site.RefLatitude, site.RefLongitude, body);
+            day = SolarDay(body);
+            return !double.IsNaN(localTime) && !double.IsNaN(day) && !double.IsInfinity(day) && day > 0d;
         }
 
         /// <summary>
@@ -309,6 +319,25 @@ namespace KerbalKonstructs.Core
             double year = (planet.orbit != null && planet.referenceBody != planet) ? planet.orbit.period : 0d;
             double inverse = 1d / rotation - ((year > 0d) ? 1d / year : 0d);
             return (Math.Abs(inverse) < 1e-12) ? Math.Abs(rotation) : Math.Abs(1d / inverse);
+        }
+    }
+
+
+    /// <summary>
+    /// The other "warp to next morning" overload: local time and day length, from which KSP works out the warp
+    /// </summary>
+    [HarmonyPatch(typeof(UIWarpToNextMorning), "Setup", new[] { typeof(double), typeof(double) }, new[] { ArgumentType.Ref, ArgumentType.Ref })]
+    internal static class WarpToMorningTimePatch
+    {
+        private static bool Prefix(ref double localTime, ref double rotPeriod)
+        {
+            if (!WarpToMorningPatch.SiteTime(out double siteTime, out double day))
+            {
+                return true;
+            }
+            localTime = siteTime;
+            rotPeriod = day;
+            return false;
         }
     }
 }

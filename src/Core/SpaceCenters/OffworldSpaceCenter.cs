@@ -386,13 +386,95 @@ namespace KerbalKonstructs.Core
             {
                 OffworldSpaceCenterWindow.Open();
                 ScreenMessages.PostScreenMessage(OffworldSpaceCenter.Site.LaunchSiteName + " Space Center", 4f, ScreenMessageStyle.UPPER_CENTER);
+                StartCoroutine(EnsureBuildingPicker());
+                // "warp to next morning": dawn at the site (KSP's local time there, see WarpToMorningPatch)
+                savedDawn = KSP.UI.UIWarpToNextMorning.timeOfDawn;
+                KSP.UI.UIWarpToNextMorning.timeOfDawn = WarpToMorningPatch.dawn;
+                dawnChanged = true;
             }
+        }
+
+        private double savedDawn;
+        private bool dawnChanged;
+
+
+        /// <summary>
+        /// KSP's building picker (the facility buttons) may sit in the KSC's switched off objects, then it never starts:
+        /// a copy of it is made on an active object, with the same settings and buttons
+        /// </summary>
+        private System.Collections.IEnumerator EnsureBuildingPicker()
+        {
+            yield return null;
+            KSP.UI.Screens.SpaceCenter.BuildingPicker original = null;
+            foreach (KSP.UI.Screens.SpaceCenter.BuildingPicker picker in Resources.FindObjectsOfTypeAll<KSP.UI.Screens.SpaceCenter.BuildingPicker>())
+            {
+                if (picker == null || !picker.gameObject.scene.IsValid())
+                {
+                    continue;
+                }
+                Log.Normal("Building picker on " + PathOf(picker.transform) + ", active " + picker.gameObject.activeInHierarchy + ", enabled " + picker.enabled);
+                if (picker.isActiveAndEnabled)
+                {
+                    yield break;
+                }
+                original = original ?? picker;
+            }
+            if (original == null)
+            {
+                Log.Normal("No building picker found in the scene");
+                yield break;
+            }
+            try
+            {
+                GameObject holder = new GameObject("KK_BuildingPicker");
+                holder.SetActive(false);
+                KSP.UI.Screens.SpaceCenter.BuildingPicker copy = holder.AddComponent<KSP.UI.Screens.SpaceCenter.BuildingPicker>();
+                for (Type type = typeof(KSP.UI.Screens.SpaceCenter.BuildingPicker); type != null && type != typeof(MonoBehaviour); type = type.BaseType)
+                {
+                    foreach (FieldInfo field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                    {
+                        field.SetValue(copy, field.GetValue(original));
+                    }
+                }
+                holder.SetActive(true);
+                Log.Normal("Building picker copied to an active object (its buttons on " + PathOf(UiParent(copy)) + ")");
+            }
+            catch (Exception e)
+            {
+                Log.UserWarning("Could not start the building picker: " + e);
+            }
+        }
+
+
+        private static Transform UiParent(KSP.UI.Screens.SpaceCenter.BuildingPicker picker)
+        {
+            FieldInfo field = AccessTools.Field(typeof(KSP.UI.Screens.SpaceCenter.BuildingPicker), "uiParent");
+            return (field?.GetValue(picker) as Component)?.transform;
+        }
+
+
+        private static string PathOf(Transform transform)
+        {
+            if (transform == null)
+            {
+                return "nothing";
+            }
+            string path = transform.name + (transform.gameObject.activeSelf ? "" : " (off)");
+            for (Transform parent = transform.parent; parent != null; parent = parent.parent)
+            {
+                path = parent.name + (parent.gameObject.activeSelf ? "" : " (off)") + "/" + path;
+            }
+            return path;
         }
 
 
         private void OnDestroy()
         {
             OffworldSpaceCenterWindow.Close();
+            if (dawnChanged)
+            {
+                KSP.UI.UIWarpToNextMorning.timeOfDawn = savedDawn;
+            }
         }
     }
 
