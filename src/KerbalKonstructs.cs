@@ -317,6 +317,8 @@ namespace KerbalKonstructs
         {
             // the map icons (KSP map nodes) of KK's sites, then the toolbar
             MapIconDraw.OnMapEntered();
+            // tracking station: the toolbar's buttons go into KSP's filter bar
+            TrackingStationMapIconBar.Create();
             MapIconManager.OnMapEntered();
         }
 
