@@ -318,55 +318,56 @@ namespace KerbalKonstructs.Core
 
         private static readonly AccessTools.FieldRef<SpaceCenterCamera2, PQS> cameraPqs = AccessTools.FieldRefAccess<SpaceCenterCamera2, PQS>("pqs");
         private static readonly AccessTools.FieldRef<SpaceCenterCamera2, Transform> cameraPivot = AccessTools.FieldRefAccess<SpaceCenterCamera2, Transform>("initialPosition");
-        private static readonly AccessTools.FieldRef<SpaceCenterCamera2, Transform> cameraTransform = AccessTools.FieldRefAccess<SpaceCenterCamera2, Transform>("t");
+        private static readonly AccessTools.FieldRef<SpaceCenterCamera2, Transform> cameraSelf = AccessTools.FieldRefAccess<SpaceCenterCamera2, Transform>("t");
+        private static readonly AccessTools.FieldRef<SpaceCenterCamera2, Transform> cameraTransform = AccessTools.FieldRefAccess<SpaceCenterCamera2, Transform>("cameraTransform");
+        private static readonly AccessTools.FieldRef<SpaceCenterCamera2, SurfaceObject> cameraSurfacePivot = AccessTools.FieldRefAccess<SpaceCenterCamera2, SurfaceObject>("srfPivot");
+        private static readonly MethodInfo onSceneSwitchMethod = AccessTools.Method(typeof(SpaceCenterCamera2), "OnSceneSwitch");
 
 
         /// <summary>
-        /// SpaceCenterCamera2.Start (prefix): the camera's PQS and pivot (by name), heading and height (it adds the
-        /// terrain height at the pivot to the altitude)
+        /// SpaceCenterCamera2.Start (prefix, runs first): at a site on another body the camera is started here, at the
+        /// site, and KSP's Start (and other mods' replacements of it) are skipped. KSP's Start finds the PQS and its
+        /// pivot by name; Kopernicus replaces it with one that always uses the home world's PQS and the KSC's height,
+        /// which left the camera without a pivot in space. This does what both do, for the site's body and anchor.
         /// </summary>
-        internal static void OnCameraStart(SpaceCenterCamera2 camera)
+        /// <returns>false when the camera was started here</returns>
+        internal static bool StartCamera(SpaceCenterCamera2 camera)
         {
-            if (!Active || Anchor == null)
+            if (!Active || Anchor == null || Body == null)
             {
-                return;
+                return true;
             }
-            camera.pqsName = Body.pqsController.gameObject.name;
-            camera.initialPositionTransformName = Anchor.name;
-            camera.rotationInitial = Site.InitialCameraRotation;
-            camera.altitudeInitial = cameraHeight - terrainAltitude;
-            // the camera keeps this PQS when it finds no active PQS of that name (it then found the home world's)
-            cameraPqs(camera) = Body.pqsController;
-            Log.Normal("Space Center camera start: PQS " + Body.pqsController.name + " active " + Body.pqsController.gameObject.activeInHierarchy +
-                ", anchor " + Anchor.name + " under " + (Anchor.parent != null ? Anchor.parent.name : "nothing") + ", active " + Anchor.gameObject.activeInHierarchy);
-        }
+            try
+            {
+                PQS pqs = Body.pqsController;
+                camera.pqsName = pqs.gameObject.name;
+                camera.initialPositionTransformName = Anchor.name;
+                camera.rotationInitial = Site.InitialCameraRotation;
+                // the camera adds the terrain height at the pivot to the altitude: 45 m above the ground
+                camera.altitudeInitial = cameraHeight - terrainAltitude;
+                cameraPqs(camera) = pqs;
+                cameraSelf(camera) = camera.transform;
+                GameEvents.onGameSceneLoadRequested.Add(AccessTools.MethodDelegate<EventData<GameScenes>.OnEvent>(onSceneSwitchMethod, camera));
 
-
-        /// <summary>
-        /// SpaceCenterCamera2.Start (postfix): the camera looks its PQS and pivot up by name, which can find another
-        /// object (KSP then logs "Cannot find transform" and the camera stays in space): they are set directly
-        /// </summary>
-        internal static void AfterCameraStart(SpaceCenterCamera2 camera)
-        {
-            if (!Active || Anchor == null)
-            {
-                return;
+                cameraPivot(camera) = Anchor;
+                camera.transform.NestToParent(Anchor);
+                Transform cameraHolder = new GameObject("CameraTransform").transform;
+                cameraHolder.NestToParent(camera.transform);
+                cameraTransform(camera) = cameraHolder;
+                FlightCamera.fetch.transform.NestToParent(cameraHolder);
+                FlightCamera.fetch.updateActive = false;
+                FlightCamera.fetch.gameObject.SetActive(true);
+                camera.ResetCamera();
+                // keeps the pivot on the ground while the floating origin moves (KSP's camera does the same)
+                cameraSurfacePivot(camera) = SurfaceObject.Create(Anchor.gameObject, FlightGlobals.currentMainBody, 3, KFSMUpdateMode.FIXEDUPDATE);
+                Log.Normal("Space Center camera started at " + Site.LaunchSiteName + " on " + Body.name);
+                return false;
             }
-            if (cameraPqs(camera) == Body.pqsController && cameraPivot(camera) == Anchor)
+            catch (Exception e)
             {
-                Log.Normal("Space Center camera at " + Anchor.name + ", camera active " + camera.gameObject.activeInHierarchy +
-                    ", main camera " + (FlightCamera.fetch != null && FlightCamera.fetch.gameObject.activeInHierarchy));
-                return;
+                Log.UserWarning("Could not start the Space Center camera at " + Site.LaunchSiteName + ": " + e);
+                return true;
             }
-            Log.Normal("Space Center camera: found " + (cameraPqs(camera) != null ? cameraPqs(camera).name : "no PQS") + " / " +
-                (cameraPivot(camera) != null ? cameraPivot(camera).name : "no pivot") + ", setting " + Body.pqsController.name + " / " + Anchor.name);
-            cameraPqs(camera) = Body.pqsController;
-            cameraPivot(camera) = Anchor;
-            Transform pivot = cameraTransform(camera) ?? camera.transform;
-            pivot.SetParent(Anchor, false);
-            pivot.localPosition = Vector3.zero;
-            pivot.localRotation = Quaternion.identity;
-            camera.ResetCamera();
         }
 
         #endregion

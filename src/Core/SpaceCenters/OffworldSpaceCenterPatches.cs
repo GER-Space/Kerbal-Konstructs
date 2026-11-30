@@ -30,17 +30,17 @@ namespace KerbalKonstructs.Core
     }
 
 
+    /// <summary>
+    /// Runs before other mods' prefixes (Kopernicus replaces Start with one for the home world): returning false also
+    /// skips their prefixes
+    /// </summary>
     [HarmonyPatch(typeof(SpaceCenterCamera2), "Start")]
     internal static class SpaceCenterCameraStartPatch
     {
-        private static void Prefix(SpaceCenterCamera2 __instance)
+        [HarmonyPriority(Priority.First)]
+        private static bool Prefix(SpaceCenterCamera2 __instance)
         {
-            OffworldSpaceCenter.OnCameraStart(__instance);
-        }
-
-        private static void Postfix(SpaceCenterCamera2 __instance)
-        {
-            OffworldSpaceCenter.AfterCameraStart(__instance);
+            return OffworldSpaceCenter.StartCamera(__instance);
         }
     }
 
