@@ -259,7 +259,6 @@
 		<Compile Include="Core\SpaceCenters\OffworldSpaceCenterPatches.cs" />
 		<Compile Include="Core\SpaceCenters\RecoveryPatches.cs" />
 		<Compile Include="Core\SpaceCenters\RecoveryZones.cs" />
-		<Compile Include="Core\SpaceCenters\ShadowDiagnostics.cs" />
 		<Compile Include="Core\SpaceCenters\SpaceCenterManager.cs" />
 		<Compile Include="Core\StaticObjects\InstanceUtil.cs" />
 		<Compile Include="UI\KKWindow.cs" />
