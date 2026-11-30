@@ -717,12 +717,21 @@ namespace KerbalKonstructs.Modules
         }
 
 
-        internal static void OpenLaunchSite(KKLaunchSite site)
+        /// <param name="rightOfCenter">the window opens right of the screen's center (the camera was focused on the site)
+        /// instead of next to the mouse</param>
+        internal static void OpenLaunchSite(KKLaunchSite site, bool rightOfCenter = false)
         {
             MapIconSelector.Close();
             MapIconSelector.selectedSite = site;
             MapIconSelector.useLaunchSite = true;
-            MapIconSelector.Open();
+            if (rightOfCenter)
+            {
+                MapIconSelector.OpenRightOfCenter();
+            }
+            else
+            {
+                MapIconSelector.Open();
+            }
             NavGuidanceSystem.setTargetSite(site);
         }
 

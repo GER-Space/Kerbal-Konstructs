@@ -58,7 +58,19 @@ namespace KerbalKonstructs.UI
         internal static void Open()
         {
             stockSite = null;
-            Spawn();
+            Spawn(PositionNextToMouse());
+        }
+
+
+        /// <summary>
+        /// Opens the window right of the screen's center, where the map camera shows the site after it was focused on it
+        /// (from the tracking station's launch site list): the window's left edge 7.5% of the screen width right of the
+        /// center
+        /// </summary>
+        internal static void OpenRightOfCenter()
+        {
+            stockSite = null;
+            Spawn(PositionRightOfCenter());
         }
 
 
@@ -73,7 +85,7 @@ namespace KerbalKonstructs.UI
             }
             Close();
             stockSite = wayPoint;
-            Spawn();
+            Spawn(PositionNextToMouse());
         }
 
 
@@ -241,7 +253,8 @@ namespace KerbalKonstructs.UI
         }
 
 
-        private static void Spawn()
+        /// <param name="position">the window's center, as a part of the screen size</param>
+        private static void Spawn(Vector2 position)
         {
             if (dialog != null)
             {
@@ -254,7 +267,7 @@ namespace KerbalKonstructs.UI
             }
 
             List<DialogGUIBase> content = CreateContent();
-            Rect windowRect = new Rect(PositionNextToMouse(), new Vector2(windowWidth, 60f));
+            Rect windowRect = new Rect(position, new Vector2(windowWidth, 60f));
             MultiOptionDialog options = new MultiOptionDialog(windowName, null, Title(), null, windowRect, content.ToArray());
             dialog = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), options, false, null, false);
             KKWindowDrag.Attach(dialog);
@@ -298,6 +311,13 @@ namespace KerbalKonstructs.UI
             float x = (mouse.x + windowWidth / 2f + 30f) / Screen.width;
             float y = mouse.y / Screen.height;
             return new Vector2(Mathf.Clamp(x, 0.1f, 0.9f), Mathf.Clamp(y, 0.15f, 0.85f));
+        }
+
+
+        private static Vector2 PositionRightOfCenter()
+        {
+            float x = 0.5f + 0.075f + (windowWidth / 2f) / Screen.width;
+            return new Vector2(Mathf.Clamp(x, 0.1f, 0.9f), 0.5f);
         }
 
         #endregion

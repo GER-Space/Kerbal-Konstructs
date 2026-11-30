@@ -609,7 +609,8 @@ namespace KerbalKonstructs.Modules
             {
                 selectOnLateUpdate = toggle;
                 FocusSite(site.body, latitude, longitude);
-                MapIconDraw.OpenLaunchSite(site);
+                // the camera now shows the site in the middle of the screen: the window opens right of it
+                MapIconDraw.OpenLaunchSite(site, true);
             });
         }
 
