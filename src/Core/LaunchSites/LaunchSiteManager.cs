@@ -434,6 +434,8 @@ namespace KerbalKonstructs.Core
             }
 
             RegisterMHLaunchSites(EditorDriver.editorFacility);
+            // KK's sites are valid in this editor now: the current one is selected before the launch site list is rebuilt
+            SelectInEditor(currentLaunchSite);
 
             KerbalKonstructs.calledByAlterMHSelector = true;
             GameEvents.onEditorRestart.Fire();
@@ -901,10 +903,40 @@ namespace KerbalKonstructs.Core
             Log.Normal("Setting LaunchSite to " + site.LaunchSiteName);
             currentLaunchSite = site.LaunchSiteName;
 
-            // outside the editors (e.g. from the map) only KK's current site is set; the editor reads it when it opens
-            if (EditorLogic.fetch != null)
+            // KSP's own last launch site of the editors: they start with it (EditorDriver.Start), also when the site was
+            // chosen outside them (map, tracking station)
+            Game game = HighLogic.CurrentGame;
+            if (game != null)
             {
-                EditorLogic.fetch.launchSiteName = site.LaunchSiteName;
+                if (site.LaunchSiteType != SiteType.SPH)
+                {
+                    game.defaultVABLaunchSite = site.LaunchSiteName;
+                }
+                if (site.LaunchSiteType != SiteType.VAB)
+                {
+                    game.defaultSPHLaunchSite = site.LaunchSiteName;
+                }
+            }
+            SelectInEditor(site.LaunchSiteName);
+        }
+
+
+        private static readonly MethodInfo editorDriverSetLaunchSite = typeof(EditorDriver).GetMethod("setLaunchSite", BindingFlags.NonPublic | BindingFlags.Static);
+
+        /// <summary>
+        /// In an editor: the launch site of EditorLogic and KSP's selected one (EditorDriver), which Making History's
+        /// launch site list shows and launches from. KSP only takes a site that is valid in this editor.
+        /// </summary>
+        private static void SelectInEditor(string siteName)
+        {
+            if (EditorLogic.fetch == null)
+            {
+                return;
+            }
+            EditorLogic.fetch.launchSiteName = siteName;
+            if (editorDriverSetLaunchSite != null && EditorDriver.ValidLaunchSite(siteName))
+            {
+                editorDriverSetLaunchSite.Invoke(null, new object[] { siteName });
             }
         }
 
