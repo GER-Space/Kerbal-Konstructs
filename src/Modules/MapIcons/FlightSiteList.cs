@@ -15,8 +15,8 @@ namespace KerbalKonstructs.Modules
     /// tracked object rows only exist in the tracking station, so the rows here are made in code with KSP's UI skin and
     /// font, in the look of KSP's rows. A click on a planet's row hides or shows what is below it; a click on a site
     /// focuses the camera on the planet, turns it so the camera is above the site and opens the site window.
-    /// Opened and closed with a button of the map icon toolbar; whether it is open is saved
-    /// (KerbalKonstructs.mapShowSiteList), so it opens again when you come back to the map view.
+    /// It opens and closes with the map icon toolbar, and a button of the toolbar closes or opens it on its own; whether
+    /// it is open is saved (KerbalKonstructs.mapShowSiteList, open by default), so the toolbar opens it again next time.
     /// </summary>
     internal class FlightSiteList : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
     {
@@ -69,9 +69,9 @@ namespace KerbalKonstructs.Modules
 
 
         /// <summary>
-        /// Flight map view entered: open the panel again if it was open
+        /// The map icon toolbar opened (flight): open the panel too, unless it was closed
         /// </summary>
-        internal static void OnMapEntered()
+        internal static void OnToolbarOpened()
         {
             if (KerbalKonstructs.instance != null && KerbalKonstructs.instance.mapShowSiteList)
             {
