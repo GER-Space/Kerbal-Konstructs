@@ -240,7 +240,6 @@ namespace KerbalKonstructs.Core
     internal static class ResearchBodiesObservatoryPatch
     {
         private static FieldInfo observatoryField;
-        private static readonly AccessTools.FieldRef<SpaceCenterBuilding, Renderer[]> buildingRenderers = AccessTools.FieldRefAccess<SpaceCenterBuilding, Renderer[]>("buildingRenderers");
 
         private static MethodBase TargetMethod() => ResearchBodiesPickerPatch.ObservatoryType()?.GetMethod("onLevelWasLoaded", ResearchBodiesPickerPatch.AnyMember);
 
@@ -266,10 +265,7 @@ namespace KerbalKonstructs.Core
             // KSP's OnDestroy un-highlights the building's renderers, which only its Start sets
             foreach (SpaceCenterBuilding building in observatory.GetComponentsInChildren<SpaceCenterBuilding>(true))
             {
-                if (buildingRenderers(building) == null)
-                {
-                    buildingRenderers(building) = new Renderer[0];
-                }
+                BuildingLeftClickPatch.EnsureRenderers(building);
             }
             UnityEngine.Object.DestroyImmediate(observatory);
             observatoryField.SetValue(__instance, null);
@@ -287,6 +283,7 @@ namespace KerbalKonstructs.Core
     [HarmonyPatch(typeof(SpaceCenterBuilding), nameof(SpaceCenterBuilding.OnLeftClick))]
     internal static class BuildingLeftClickPatch
     {
+        private static readonly AccessTools.FieldRef<SpaceCenterBuilding, Renderer[]> buildingRenderers = AccessTools.FieldRefAccess<SpaceCenterBuilding, Renderer[]>("buildingRenderers");
         private static readonly MethodInfo onStartMethod = AccessTools.Method(typeof(SpaceCenterBuilding), "OnStart");
         private static readonly MethodInfo onDestroyMethod = AccessTools.Method(typeof(SpaceCenterBuilding), "OnOnDestroy");
         private static readonly List<SpaceCenterBuilding> started = new List<SpaceCenterBuilding>();
@@ -318,6 +315,19 @@ namespace KerbalKonstructs.Core
         }
 
         /// <summary>
+        /// KSP's highlight (tooltip, and un-highlighting in OnDestroy) goes through the building's renderers, which only
+        /// its Start sets: a building that never started gets an empty list
+        /// </summary>
+        internal static void EnsureRenderers(SpaceCenterBuilding building)
+        {
+            if (buildingRenderers(building) == null)
+            {
+                buildingRenderers(building) = new Renderer[0];
+            }
+        }
+
+
+        /// <summary>
         /// Scene change: what OnStart registered is removed again (KSP's OnDestroy doesn't run for a building that was
         /// never switched on)
         /// </summary>
@@ -345,15 +355,48 @@ namespace KerbalKonstructs.Core
     }
 
 
+    /// <summary>
+    /// Hovering a facility button shows the building's tooltip and a line from the button to the building.
+    /// A switched off building (the KSC seen from another body) gets the tooltip without the line: KSP's highlight needs
+    /// its renderers (BuildingLeftClickPatch.EnsureRenderers). The line is only drawn to a building on screen: KSP's
+    /// "in view" can be true for a building behind the camera (e.g. at a launch site elsewhere on Kerbin), and the line
+    /// then pointed the wrong way.
+    /// </summary>
     [HarmonyPatch(typeof(BuildingPickerItem), nameof(BuildingPickerItem.OnPointerEnter))]
     internal static class BuildingPickerHoverPatch
     {
         private static readonly AccessTools.FieldRef<BuildingPickerItem, SpaceCenterBuilding> building = AccessTools.FieldRefAccess<BuildingPickerItem, SpaceCenterBuilding>("building");
+        private static readonly AccessTools.FieldRef<BuildingPickerItem, bool> isHovering = AccessTools.FieldRefAccess<BuildingPickerItem, bool>("isHovering");
+        private static readonly AccessTools.FieldRef<BuildingPickerItem, UIWorldPointer> pointer = AccessTools.FieldRefAccess<BuildingPickerItem, UIWorldPointer>("pointer");
 
         private static bool Prefix(BuildingPickerItem __instance)
         {
             SpaceCenterBuilding target = building(__instance);
-            return !OffworldSpaceCenter.Active || target == null || target.gameObject.activeInHierarchy;
+            if (!OffworldSpaceCenter.Active || target == null || target.gameObject.activeInHierarchy)
+            {
+                return true;
+            }
+            BuildingLeftClickPatch.EnsureRenderers(target);
+            isHovering(__instance) = true;
+            target.HighLightBuilding(true);
+            return false;
+        }
+
+        private static void Postfix(BuildingPickerItem __instance)
+        {
+            UIWorldPointer line = pointer(__instance);
+            SpaceCenterBuilding target = building(__instance);
+            Camera camera = FlightCamera.fetch?.mainCamera;
+            if (line == null || target == null || camera == null || target.BuildingTransform == null)
+            {
+                return;
+            }
+            Vector3 onScreen = camera.WorldToViewportPoint(target.BuildingTransform.position);
+            if (onScreen.z <= 0f || onScreen.x < 0f || onScreen.x > 1f || onScreen.y < 0f || onScreen.y > 1f)
+            {
+                UnityEngine.Object.Destroy(line.gameObject);
+                pointer(__instance) = null;
+            }
         }
     }
 
