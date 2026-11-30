@@ -168,9 +168,6 @@ namespace KerbalKonstructs
         // the map icon toolbar was open when the map view was left: open it again
         [KSPField]
         public Boolean mapShowToolbar = false;
-        // the launch site list of the flight map opens with the map icon toolbar (unless it was closed)
-        [KSPField]
-        public Boolean mapShowSiteList = true;
         [KSPField]
         public string defaultVABlaunchsite = "LaunchPad";
         [KSPField]

@@ -15,15 +15,15 @@ namespace KerbalKonstructs.Modules
     /// tracked object rows only exist in the tracking station, so the rows here are made in code with KSP's UI skin and
     /// font, in the look of KSP's rows. A click on a planet's row hides or shows what is below it; a click on a site
     /// focuses the camera on the planet, turns it so the camera is above the site and opens the site window.
-    /// It opens and closes with the map icon toolbar, and a button of the toolbar closes or opens it on its own; whether
-    /// it is open is saved (KerbalKonstructs.mapShowSiteList, open by default), so the toolbar opens it again next time.
+    /// It opens whenever the map icon toolbar opens and closes with it; a button of the toolbar (and its X) closes or opens
+    /// it on its own until the toolbar opens again.
     /// </summary>
     internal class FlightSiteList : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
     {
         private static FlightSiteList instance;
 
         private const float panelWidth = 290f;
-        private const float rowHeight = 46f;
+        private const float rowHeight = 50f;
         private const float rowSpacing = 2f;
         private const float titleHeight = 28f;
         private const float scrollbarWidth = 10f;
@@ -53,10 +53,6 @@ namespace KerbalKonstructs.Modules
         /// </summary>
         internal static void SetOpen(bool open)
         {
-            if (KerbalKonstructs.instance != null)
-            {
-                KerbalKonstructs.instance.mapShowSiteList = open;
-            }
             if (open)
             {
                 Spawn();
@@ -69,19 +65,16 @@ namespace KerbalKonstructs.Modules
 
 
         /// <summary>
-        /// The map icon toolbar opened (flight): open the panel too, unless it was closed
+        /// The map icon toolbar opened (flight): the panel opens with it
         /// </summary>
         internal static void OnToolbarOpened()
         {
-            if (KerbalKonstructs.instance != null && KerbalKonstructs.instance.mapShowSiteList)
-            {
-                Spawn();
-            }
+            Spawn();
         }
 
 
         /// <summary>
-        /// Removes the panel from the screen without changing the saved open state
+        /// Removes the panel from the screen
         /// </summary>
         internal static void Hide()
         {
@@ -122,13 +115,13 @@ namespace KerbalKonstructs.Modules
         {
             UISkinDef skin = UISkinManager.defaultSkin;
 
-            // left side of the screen, between the time warp widget at the top and the staging and control widgets at
-            // the bottom
+            // at the left edge of the screen (like KSP's widgets there), between the time warp widget at the top and the
+            // delta-v and staging widgets at the bottom
             RectTransform panel = (RectTransform)transform;
-            panel.anchorMin = new Vector2(0f, 0.13f);
+            panel.anchorMin = new Vector2(0f, 0.16f);
             panel.anchorMax = new Vector2(0f, 0.905f);
             panel.pivot = new Vector2(0f, 0.5f);
-            panel.anchoredPosition = new Vector2(8f, 0f);
+            panel.anchoredPosition = Vector2.zero;
             panel.sizeDelta = new Vector2(panelWidth, 0f);
             Image background = gameObject.AddComponent<Image>();
             SetSprite(background, skin.window.normal.background, Color.white);
@@ -242,12 +235,14 @@ namespace KerbalKonstructs.Modules
             iconRect.sizeDelta = new Vector2(iconSize, iconSize);
 
             const float textLeft = 48f;
+            // the text boxes are taller than their lines (they overlap): TextMesh Pro shows nothing of a line that doesn't
+            // fit its box's height
             name = NewText(row.transform, "Name", string.Empty, 14, nameColor, FontStyles.Bold);
-            Place(name.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(textLeft, -21f), new Vector2(-6f, -3f));
+            Place(name.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(textLeft, -24f), new Vector2(-6f, 0f));
             status = NewText(row.transform, "Status", string.Empty, 11, statusColor, FontStyles.Normal);
-            Place(status.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(textLeft, -33f), new Vector2(-6f, -20f));
+            Place(status.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(textLeft, -38f), new Vector2(-6f, -18f));
             info = NewText(row.transform, "Info", string.Empty, 11, infoColor, FontStyles.Normal);
-            Place(info.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(textLeft, -45f), new Vector2(-6f, -32f));
+            Place(info.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(textLeft, -51f), new Vector2(-6f, -31f));
             return row;
         }
 
