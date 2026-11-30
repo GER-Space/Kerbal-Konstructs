@@ -1,4 +1,5 @@
 using HarmonyLib;
+using KSP.Localization;
 using KSP.UI;
 using KSP.UI.Screens;
 using KSP.UI.Screens.SpaceCenter;
@@ -8,6 +9,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace KerbalKonstructs.Core
 {
@@ -369,6 +371,27 @@ namespace KerbalKonstructs.Core
             return false;
         }
 
+        private static readonly FieldInfo recoverButtonField = AccessTools.Field(typeof(KSCVesselMarker), "RecoverButton");
+
+        /// <summary>
+        /// The same rules as recovery in flight (RecoveryZones): the setting on, an open base within the recovery radius
+        /// </summary>
+        private static bool CanRecover(Vessel vessel, bool tellWhy)
+        {
+            if (RecoveryZones.OffworldZone(vessel, out double distance) != null)
+            {
+                return true;
+            }
+            if (tellWhy)
+            {
+                string why = !RecoveryZones.OffworldEnabled ? "recovery on other planets is switched off in the Kerbal Konstructs settings" :
+                    double.IsInfinity(distance) ? "there is no open base on " + vessel.mainBody.bodyDisplayName.LocalizeRemoveGender() :
+                    "it is " + RecoveryZones.FormatDistance(distance) + " from the nearest open base (recovery radius " + RecoveryZones.FormatDistance(RecoveryZones.Radius) + ")";
+                ScreenMessages.PostScreenMessage(vessel.vesselName + " can't be recovered: " + why, 6f, ScreenMessageStyle.UPPER_CENTER);
+            }
+            return false;
+        }
+
         private static IEnumerator SpawnAtSite(KSCVesselMarkers vesselMarkers)
         {
             // the markers keep the main camera when they start: wait for the scene's camera
@@ -381,8 +404,19 @@ namespace KerbalKonstructs.Core
                 yield break;
             }
             List<KSCVesselMarker> markers = markersField(vesselMarkers);
-            Callback<Vessel, KSCVesselMarker.DismissAction> onDismiss = AccessTools.MethodDelegate<Callback<Vessel, KSCVesselMarker.DismissAction>>(
+            Callback<Vessel, KSCVesselMarker.DismissAction> stockDismiss = AccessTools.MethodDelegate<Callback<Vessel, KSCVesselMarker.DismissAction>>(
                 AccessTools.Method(typeof(KSCVesselMarkers), "OnMarkerDismiss"), vesselMarkers);
+            Callback refresh = AccessTools.MethodDelegate<Callback>(AccessTools.Method(typeof(KSCVesselMarkers), "RefreshMarkers"), vesselMarkers);
+            // KSP recovers a marker's vessel right away: only in a recovery zone (Fly works for every marker)
+            Callback<Vessel, KSCVesselMarker.DismissAction> onDismiss = (vessel, action) =>
+            {
+                if (action == KSCVesselMarker.DismissAction.Recover && !CanRecover(vessel, true))
+                {
+                    refresh();
+                    return;
+                }
+                stockDismiss(vessel, action);
+            };
             StaticInstance site = OffworldSpaceCenter.Site.staticInstance;
             CelestialBody body = OffworldSpaceCenter.Body;
             double range = Math.Max(RecoveryZones.Radius, minRange);
@@ -402,6 +436,10 @@ namespace KerbalKonstructs.Core
                     KSCVesselMarker marker = KSCVesselMarker.Create(vessel, onDismiss);
                     if (marker != null)
                     {
+                        if (!CanRecover(vessel, false) && recoverButtonField?.GetValue(marker) is Selectable recoverButton)
+                        {
+                            recoverButton.interactable = false;
+                        }
                         markers.Add(marker);
                     }
                 }
