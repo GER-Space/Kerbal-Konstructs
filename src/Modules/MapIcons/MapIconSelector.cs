@@ -15,10 +15,11 @@ namespace KerbalKonstructs.UI
     /// button with its label).
     /// - Status (open / closed) and "Open base manager" only in career games
     /// - "Set as launch site" for launch sites that are open, or in games that aren't career games
-    /// - "Create waypoint" always
+    /// - "Create waypoint" on the map
+    /// - in the editors (opened from the launch site selector, SiteListPanel) "Set as default" for this editor
     /// KSP's own site icons open it too: those that belong to a KK launch site like KK's icons, the others (e.g. the KSC)
     /// with their name and "Create waypoint".
-    /// Like the part action window, a grey line runs from the window to the site's icon (KKSiteLine).
+    /// Like the part action window, a grey line runs from the window to the site's icon on the map (KKSiteLine).
     /// </summary>
     internal static class MapIconSelector
     {
@@ -75,6 +76,20 @@ namespace KerbalKonstructs.UI
 
 
         /// <summary>
+        /// Opens the window for a launch site with its left edge at leftX (pixels from the screen's left edge), at the
+        /// screen's middle height (the editors' launch site selector)
+        /// </summary>
+        internal static void OpenLaunchSiteAt(KKLaunchSite site, float leftX)
+        {
+            Close();
+            selectedSite = site;
+            useLaunchSite = true;
+            float x = (leftX + windowWidth / 2f) / Screen.width;
+            Spawn(new Vector2(Mathf.Clamp(x, 0.1f, 0.9f), 0.5f));
+        }
+
+
+        /// <summary>
         /// A stock site icon without a KK launch site (e.g. the KSC)
         /// </summary>
         internal static void OpenStockSite(FinePrint.Waypoint wayPoint)
@@ -108,6 +123,8 @@ namespace KerbalKonstructs.UI
         #region content
 
         private static bool Career => CareerUtils.isCareerGame;
+
+        private static bool InEditor => HighLogic.LoadedScene == GameScenes.EDITOR;
 
 
         private static string Title()
@@ -192,9 +209,17 @@ namespace KerbalKonstructs.UI
                     KKLaunchSite site = selectedSite;
                     body.Add(ActionRow(delegate { return IsActiveLaunchSite(site) ? "Active launch site" : "Set as launch site"; },
                         SetAsLaunchSite, delegate { return !IsActiveLaunchSite(site); }));
+                    if (InEditor)
+                    {
+                        body.Add(ActionRow(delegate { return IsDefaultLaunchSite(site) ? "Default launch site of the " + EditorName() : "Set as default of the " + EditorName(); },
+                            SetAsDefaultLaunchSite, delegate { return !IsDefaultLaunchSite(site); }));
+                    }
                 }
             }
-            body.Add(ActionRow("Create waypoint", CreateWayPoint));
+            if (!InEditor)
+            {
+                body.Add(ActionRow("Create waypoint", CreateWayPoint));
+            }
             if (stockSite == null && Career)
             {
                 body.Add(ActionRow("Open base manager", OpenBaseManager));
@@ -253,6 +278,18 @@ namespace KerbalKonstructs.UI
         }
 
 
+        private static bool IsDefaultLaunchSite(KKLaunchSite site)
+        {
+            return site != null && SiteListPanel.EditorDefaultSite() == site.LaunchSiteName;
+        }
+
+
+        private static string EditorName()
+        {
+            return (EditorDriver.editorFacility == EditorFacility.SPH) ? "SPH" : "VAB";
+        }
+
+
         /// <param name="position">the window's center, as a part of the screen size</param>
         private static void Spawn(Vector2 position)
         {
@@ -273,8 +310,12 @@ namespace KerbalKonstructs.UI
             KKWindowDrag.Attach(dialog);
             ApplyLook();
 
-            KKSiteLine line = dialog.gameObject.AddComponent<KKSiteLine>();
-            line.worldPosition = SiteWorldPosition();
+            // the line to the site's icon on the map (the editors have no map)
+            if (!InEditor)
+            {
+                KKSiteLine line = dialog.gameObject.AddComponent<KKSiteLine>();
+                line.worldPosition = SiteWorldPosition();
+            }
         }
 
 
@@ -522,6 +563,27 @@ namespace KerbalKonstructs.UI
             }
             LaunchSiteManager.setLaunchSite(selectedSite);
             MiscUtils.HUDMessage(Title() + " has been set as the launch site", 10, 0);
+        }
+
+
+        /// <summary>
+        /// The editor's default launch site (KK uses it when the active one isn't valid in this editor)
+        /// </summary>
+        private static void SetAsDefaultLaunchSite()
+        {
+            if (selectedSite == null)
+            {
+                return;
+            }
+            if (EditorDriver.editorFacility == EditorFacility.SPH)
+            {
+                KerbalKonstructs.instance.defaultSPHlaunchsite = selectedSite.LaunchSiteName;
+            }
+            else
+            {
+                KerbalKonstructs.instance.defaultVABlaunchsite = selectedSite.LaunchSiteName;
+            }
+            MiscUtils.HUDMessage(Title() + " has been set as the default launch site of the " + EditorName(), 10, 0);
         }
 
 

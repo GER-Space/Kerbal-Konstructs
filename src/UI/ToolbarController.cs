@@ -26,7 +26,7 @@ namespace KerbalKonstructs.UI
 
             if (HighLogic.LoadedScene == GameScenes.EDITOR)
             {
-                LaunchSiteSelectorGUI.instance.Open();
+                Modules.SiteListPanel.SetOpen(true);
                 return;
             }
             if ((HighLogic.LoadedScene == GameScenes.FLIGHT) && (!MapView.MapIsEnabled))
@@ -54,7 +54,7 @@ namespace KerbalKonstructs.UI
 
             if (HighLogic.LoadedScene == GameScenes.EDITOR)
             {
-                LaunchSiteSelectorGUI.instance.Close();
+                Modules.SiteListPanel.SetOpen(false);
                 UI2.BaseManager.Close();
                 return;
             }
