@@ -131,6 +131,22 @@ namespace KerbalKonstructs.Modules
                 list = NewList();
             }
             created.Add(list.gameObject);
+            // the scroll view's content: in its viewport, at the top, as tall as its rows (KSP's mission list it is
+            // copied from has the height of the view, so the scroll view had nothing to scroll)
+            if (scroll.viewport != null && list.parent != scroll.viewport)
+            {
+                list.SetParent(scroll.viewport, false);
+            }
+            list.anchorMin = new Vector2(0f, 1f);
+            list.anchorMax = new Vector2(1f, 1f);
+            list.pivot = new Vector2(0.5f, 1f);
+            list.anchoredPosition = Vector2.zero;
+            list.sizeDelta = new Vector2(0f, list.sizeDelta.y);
+            LayoutElement listElement = list.GetComponent<LayoutElement>();
+            if (listElement != null)
+            {
+                listElement.ignoreLayout = true;
+            }
             VerticalLayoutGroup listLayout = list.GetComponent<VerticalLayoutGroup>();
             if (listLayout == null && list.GetComponent<LayoutGroup>() == null)
             {
@@ -231,8 +247,8 @@ namespace KerbalKonstructs.Modules
                 {
                     tracking.missionsListContainer.gameObject.SetActive(false);
                 }
-                Rebuild();
                 list.gameObject.SetActive(true);
+                Rebuild();
                 scroll.content = list;
                 scroll.verticalNormalizedPosition = 1f;
             }
@@ -266,6 +282,11 @@ namespace KerbalKonstructs.Modules
             {
                 holder = null;
                 Destroy(holderObject);
+            }
+            // the content's height now, so the scroll view knows how far it can scroll
+            if (list.gameObject.activeInHierarchy)
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(list);
             }
         }
 
