@@ -43,6 +43,10 @@ namespace KerbalKonstructs.UI2
 
         private string stOpenCost, stCloseValue, stLength, stWidth, stHeight, sMaxParts, sMaxMass;
         private string initialCameraRotation = "90";
+        // the Space Center camera's view (relative to the static), zero: none
+        private Vector3 cameraPosition, cameraDirection;
+        // the preview of the taken view: saved with the site
+        private Texture2D cameraPreview;
 
         private SiteType siteType = SiteType.Any;
         internal LaunchSiteCategory category = LaunchSiteCategory.Other;
@@ -182,6 +186,11 @@ namespace KerbalKonstructs.UI2
             content.Add(TextRow("Open cost:", delegate { return stOpenCost; }, delegate (string s) { stOpenCost = s; }, 10, numberWidth, "\\F"));
             content.Add(TextRow("Close value:", delegate { return stCloseValue; }, delegate (string s) { stCloseValue = s; }, 10, numberWidth, "\\F"));
             content.Add(TextRow("Space center camera heading:", delegate { return initialCameraRotation; }, delegate (string s) { initialCameraRotation = s; }, 10, numberWidth));
+            DialogGUIButton viewButton = new DialogGUIButton("Save camera view", SaveCameraView, 140f, itemHeight, false);
+            viewButton.tooltipText = "The space center scene starts with the current camera's position and direction at this site";
+            DialogGUIButton clearViewButton = new DialogGUIButton("Clear", delegate { cameraPosition = cameraDirection = Vector3.zero; cameraPreview = null; }, delegate { return cameraDirection != Vector3.zero; }, 60f, itemHeight, false);
+            clearViewButton.tooltipText = "No saved view: the camera faces the site and shows as many of its group's buildings as possible";
+            content.Add(new DialogGUIHorizontalLayout(Label(delegate { return cameraDirection != Vector3.zero ? "Camera view: saved" : "Camera view: automatic"; }), new DialogGUIFlexibleSpace(), viewButton, clearViewButton));
 
             Separator();
             content.Add(SwitchRow("Site is hidden:", delegate { return siteHidden; }, delegate (bool value) { siteHidden = value; }, "Hidden sites only show up after they were discovered"));
@@ -196,11 +205,27 @@ namespace KerbalKonstructs.UI2
             DialogGUIButton saveButton = new DialogGUIButton("Save", delegate { SaveSettings(); Close(); }, delegate { return !string.IsNullOrEmpty(siteName); }, 120f, itemHeight, false);
             saveButton.tooltipText = "Save the launch site and close";
             content.Add(new DialogGUIHorizontalLayout(saveButton, new DialogGUIFlexibleSpace(), new DialogGUIButton("Cancel", Close, 120f, itemHeight, false)));
-            content.Add(Label("The camera heading is the initial view on the space center scene."));
+            content.Add(Label("The camera view (saved with the site) is the first view of the space center scene at this site; without one the camera heading is used."));
         }
 
 
         #region Utility Functions
+
+        /// <summary>
+        /// The flight camera's position and direction, relative to the static: saved with the site
+        /// </summary>
+        private void SaveCameraView()
+        {
+            Camera camera = FlightCamera.fetch != null ? FlightCamera.fetch.mainCamera : null;
+            if (camera == null || selectedObject == null || selectedObject.gameObject == null)
+            {
+                MiscUtils.HUDMessage("No camera to take the view from", 10, 3);
+                return;
+            }
+            SiteCameraView.Capture(selectedObject.transform, camera.transform, out cameraPosition, out cameraDirection);
+            cameraPreview = SitePreview.Render(camera.transform.position, camera.transform.rotation);
+            MiscUtils.HUDMessage("Camera view taken: press Save to keep it", 10, 2);
+        }
 
         internal void SaveSettings()
         {
@@ -266,6 +291,8 @@ namespace KerbalKonstructs.UI2
             selectedObject.launchSite.refAlt = (float)selectedObject.CelestialBody.GetAltitude(selectedObject.position);
             selectedObject.launchSite.sitecategory = category;
             selectedObject.launchSite.InitialCameraRotation = newCameraRotation;
+            selectedObject.launchSite.CameraPosition = cameraPosition;
+            selectedObject.launchSite.CameraDirection = cameraDirection;
 
             selectedObject.launchSite.ToggleLaunchPositioning = togglePositioning;
 
@@ -316,6 +343,13 @@ namespace KerbalKonstructs.UI2
                 }
             }
 
+            // the preview of the taken view becomes the site's logo (if it has none of its own)
+            if (cameraPreview != null)
+            {
+                SitePreview.SaveWithSite(selectedObject.launchSite, cameraPreview);
+                cameraPreview = null;
+            }
+
             selectedObject.SaveConfig();
         }
 
@@ -338,6 +372,9 @@ namespace KerbalKonstructs.UI2
 
                 category = selectedObject.launchSite.sitecategory;
                 initialCameraRotation = selectedObject.launchSite.InitialCameraRotation.ToString();
+                cameraPreview = null;
+                cameraPosition = selectedObject.launchSite.CameraPosition;
+                cameraDirection = selectedObject.launchSite.CameraDirection;
                 togglePositioning = selectedObject.launchSite.ToggleLaunchPositioning;
 
                 stLength = Math.Round(selectedObject.launchSite.LaunchSiteLength, 0).ToString();
@@ -359,6 +396,8 @@ namespace KerbalKonstructs.UI2
                 stOpenCost = "0";
                 stCloseValue = "0";
                 initialCameraRotation = "90";
+                cameraPosition = cameraDirection = Vector3.zero;
+                cameraPreview = null;
                 togglePositioning = false;
 
                 category = LaunchSiteCategory.Other;

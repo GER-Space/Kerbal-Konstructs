@@ -370,6 +370,8 @@ namespace KerbalKonstructs.Core
                 FlightCamera.fetch.updateActive = false;
                 FlightCamera.fetch.gameObject.SetActive(true);
                 camera.ResetCamera();
+                // the site's saved view, or one chosen to show the site and its group's buildings
+                SiteCameraView.Apply(camera, Site, Anchor, pqs);
                 // keeps the pivot on the ground while the floating origin moves (KSP's camera does the same)
                 cameraSurfacePivot(camera) = SurfaceObject.Create(Anchor.gameObject, FlightGlobals.currentMainBody, 3, KFSMUpdateMode.FIXEDUPDATE);
                 Log.Normal("Space Center camera started at " + Site.LaunchSiteName + " on " + Body.name);

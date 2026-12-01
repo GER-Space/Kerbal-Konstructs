@@ -44,6 +44,19 @@ namespace KerbalKonstructs.Core
         {
             return OffworldSpaceCenter.StartCamera(__instance);
         }
+
+        /// <summary>
+        /// KK moves the camera to the launch site's view after the scene loaded (CameraController.SetSpaceCenterCam;
+        /// at a site on another body again, when the site's statics are in place): until then the world is not drawn,
+        /// so the camera's first view (on the home world the KSC's, facing sideways) does not show
+        /// </summary>
+        private static void Postfix(SpaceCenterCamera2 __instance)
+        {
+            if (OffworldSpaceCenter.Active || KerbalKonstructs.scCamWasAltered || KerbalKonstructs.focusLastLaunchSite)
+            {
+                SiteCameraView.HideWorld(__instance);
+            }
+        }
     }
 
 

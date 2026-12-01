@@ -104,7 +104,8 @@ namespace KerbalKonstructs.Core
         /// </summary>
         internal static void SaveStockSpaceCenterCam()
         {
-            if (stockCamSaved)
+            // at a site on another body the camera was already moved there (OffworldSpaceCenter.StartCamera)
+            if (stockCamSaved || OffworldSpaceCenter.Active)
             {
                 return;
             }
@@ -172,12 +173,27 @@ namespace KerbalKonstructs.Core
         {
             KKLaunchSite kscSite = LaunchSiteManager.launchpad;
 
-            // the Space Center scene runs at a site on another body: the camera started there (OffworldSpaceCenter)
+            // the Space Center scene runs at a site on another body: the camera started there (OffworldSpaceCenter). Its
+            // view is chosen again now that the site's statics are in place (the automatic view looks at them)
             if (OffworldSpaceCenter.Active)
             {
+                SpaceCenterCamera2 offworldCam = GetSceneSpaceCenterCam();
+                if (offworldCam != null && OffworldSpaceCenter.Anchor != null)
+                {
+                    try
+                    {
+                        SiteCameraView.Apply(offworldCam, OffworldSpaceCenter.Site, OffworldSpaceCenter.Anchor, OffworldSpaceCenter.Body.pqsController);
+                    }
+                    catch (System.Exception e)
+                    {
+                        Log.UserWarning("Could not set the camera view at " + OffworldSpaceCenter.Site.LaunchSiteName + ": " + e.Message);
+                    }
+                }
+                SiteCameraView.ShowWorld();
                 KerbalKonstructs.scCamWasAltered = true;
                 return;
             }
+            SiteCameraView.placedSite = null;
 
             if (KerbalKonstructs.focusLastLaunchSite && currentSite.hasStockCamera && (currentSite.body.name == ConfigUtil.GetCelestialBody("HomeWorld").name))
             {
@@ -192,18 +208,17 @@ namespace KerbalKonstructs.Core
             else if (KerbalKonstructs.focusLastLaunchSite && (currentSite.body.name == ConfigUtil.GetCelestialBody("HomeWorld").name))
             //if (KerbalKonstructs.focusLastLaunchSite && (currentSite.body == FlightGlobals.currentMainBody))
             {
-                float nomHeight = 45f - (float)currentSite.body.GetAltitude(currentSite.staticInstance.transform.position);
-
-                foreach (SpaceCenterCamera2 scCam in Resources.FindObjectsOfTypeAll<SpaceCenterCamera2>())
+                // the site's saved view, or one chosen to show the site and its group's buildings
+                SpaceCenterCamera2 scCam = GetSceneSpaceCenterCam();
+                if (scCam != null)
                 {
                     Log.Normal("Resetting to: " + currentSite.LaunchSiteName);
-                    scCam.transform.parent = currentSite.staticInstance.transform;
-                    scCam.transform.position = currentSite.staticInstance.transform.position;
-                    scCam.initialPositionTransformName = currentSite.staticInstance.transform.name;
-                    scCam.pqsName = currentSite.body.name;
-                    scCam.rotationInitial = currentSite.InitialCameraRotation;
-                    scCam.altitudeInitial = nomHeight;
-                    scCam.ResetCamera();
+                    if (!SiteCameraView.PlaceAtSite(scCam, currentSite))
+                    {
+                        // no static to look at: above the site, with its heading
+                        scCam.rotationInitial = currentSite.InitialCameraRotation;
+                        scCam.ResetCamera();
+                    }
                     KerbalKonstructs.scCamWasAltered = true;
                 }
             }
@@ -238,6 +253,9 @@ namespace KerbalKonstructs.Core
             SetNextMorningPoint(currentSite);
 
             TuneSCCam();
+
+            // the camera is at the site: the world is drawn again (SpaceCenterCameraStartPatch hid it)
+            SiteCameraView.ShowWorld();
 
         }
 
