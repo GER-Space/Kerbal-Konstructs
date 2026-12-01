@@ -194,7 +194,11 @@ namespace KerbalKonstructs.UI
             if (stockSite == null)
             {
                 // the site's logo or preview (not the "no preview" image)
-                if (useLaunchSite && selectedSite.logo != null && !selectedSite.hasDefaultLogo)
+                if (useLaunchSite && selectedSite.hasDefaultLogo && !selectedSite.hasCachedPreview)
+                {
+                    SitePreview.LoadCached(selectedSite);
+                }
+                if (useLaunchSite && selectedSite.logo != null && (!selectedSite.hasDefaultLogo || selectedSite.hasCachedPreview))
                 {
                     body.Add(new DialogGUIHorizontalLayout(true, false, 0f, new RectOffset(), TextAnchor.MiddleCenter,
                         new DialogGUIFlexibleSpace(),
