@@ -131,6 +131,22 @@ namespace KerbalKonstructs.Modules
                 list = NewList();
             }
             created.Add(list.gameObject);
+            // the scroll view's content: in its viewport, at the top, as tall as its rows (KSP's mission list it is
+            // copied from has the height of the view, so the scroll view had nothing to scroll)
+            if (scroll.viewport != null && list.parent != scroll.viewport)
+            {
+                list.SetParent(scroll.viewport, false);
+            }
+            list.anchorMin = new Vector2(0f, 1f);
+            list.anchorMax = new Vector2(1f, 1f);
+            list.pivot = new Vector2(0.5f, 1f);
+            list.anchoredPosition = Vector2.zero;
+            list.sizeDelta = new Vector2(0f, list.sizeDelta.y);
+            LayoutElement listElement = list.GetComponent<LayoutElement>();
+            if (listElement != null)
+            {
+                listElement.ignoreLayout = true;
+            }
             VerticalLayoutGroup listLayout = list.GetComponent<VerticalLayoutGroup>();
             if (listLayout == null && list.GetComponent<LayoutGroup>() == null)
             {
@@ -231,13 +247,23 @@ namespace KerbalKonstructs.Modules
                 {
                     tracking.missionsListContainer.gameObject.SetActive(false);
                 }
-                Rebuild();
                 list.gameObject.SetActive(true);
+                Rebuild();
                 scroll.content = list;
-                scroll.verticalNormalizedPosition = 1f;
+                RefreshScroll();
             }
             else
             {
+                // a click on the open tab (no other tab took its place): it stays open, with all bodies collapsed to
+                // their rows
+                if (!tracking.tglTrackedObjects.isOn && (tracking.tglMissionObjectives == null || !tracking.tglMissionObjectives.isOn))
+                {
+                    tab.SetIsOnWithoutNotify(true);
+                    LaunchSiteTree.CollapseAll();
+                    Rebuild();
+                    RefreshScroll();
+                    return;
+                }
                 list.gameObject.SetActive(false);
                 // back to the tracked objects: show the list that was shown before (KSP's or a mod's)
                 if (tracking.tglTrackedObjects.isOn && previousContent != null && previousContent != tracking.missionsListContainer)
@@ -249,6 +275,38 @@ namespace KerbalKonstructs.Modules
         }
 
         #endregion
+
+
+        /// <summary>
+        /// The scroll view measures its content again (its scrollbar shows only after its own layout is rebuilt)
+        /// </summary>
+        private void RefreshScroll()
+        {
+            if (list == null || !list.gameObject.activeInHierarchy || scroll == null)
+            {
+                return;
+            }
+            if (scroll.content != list)
+            {
+                scroll.content = list;
+            }
+            LayoutRebuilder.ForceRebuildLayoutImmediate(list);
+            LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)scroll.transform);
+            scroll.verticalNormalizedPosition = 1f;
+        }
+
+
+        /// <summary>
+        /// Another list was put into the scroll view (Tracking Station Evolved does so two frames after the tracked
+        /// objects tab changed, whichever tab is open): while the launch sites are shown, the scroll view gets them back
+        /// </summary>
+        internal static void OnScrollContentSet()
+        {
+            if (instance != null && instance.tab != null && instance.tab.isOn)
+            {
+                instance.RefreshScroll();
+            }
+        }
 
 
         #region rows
@@ -266,6 +324,11 @@ namespace KerbalKonstructs.Modules
             {
                 holder = null;
                 Destroy(holderObject);
+            }
+            // the content's height now, so the scroll view knows how far it can scroll
+            if (list.gameObject.activeInHierarchy)
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(list);
             }
         }
 
@@ -432,6 +495,36 @@ namespace KerbalKonstructs.Modules
             {
                 instance = null;
             }
+        }
+    }
+
+
+    /// <summary>
+    /// Tracking Station Evolved (Better Tracking) puts its vessel list into the side bar's scroll view two frames after
+    /// the tracked objects tab changed, also when KK's launch site tab is open: the launch site list then could not be
+    /// scrolled. Only patched when that mod is installed.
+    /// </summary>
+    [HarmonyLib.HarmonyPatch]
+    internal static class TrackingStationEvolvedScrollPatch
+    {
+        private static MethodBase TargetMethod()
+        {
+            foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                Type controller = assembly.GetType("BetterTracking.Tracking_Controller", false);
+                if (controller != null)
+                {
+                    return controller.GetMethod("UpdateScrollRect", BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                }
+            }
+            return null;
+        }
+
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static void Postfix()
+        {
+            TrackingStationSiteList.OnScrollContentSet();
         }
     }
 }
