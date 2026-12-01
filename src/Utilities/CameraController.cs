@@ -179,9 +179,23 @@ namespace KerbalKonstructs.Core
         {
             KKLaunchSite kscSite = LaunchSiteManager.launchpad;
 
-            // the Space Center scene runs at a site on another body: the camera started there (OffworldSpaceCenter)
+            // the Space Center scene runs at a site on another body: the camera started there (OffworldSpaceCenter). Its
+            // view is chosen again now that the site's statics are in place (the automatic view looks at them)
             if (OffworldSpaceCenter.Active)
             {
+                SpaceCenterCamera2 offworldCam = GetSceneSpaceCenterCam();
+                if (offworldCam != null && OffworldSpaceCenter.Anchor != null)
+                {
+                    try
+                    {
+                        SiteCameraView.Apply(offworldCam, OffworldSpaceCenter.Site, OffworldSpaceCenter.Anchor, OffworldSpaceCenter.Body.pqsController);
+                    }
+                    catch (System.Exception e)
+                    {
+                        Log.UserWarning("Could not set the camera view at " + OffworldSpaceCenter.Site.LaunchSiteName + ": " + e.Message);
+                    }
+                }
+                SiteCameraView.ShowWorld();
                 KerbalKonstructs.scCamWasAltered = true;
                 return;
             }
