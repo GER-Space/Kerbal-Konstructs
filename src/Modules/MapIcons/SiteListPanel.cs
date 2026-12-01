@@ -1,4 +1,5 @@
 using KerbalKonstructs.Core;
+using KerbalKonstructs.UI;
 using KSP.Localization;
 using KSP.UI;
 using System;
@@ -10,24 +11,30 @@ using UnityEngine.UI;
 namespace KerbalKonstructs.Modules
 {
     /// <summary>
-    /// Flight map view: a panel on the left with the launch site list of the tracking station's "Launch Sites" tab
-    /// (LaunchSiteTree: the sites the map filters let through, planets, moons and sites joined by green lines). KSP's
-    /// tracked object rows only exist in the tracking station, so the rows here are made in code with KSP's UI skin and
-    /// font, in the look of KSP's rows. A click on a planet's row hides or shows what is below it; a click on a site
-    /// focuses the camera on the planet, turns it so the camera is above the site and opens the site window.
-    /// It opens whenever the map icon toolbar opens and closes with it; a button of the toolbar (and its X) closes or opens
-    /// it on its own until the toolbar opens again.
+    /// A panel with the launch site list of the tracking station's "Launch Sites" tab (LaunchSiteTree: planets, moons and
+    /// sites joined by green lines). KSP's tracked object rows only exist in the tracking station, so the rows here are
+    /// made in code with KSP's UI skin and font, in the look of KSP's rows. A click on a planet's row hides or shows what
+    /// is below it.
+    /// - Flight map view: on the left, the sites the map filters let through. A click on a site focuses the camera on the
+    ///   planet, turns it so the camera is above the site and opens the site window. It opens whenever the map icon
+    ///   toolbar opens and closes with it; a button of the toolbar (and its X) closes or opens it on its own until the
+    ///   toolbar opens again.
+    /// - Editors (the launch site selector): left of the screen's center, the sites this editor can launch from, with the
+    ///   active and the default launch site marked. A click on a site opens the site window right of the center (set as
+    ///   launch site, set as default). Opened and closed with KK's toolbar button.
     /// </summary>
-    internal class FlightSiteList : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+    internal class SiteListPanel : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
     {
-        private static FlightSiteList instance;
+        private static SiteListPanel instance;
 
         private const float panelWidth = 290f;
         private const float rowHeight = 50f;
         private const float rowSpacing = 2f;
         private const float titleHeight = 28f;
         private const float scrollbarWidth = 10f;
-        private const string inputLockName = "KK_FlightSiteList";
+        private const string inputLockName = "KK_SiteListPanel";
+        // editors: between the panel's right edge and the screen's center, where the site window opens
+        private const float editorCenterGap = 10f;
 
         // colors of KSP's tracked object rows and texts
         private static readonly Color titleColor = new Color(0.99f, 0.85f, 0f, 1f);
@@ -74,10 +81,14 @@ namespace KerbalKonstructs.Modules
 
 
         /// <summary>
-        /// Removes the panel from the screen
+        /// Removes the panel from the screen (in the editors with its site window)
         /// </summary>
         internal static void Hide()
         {
+            if (InEditor)
+            {
+                MapIconSelector.Close();
+            }
             if (instance != null)
             {
                 Destroy(instance.gameObject);
@@ -86,15 +97,18 @@ namespace KerbalKonstructs.Modules
         }
 
 
+        private static bool InEditor => HighLogic.LoadedScene == GameScenes.EDITOR;
+
+
         private static void Spawn()
         {
-            if (instance != null || HighLogic.LoadedScene != GameScenes.FLIGHT || UIMasterController.Instance == null)
+            if (instance != null || (HighLogic.LoadedScene != GameScenes.FLIGHT && !InEditor) || UIMasterController.Instance == null)
             {
                 return;
             }
-            GameObject panel = new GameObject("KK_FlightSiteList", typeof(RectTransform));
+            GameObject panel = new GameObject("KK_SiteListPanel", typeof(RectTransform));
             panel.transform.SetParent(UIMasterController.Instance.dialogCanvas.transform, false);
-            instance = panel.AddComponent<FlightSiteList>();
+            instance = panel.AddComponent<SiteListPanel>();
             try
             {
                 instance.Build();
@@ -115,13 +129,24 @@ namespace KerbalKonstructs.Modules
         {
             UISkinDef skin = UISkinManager.defaultSkin;
 
-            // at the left edge of the screen (like KSP's widgets there), between the time warp widget at the top and the
-            // delta-v and staging widgets at the bottom
             RectTransform panel = (RectTransform)transform;
-            panel.anchorMin = new Vector2(0f, 0.16f);
-            panel.anchorMax = new Vector2(0f, 0.905f);
-            panel.pivot = new Vector2(0f, 0.5f);
-            panel.anchoredPosition = Vector2.zero;
+            if (InEditor)
+            {
+                // left of the screen's center, right of the parts list; the site window opens right of the center
+                panel.anchorMin = new Vector2(0.5f, 0.18f);
+                panel.anchorMax = new Vector2(0.5f, 0.88f);
+                panel.pivot = new Vector2(1f, 0.5f);
+                panel.anchoredPosition = new Vector2(-editorCenterGap, 0f);
+            }
+            else
+            {
+                // at the left edge of the screen (like KSP's widgets there), between the time warp widget at the top and
+                // the delta-v and staging widgets at the bottom
+                panel.anchorMin = new Vector2(0f, 0.16f);
+                panel.anchorMax = new Vector2(0f, 0.905f);
+                panel.pivot = new Vector2(0f, 0.5f);
+                panel.anchoredPosition = Vector2.zero;
+            }
             panel.sizeDelta = new Vector2(panelWidth, 0f);
             Image background = gameObject.AddComponent<Image>();
             SetSprite(background, skin.window.normal.background, Color.white);
@@ -136,7 +161,7 @@ namespace KerbalKonstructs.Modules
             SetSprite(closeImage, skin.button.normal.background, Color.white);
             Button closeButton = close.AddComponent<Button>();
             closeButton.targetGraphic = closeImage;
-            closeButton.onClick.AddListener(() => SetOpen(false));
+            closeButton.onClick.AddListener(OnCloseClicked);
             Place((RectTransform)close.transform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-26f, -24f), new Vector2(-6f, -4f));
             TextMeshProUGUI closeText = NewText(close.transform, "X", "X", 12, Color.white, FontStyles.Bold);
             closeText.alignment = TextAlignmentOptions.Center;
@@ -177,8 +202,23 @@ namespace KerbalKonstructs.Modules
             scroll.verticalScrollbar = NewScrollbar(scrollObject.transform, skin);
             scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
 
-            tree = new LaunchSiteTree(rowHeight, rowSpacing, AddBodyRow, AddSiteRow);
+            tree = InEditor ? new LaunchSiteTree(rowHeight, rowSpacing, AddBodyRow, AddSiteRow, ShowsInEditor, EditorState) : new LaunchSiteTree(rowHeight, rowSpacing, AddBodyRow, AddSiteRow);
             tree.Build(content);
+        }
+
+
+        /// <summary>
+        /// The X: in the editors KK's toolbar button opens the panel, so it is shown as off again (else the next click on it
+        /// only turned it off), and the base manager closes with it as with the button
+        /// </summary>
+        private static void OnCloseClicked()
+        {
+            SetOpen(false);
+            if (InEditor)
+            {
+                ToolbarController.SetButtonState(false);
+                UI2.BaseManager.Close();
+            }
         }
 
 
@@ -268,11 +308,74 @@ namespace KerbalKonstructs.Modules
             Sprite icon = LaunchSiteTree.SiteIcon(site, out Color iconColor);
             GameObject row = NewRow(parent, "KK_Site_" + site.LaunchSiteName, icon, iconColor, 32f, out TextMeshProUGUI name, out TextMeshProUGUI status, out TextMeshProUGUI info, out KKFlightRow rowComponent);
             name.text = site.LaunchSiteName;
-            status.text = LaunchSiteTree.KindText(site);
+            status.text = InEditor ? EditorStatusText(site) : LaunchSiteTree.KindText(site);
             info.text = LaunchSiteTree.PositionText(site);
             rowComponent.selectable = true;
-            rowComponent.action = () => LaunchSiteTree.SelectSite(site);
+            if (InEditor)
+            {
+                rowComponent.action = () => MapIconSelector.OpenLaunchSiteAt(site, Screen.width / 2f + editorCenterGap);
+                // the site shown in the site window stays marked when the list is built again
+                if (MapIconSelector.selectedSite == site)
+                {
+                    KKFlightRow.selected = rowComponent;
+                    rowComponent.UpdateColor();
+                }
+            }
+            else
+            {
+                rowComponent.action = () => LaunchSiteTree.SelectSite(site);
+            }
             return row;
+        }
+
+        #endregion
+
+
+        #region editors
+
+        /// <summary>
+        /// The sites this editor can launch from (a closed hidden site only once it is open)
+        /// </summary>
+        private static bool ShowsInEditor(KKLaunchSite site)
+        {
+            return LaunchSiteManager.CheckLaunchSiteIsValid(site) && !(CareerUtils.isCareerGame && site.LaunchSiteIsHidden && !site.isOpen);
+        }
+
+
+        /// <summary>
+        /// What the editor's list shows: which sites are open, the active and the default launch site
+        /// </summary>
+        private static int EditorState()
+        {
+            int state = 17;
+            foreach (KKLaunchSite site in LaunchSiteManager.allLaunchSites)
+            {
+                state = state * 31 + (site.isOpen ? 1 : 0);
+            }
+            state = state * 31 + (LaunchSiteManager.getCurrentLaunchSite() ?? string.Empty).GetHashCode();
+            state = state * 31 + (EditorDefaultSite() ?? string.Empty).GetHashCode();
+            return state;
+        }
+
+
+        internal static string EditorDefaultSite()
+        {
+            return (EditorDriver.editorFacility == EditorFacility.SPH) ? KerbalKonstructs.instance.defaultSPHlaunchsite : KerbalKonstructs.instance.defaultVABlaunchsite;
+        }
+
+
+        private static string EditorStatusText(KKLaunchSite site)
+        {
+            string text = LaunchSiteTree.KindText(site);
+            if (LaunchSiteManager.getCurrentLaunchSite() == site.LaunchSiteName)
+            {
+                text += ", active";
+            }
+            if (EditorDefaultSite() == site.LaunchSiteName)
+            {
+                text += ", default";
+            }
+            return text;
         }
 
         #endregion
@@ -329,7 +432,7 @@ namespace KerbalKonstructs.Modules
         #region update
 
         /// <summary>
-        /// The list follows the map filters; the panel goes with the rest of the UI when it is hidden (F2)
+        /// The list follows the map filters (in the editors: open sites, the active and the default site)
         /// </summary>
         private void LateUpdate()
         {
@@ -341,11 +444,12 @@ namespace KerbalKonstructs.Modules
 
 
         /// <summary>
-        /// While the mouse is over the panel the scroll wheel scrolls the list instead of zooming the map
+        /// While the mouse is over the panel the scroll wheel scrolls the list instead of zooming the camera
         /// </summary>
         public void OnPointerEnter(PointerEventData eventData)
         {
-            InputLockManager.SetControlLock(ControlTypes.CAMERACONTROLS, inputLockName);
+            // the scroll wheel scrolls the list instead of zooming the camera; in the editors no part is picked through it
+            InputLockManager.SetControlLock(InEditor ? (ControlTypes.CAMERACONTROLS | ControlTypes.EDITOR_LOCK) : ControlTypes.CAMERACONTROLS, inputLockName);
             inputLocked = true;
         }
 
@@ -381,7 +485,7 @@ namespace KerbalKonstructs.Modules
 
 
     /// <summary>
-    /// A row of the flight map's launch site list: hover and selected colors, left clicks
+    /// A row of SiteListPanel's launch site list: hover and selected colors, left clicks
     /// </summary>
     internal class KKFlightRow : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler
     {
@@ -427,13 +531,13 @@ namespace KerbalKonstructs.Modules
         }
 
 
-        private void UpdateColor()
+        internal void UpdateColor()
         {
             if (background == null)
             {
                 return;
             }
-            background.color = (selected == this) ? FlightSiteList.rowSelectedColor : hover ? FlightSiteList.rowHoverColor : FlightSiteList.rowColor;
+            background.color = (selected == this) ? SiteListPanel.rowSelectedColor : hover ? SiteListPanel.rowHoverColor : SiteListPanel.rowColor;
         }
     }
 }

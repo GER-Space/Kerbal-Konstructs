@@ -336,7 +336,7 @@ namespace KerbalKonstructs
         internal void OnMapExitedMapIcons()
         {
             MapIconSelector.Close();
-            FlightSiteList.Hide();
+            SiteListPanel.Hide();
             MapIconManager.OnMapExited();
         }
 
@@ -345,7 +345,7 @@ namespace KerbalKonstructs
             // leaving the scene: remove the map icon toolbar, keep whether it was open
             MapIconManager.Hide();
             MapIconSelector.Close();
-            FlightSiteList.Hide();
+            SiteListPanel.Hide();
             TextInputLock.Release();
         }
 
@@ -477,7 +477,7 @@ namespace KerbalKonstructs
                     {
 
                         // Prevent abuse if selector left open when switching to from VAB and SPH
-                        LaunchSiteSelectorGUI.instance.Close();
+                        Modules.SiteListPanel.Hide();
                         KKLaunchSite currentSite = LaunchSiteManager.GetCurrentLaunchSite();
 
                         //if (currentSite.LaunchSiteType == SiteType.Any)

@@ -12,7 +12,7 @@ namespace KerbalKonstructs.Modules
     /// white when the kind is shown and grey when it is hidden.
     /// Whether it is open is saved (KerbalKonstructs.mapShowToolbar), so it opens again when you come back to the map view.
     /// The last button opens a slider for the opacity of map icons behind a planet (KSP's own setting, MapIconDraw);
-    /// in flight a further button closes or opens the launch site list (FlightSiteList), which opens and closes with the
+    /// in flight a further button closes or opens the launch site list (SiteListPanel), which opens and closes with the
     /// toolbar.
     /// In the tracking station the buttons sit in KSP's filter bar instead (TrackingStationMapIconBar), so the window
     /// isn't shown there.
@@ -90,7 +90,7 @@ namespace KerbalKonstructs.Modules
             // flight: the launch site list panel (in the tracking station it is a tab of the side bar)
             if (InFlight)
             {
-                row.Add(Toggle("mapIconSiteList", "Launch site list", () => FlightSiteList.IsOpen, value => FlightSiteList.SetOpen(value)));
+                row.Add(Toggle("mapIconSiteList", "Launch site list", () => SiteListPanel.IsOpen, value => SiteListPanel.SetOpen(value)));
                 row.Add(new DialogGUISpace(groupSpacing));
             }
 
@@ -205,7 +205,7 @@ namespace KerbalKonstructs.Modules
             // flight: the launch site list opens with the toolbar
             if (InFlight)
             {
-                FlightSiteList.OnToolbarOpened();
+                SiteListPanel.OnToolbarOpened();
             }
         }
 
@@ -216,7 +216,7 @@ namespace KerbalKonstructs.Modules
         internal static void Hide()
         {
             CloseOpacitySlider();
-            FlightSiteList.Hide();
+            SiteListPanel.Hide();
             if (dialog == null)
             {
                 return;

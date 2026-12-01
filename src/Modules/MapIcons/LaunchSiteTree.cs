@@ -8,8 +8,9 @@ using UnityEngine.UI;
 namespace KerbalKonstructs.Modules
 {
     /// <summary>
-    /// The launch site list shared by the tracking station tab (TrackingStationSiteList) and the flight map panel
-    /// (FlightSiteList): the sites the map filters let through, in a tree like Better Tracking's. Planets at the top
+    /// The launch site list shared by the tracking station tab (TrackingStationSiteList) and the panel of the flight map
+    /// and the editors (SiteListPanel): the sites the map filters let through (in the editors those the editor can use),
+    /// in a tree like Better Tracking's. Planets at the top
     /// (by distance from the sun); below each planet first its moons (each with its sites), then its own sites (by
     /// name), joined by green lines. The views make the rows; this class makes the groups, the indents and the lines.
     /// </summary>
@@ -39,21 +40,27 @@ namespace KerbalKonstructs.Modules
         private readonly float spacing;
         private readonly BodyRowMaker bodyRow;
         private readonly SiteRowMaker siteRow;
+        private readonly Func<KKLaunchSite, bool> shows;
+        private readonly Func<int> state;
 
         private Dictionary<CelestialBody, List<KKLaunchSite>> sitesByBody = new Dictionary<CelestialBody, List<KKLaunchSite>>();
 
         /// <summary>
-        /// The map filters the list was built with
+        /// The state (by default the map filters) the list was built with
         /// </summary>
         internal int BuiltFilters { get; private set; } = -1;
 
 
-        internal LaunchSiteTree(float rowHeight, float spacing, BodyRowMaker bodyRow, SiteRowMaker siteRow)
+        /// <param name="shows">the sites in the list (by default those the map filters let through)</param>
+        /// <param name="state">what the list depends on, to build it again when it changes (by default the map filters)</param>
+        internal LaunchSiteTree(float rowHeight, float spacing, BodyRowMaker bodyRow, SiteRowMaker siteRow, Func<KKLaunchSite, bool> shows = null, Func<int> state = null)
         {
             this.rowHeight = rowHeight;
             this.spacing = spacing;
             this.bodyRow = bodyRow;
             this.siteRow = siteRow;
+            this.shows = shows ?? MapIconDraw.ShowsLaunchSite;
+            this.state = state ?? FilterState;
         }
 
 
@@ -79,9 +86,9 @@ namespace KerbalKonstructs.Modules
 
 
         /// <summary>
-        /// Whether the map filters changed since the list was built
+        /// Whether the map filters (or what else the list depends on) changed since the list was built
         /// </summary>
-        internal bool FiltersChanged => FilterState() != BuiltFilters;
+        internal bool FiltersChanged => state() != BuiltFilters;
 
         #endregion
 
@@ -93,7 +100,7 @@ namespace KerbalKonstructs.Modules
         /// </summary>
         internal void Build(Transform list)
         {
-            BuiltFilters = FilterState();
+            BuiltFilters = state();
             for (int i = list.childCount - 1; i >= 0; i--)
             {
                 GameObject old = list.GetChild(i).gameObject;
@@ -104,7 +111,7 @@ namespace KerbalKonstructs.Modules
             sitesByBody = new Dictionary<CelestialBody, List<KKLaunchSite>>();
             foreach (KKLaunchSite site in LaunchSiteManager.allLaunchSites)
             {
-                if (site == null || site.body == null || !MapIconDraw.ShowsLaunchSite(site))
+                if (site == null || site.body == null || !shows(site))
                 {
                     continue;
                 }
