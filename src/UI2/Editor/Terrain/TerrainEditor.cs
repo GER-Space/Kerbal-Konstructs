@@ -313,6 +313,10 @@ namespace KerbalKonstructs.UI2
                 snapButton
                 ));
 
+            DialogGUIButton centerButton = new DialogGUIButton("Move to Group Center", MoveToGroupCenter, 170f, itemHeight, false);
+            centerButton.tooltipText = "Move the decal to its group center, 1 m above the terrain (press Apply to change the terrain)";
+            content.Add(new DialogGUIHorizontalLayout(new DialogGUIFlexibleSpace(), centerButton));
+
             content.Add(NumberRow("Absolute offset:",
                 delegate { return selectedDecal.AbsolutOffset.ToString(); },
                 delegate (string s) { float value; if (MiscUtils.TryParseFloat(s, out value)) { selectedDecal.AbsolutOffset = value; } },
@@ -371,11 +375,13 @@ namespace KerbalKonstructs.UI2
 
             Separator();
 
-            DialogGUIButton saveButton = new DialogGUIButton("Apply & Save", ApplyAndSave, 160f, itemHeight, false);
-            saveButton.tooltipText = "Apply the changes to the terrain and save them";
+            DialogGUIButton applyButton = new DialogGUIButton("Apply", Apply, 90f, itemHeight, false);
+            applyButton.tooltipText = "Apply the changes to the terrain (not saved to disk)";
+            DialogGUIButton saveButton = new DialogGUIButton("Save", Save, 90f, itemHeight, false);
+            saveButton.tooltipText = "Apply the changes and save the map decal's config file";
             DialogGUIButton deselectButton = new DialogGUIButton("Deselect", Deselect, 120f, itemHeight, false);
-            deselectButton.tooltipText = "Close the editor and discard the changes that were not saved";
-            content.Add(new DialogGUIHorizontalLayout(saveButton, new DialogGUIFlexibleSpace(), deselectButton));
+            deselectButton.tooltipText = "Close the editor; changes that were not saved are not written to disk";
+            content.Add(new DialogGUIHorizontalLayout(applyButton, saveButton, new DialogGUIFlexibleSpace(), deselectButton));
             content.Add(new DialogGUIHorizontalLayout(new DialogGUIFlexibleSpace(), new DialogGUIButton("Delete Instance", DeleteInstance, 120f, itemHeight, false)));
         }
 
@@ -519,6 +525,41 @@ namespace KerbalKonstructs.UI2
         }
 
 
+        /// <summary>
+        /// Moves the decal to the position of its group center (without a group: the closest local one), 1 m above the
+        /// terrain like Snap Surface
+        /// </summary>
+        private void MoveToGroupCenter()
+        {
+            CelestialBody decalBody = selectedDecal.CelestialBody;
+            GroupCenter center = null;
+            foreach (GroupCenter group in StaticDatabase.GetGroupsForPlanet(decalBody.name) ?? new GroupCenter[0])
+            {
+                if (group.Group == selectedDecal.Group)
+                {
+                    center = group;
+                    break;
+                }
+            }
+            if (center == null)
+            {
+                StaticsEditorGUI.ResetLocalGroupList();
+                center = StaticsEditorGUI.GetCloesedCenter(selectedDecal.mapDecal.transform.position);
+            }
+            if (center == null || center.gameObject == null)
+            {
+                MiscUtils.HUDMessage("No group center found", 10, 2);
+                return;
+            }
+            decalBody.GetLatLonAlt(center.gameObject.transform.position, out double lat, out double lon, out double _);
+            latitude = lat;
+            longitude = lon;
+            SnapToSurface();
+            MoveToLatLon();
+            MiscUtils.HUDMessage("Moved to the center of " + center.Group + "; press Apply to change the terrain", 10, 2);
+        }
+
+
         private void SelectGroup()
         {
             GroupSelectorUI.instance.Close();
@@ -539,10 +580,17 @@ namespace KerbalKonstructs.UI2
         }
 
 
-        private void ApplyAndSave()
+        private void Apply()
+        {
+            ApplySettings();
+            MiscUtils.HUDMessage("Applied the changes to the terrain.", 10, 2);
+        }
+
+
+        private void Save()
         {
             SaveSettings();
-            MiscUtils.HUDMessage("Saved changes to this object.", 10, 2);
+            MiscUtils.HUDMessage("Saved " + selectedDecal.configPath, 10, 2);
         }
 
 
@@ -572,6 +620,7 @@ namespace KerbalKonstructs.UI2
             selectedDecal.CelestialBody.pqsController.RebuildSphere();
 
             DecalsDatabase.DeleteMapDecalInstance(selectedDecal);
+            DecalsDatabase.deletedMapDecals.Add(selectedDecal);
 
             this.Close();
         }
@@ -918,14 +967,21 @@ namespace KerbalKonstructs.UI2
         /// </summary>
         internal void SaveSettings()
         {
+            ApplySettings();
+            ConfigParser.SaveMapDecalInstance(selectedDecal);
+        }
+
+
+        /// <summary>
+        /// Applies the current settings to the decal and the terrain, without saving them.
+        /// </summary>
+        internal void ApplySettings()
+        {
             // replace at some day the latitude and longitude with 
             selectedDecal.Latitude = latitude;
             selectedDecal.Longitude = longitude;
 
             selectedDecal.Update();
-
-            ConfigParser.SaveMapDecalInstance(selectedDecal);
-
         }
 
         /// <summary>

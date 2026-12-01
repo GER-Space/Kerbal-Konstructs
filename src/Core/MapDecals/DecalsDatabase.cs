@@ -34,6 +34,12 @@ namespace KerbalKonstructs.Core
         /// Removes a Instance from the group and instance lists.
         /// </summary>
         /// <param name="instance"></param>
+        /// <summary>
+        /// Decals deleted in the editor since the last Save All: their config files are rewritten or removed then
+        /// </summary>
+        internal static List<MapDecalInstance> deletedMapDecals = new List<MapDecalInstance>();
+
+
         internal static void DeleteMapDecalInstance(MapDecalInstance instance)
         {
             if (_allMapDecalInstances.Contains(instance))

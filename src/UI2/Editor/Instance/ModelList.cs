@@ -289,7 +289,7 @@ namespace KerbalKonstructs.UI2
         #region actions
 
         /// <summary>
-        /// Spawns an instance of the model at the vessel, in the active (or closest local) group.
+        /// Spawns an instance of the model at the center of the active (or closest local) group.
         /// (was StaticsEditorGUI.SpawnInstance)
         /// </summary>
         internal static void SpawnModel(StaticModel model)
@@ -310,12 +310,12 @@ namespace KerbalKonstructs.UI2
             InstanceEditor.CloseEditors();
             KerbalKonstructs.instance.DeletePreviewObject();
 
-            InstanceEditor.instance.SpawnInstance(model, center, FlightGlobals.ActiveVessel.transform.position, Vector3.zero);
+            InstanceEditor.instance.SpawnInstance(model, center, center.gameObject.transform.position, Vector3.zero);
             if (!InstanceEditor.instance.IsOpen())
             {
                 InstanceEditor.instance.Open();
             }
-            MiscUtils.HUDMessage("Spawned " + model.title, 10, 2);
+            MiscUtils.HUDMessage("Spawned " + model.title + " at the center of " + center.Group, 10, 2);
         }
 
 

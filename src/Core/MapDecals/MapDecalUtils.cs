@@ -1,4 +1,5 @@
-﻿using UnityEngine;
+﻿using KerbalKonstructs.UI;
+using UnityEngine;
 
 
 namespace KerbalKonstructs.Core
@@ -128,14 +129,25 @@ namespace KerbalKonstructs.Core
         {
             MapDecalInstance newMapDecal = new MapDecalInstance();
             newMapDecal.CelestialBody = FlightGlobals.currentMainBody;
-            newMapDecal.mapDecal.position = FlightGlobals.currentMainBody.transform.InverseTransformPoint(FlightGlobals.ActiveVessel.transform.position);
 
-            newMapDecal.mapDecal.transform.position = FlightGlobals.ActiveVessel.transform.position;
+            // at the center of the active (or closest local) group, in that group; without one at the vessel
+            Vector3 position = FlightGlobals.ActiveVessel.transform.position;
+            StaticsEditorGUI.ResetLocalGroupList();
+            GroupCenter center = StaticsEditorGUI.GetCloesedCenter(position);
+            if (center != null && center.gameObject != null)
+            {
+                position = center.gameObject.transform.position;
+                newMapDecal.Group = center.Group;
+            }
+
+            newMapDecal.mapDecal.position = FlightGlobals.currentMainBody.transform.InverseTransformPoint(position);
+
+            newMapDecal.mapDecal.transform.position = position;
 
             double lat, lon, alt;
 
 
-            FlightGlobals.currentMainBody.GetLatLonAlt(FlightGlobals.ActiveVessel.transform.position, out lat, out lon, out alt);
+            FlightGlobals.currentMainBody.GetLatLonAlt(position, out lat, out lon, out alt);
 
             newMapDecal.Latitude = lat;
             newMapDecal.Longitude = lon;
