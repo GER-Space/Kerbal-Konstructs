@@ -22,9 +22,10 @@ namespace KerbalKonstructs.Core
         // to the KSC launch pad
         internal static float referenceElevation = 30f;
         internal static float referenceDistance = 850f;
-        private const float minDistance = 150f;
-        // the distance may grow this far to show more buildings
-        private static readonly float[] distanceSteps = { 1f, 1.15f, 1.3f };
+        private const float minDistance = 100f;
+        // the automatic view's distance, of the KSC camera's distance to its launch pad: closer than that, a bit
+        // further only to show more buildings
+        private static readonly float[] distanceSteps = { 0.55f, 0.65f, 0.75f };
         private const float headingStep = 5f;
         // the automatic view: looking down 20 to 50 degrees, the site at the lower center of the screen
         private const float minElevation = 20f;
@@ -204,8 +205,8 @@ namespace KerbalKonstructs.Core
 
         /// <summary>
         /// A view with the launch site (its launch pad transform) at the lower center of the screen and as many of the
-        /// group's statics as possible behind it, in the background. The camera is at about the KSC camera's distance to
-        /// the KSC launch pad (up to 30 % further if that shows more statics) and looks down at least 20 degrees; the
+        /// group's statics as possible behind it, in the background. The camera is at 55 % of the KSC camera's distance
+        /// to the KSC launch pad (up to 75 % if that shows more statics) and looks down at least 20 degrees; the
         /// KSC camera's angle and then the site's heading decide between equal views.
         /// </summary>
         internal static void AutomaticView(KKLaunchSite site, out Vector3 position, out Vector3 direction)
@@ -255,8 +256,8 @@ namespace KerbalKonstructs.Core
             int bestCount = -1;
             float bestTie = float.MaxValue;
             Vector3 bestForward = siteForward;
-            Vector3 bestPosition = target - siteForward * distance0;
-            float bestDistance = distance0;
+            Vector3 bestPosition = target - siteForward * distance0 * distanceSteps[0];
+            float bestDistance = distance0 * distanceSteps[0];
             float bestElevation = referenceAngle;
             float bestStep = distanceSteps[0];
             foreach (float step in distanceSteps)
