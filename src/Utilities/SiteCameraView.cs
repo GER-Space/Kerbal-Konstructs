@@ -139,7 +139,8 @@ namespace KerbalKonstructs.Core
 
         /// <summary>
         /// A view that faces the launch site from the KSC camera's angle and about its distance to the KSC launch pad,
-        /// turned to show as many of the group's statics as possible (the site's heading wins a tie)
+        /// turned to have as many of the group's statics as possible in the foreground, between the camera and the site
+        /// (statics behind the site only decide between equal views, then the site's heading)
         /// </summary>
         internal static void AutomaticView(KKLaunchSite site, out Vector3 position, out Vector3 direction)
         {
@@ -177,13 +178,15 @@ namespace KerbalKonstructs.Core
             float distance0 = Mathf.Max(minDistance, referenceDistance);
             float elevation = Mathf.Clamp(referenceElevation, 5f, 80f) * Mathf.Deg2Rad;
 
-            int bestCount = -1;
+            float bestScore = -1f;
+            int bestCount = 0;
             Vector3 bestDirection = siteForward;
             float bestDistance = distance0;
             foreach (float step in distanceSteps)
             {
                 float distance = distance0 * step;
-                int stepBest = -1;
+                float stepBest = -1f;
+                int stepCount = 0;
                 float stepTie = float.MaxValue;
                 Vector3 stepDirection = siteForward;
                 for (float angle = 0f; angle < 360f; angle += headingStep)
@@ -192,38 +195,50 @@ namespace KerbalKonstructs.Core
                     Vector3 forward = horizontal * Mathf.Cos(elevation) - up * Mathf.Sin(elevation);
                     Vector3 camera = target - forward * distance;
                     Quaternion inverse = Quaternion.Inverse(Quaternion.LookRotation(forward, up));
-                    int count = 0;
+                    // in front of the site: closer to the camera than the site (along the view)
+                    int foreground = 0;
+                    int behind = 0;
                     foreach (Vector3 building in buildings)
                     {
                         Vector3 v = inverse * (building - camera);
                         if (v.z > 1f && Mathf.Abs(v.x) < v.z * tanH && Mathf.Abs(v.y) < v.z * tanV)
                         {
-                            count++;
+                            if (v.z < distance - 10f)
+                            {
+                                foreground++;
+                            }
+                            else
+                            {
+                                behind++;
+                            }
                         }
                     }
+                    float score = foreground + behind * 0.001f;
                     float tie = Vector3.Angle(horizontal, siteForward);
-                    if (count > stepBest || (count == stepBest && tie < stepTie))
+                    if (score > stepBest || (Mathf.Approximately(score, stepBest) && tie < stepTie))
                     {
-                        stepBest = count;
+                        stepBest = score;
+                        stepCount = foreground;
                         stepTie = tie;
                         stepDirection = forward;
                     }
                 }
-                // further away only if that shows more buildings
-                if (stepBest > bestCount)
+                // further away only if that brings more buildings into the foreground
+                if (bestScore < 0f || stepCount > bestCount)
                 {
-                    bestCount = stepBest;
+                    bestScore = stepBest;
+                    bestCount = stepCount;
                     bestDirection = stepDirection;
                     bestDistance = distance;
                 }
-                if (bestCount >= buildings.Length)
+                if (bestCount >= buildings.Length - 1)
                 {
                     break;
                 }
             }
             direction = bestDirection;
             position = target - bestDirection * bestDistance;
-            Log.Normal("Automatic camera view of " + site.LaunchSiteName + ": " + bestCount + " of " + buildings.Length + " statics in view at " + bestDistance.ToString("F0") + " m");
+            Log.Normal("Automatic camera view of " + site.LaunchSiteName + ": " + bestCount + " of " + buildings.Length + " statics in the foreground at " + bestDistance.ToString("F0") + " m");
         }
 
 
