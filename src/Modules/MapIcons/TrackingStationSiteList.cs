@@ -250,10 +250,18 @@ namespace KerbalKonstructs.Modules
                 list.gameObject.SetActive(true);
                 Rebuild();
                 scroll.content = list;
-                scroll.verticalNormalizedPosition = 1f;
+                RefreshScroll();
+                // KSP's tab handling of the same click can come after this: once more in the next frame
+                StartCoroutine(RefreshScrollLater());
             }
             else
             {
+                // a click on the open tab: it stays open (no other tab took its place)
+                if (!tracking.tglTrackedObjects.isOn && (tracking.tglMissionObjectives == null || !tracking.tglMissionObjectives.isOn))
+                {
+                    tab.SetIsOnWithoutNotify(true);
+                    return;
+                }
                 list.gameObject.SetActive(false);
                 // back to the tracked objects: show the list that was shown before (KSP's or a mod's)
                 if (tracking.tglTrackedObjects.isOn && previousContent != null && previousContent != tracking.missionsListContainer)
@@ -265,6 +273,35 @@ namespace KerbalKonstructs.Modules
         }
 
         #endregion
+
+
+        /// <summary>
+        /// The scroll view measures its content again (its scrollbar shows only after its own layout is rebuilt)
+        /// </summary>
+        private void RefreshScroll()
+        {
+            if (list == null || !list.gameObject.activeInHierarchy || scroll == null)
+            {
+                return;
+            }
+            if (scroll.content != list)
+            {
+                scroll.content = list;
+            }
+            LayoutRebuilder.ForceRebuildLayoutImmediate(list);
+            LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)scroll.transform);
+            scroll.verticalNormalizedPosition = 1f;
+        }
+
+
+        private System.Collections.IEnumerator RefreshScrollLater()
+        {
+            yield return null;
+            if (tab != null && tab.isOn)
+            {
+                RefreshScroll();
+            }
+        }
 
 
         #region rows
