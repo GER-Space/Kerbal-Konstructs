@@ -265,7 +265,6 @@ namespace KerbalKonstructs.Core
                     if (texture != null)
                     {
                         SitePreview.StoreCached(site, texture);
-                        SiteCameraView.SaveViewOfPreview(site, camera.transform.position, camera.transform.forward);
                     }
                 }
             }
@@ -305,8 +304,6 @@ namespace KerbalKonstructs.Core
                 if (texture != null)
                 {
                     SitePreview.StoreCached(site, texture);
-                    // the Space Center camera at this site shows the same view
-                    SiteCameraView.SaveViewOfPreview(site, position, rotation * Vector3.forward);
                 }
                 // one per check
                 return;
