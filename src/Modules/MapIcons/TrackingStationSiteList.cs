@@ -251,8 +251,6 @@ namespace KerbalKonstructs.Modules
                 Rebuild();
                 scroll.content = list;
                 RefreshScroll();
-                // KSP's tab handling of the same click can come after this: once more in the next frame
-                StartCoroutine(RefreshScrollLater());
             }
             else
             {
@@ -298,52 +296,15 @@ namespace KerbalKonstructs.Modules
         }
 
 
-        // frames left to check the list after it changed (KeepScrollable)
-        private int checkFrames;
-        private const int checkDuration = 30;
-
-
         /// <summary>
-        /// For a short time after the list changed (opened, rebuilt, a body collapsed or opened): the scroll view shows
-        /// the list, and the list is as tall as its rows (whatever reset either of them, KSP's tab handling or a layout
-        /// pass, it is corrected in the next frame)
+        /// Another list was put into the scroll view (Tracking Station Evolved does so two frames after the tracked
+        /// objects tab changed, whichever tab is open): while the launch sites are shown, the scroll view gets them back
         /// </summary>
-        private void KeepScrollable()
+        internal static void OnScrollContentSet()
         {
-            if (checkFrames <= 0)
+            if (instance != null && instance.tab != null && instance.tab.isOn)
             {
-                return;
-            }
-            checkFrames--;
-            if (tab == null || !tab.isOn || list == null || scroll == null || !list.gameObject.activeInHierarchy)
-            {
-                return;
-            }
-            bool changed = false;
-            if (scroll.content != list)
-            {
-                scroll.content = list;
-                changed = true;
-            }
-            float height = LayoutUtility.GetPreferredHeight(list);
-            if (Mathf.Abs(list.rect.height - height) > 0.5f)
-            {
-                list.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
-                changed = true;
-            }
-            if (changed)
-            {
-                LayoutRebuilder.MarkLayoutForRebuild((RectTransform)scroll.transform);
-            }
-        }
-
-
-        private System.Collections.IEnumerator RefreshScrollLater()
-        {
-            yield return null;
-            if (tab != null && tab.isOn)
-            {
-                RefreshScroll();
+                instance.RefreshScroll();
             }
         }
 
@@ -364,7 +325,6 @@ namespace KerbalKonstructs.Modules
                 holder = null;
                 Destroy(holderObject);
             }
-            checkFrames = checkDuration;
             // the content's height now, so the scroll view knows how far it can scroll
             if (list.gameObject.activeInHierarchy)
             {
@@ -441,7 +401,6 @@ namespace KerbalKonstructs.Modules
                 // a planet row isn't selected: its toggle goes off again after KSP's toggle handled the click
                 releaseOnLateUpdate = toggle;
                 bool hidden = LaunchSiteTree.ToggleCollapsed(body, children);
-                checkFrames = checkDuration;
                 SetText(info, hidden ? LaunchSiteTree.hiddenText : string.Empty);
             });
             return row.gameObject;
@@ -503,7 +462,6 @@ namespace KerbalKonstructs.Modules
         /// </summary>
         private void LateUpdate()
         {
-            KeepScrollable();
             if (selectOnLateUpdate != null)
             {
                 selectOnLateUpdate.isOn = true;
@@ -537,6 +495,36 @@ namespace KerbalKonstructs.Modules
             {
                 instance = null;
             }
+        }
+    }
+
+
+    /// <summary>
+    /// Tracking Station Evolved (Better Tracking) puts its vessel list into the side bar's scroll view two frames after
+    /// the tracked objects tab changed, also when KK's launch site tab is open: the launch site list then could not be
+    /// scrolled. Only patched when that mod is installed.
+    /// </summary>
+    [HarmonyLib.HarmonyPatch]
+    internal static class TrackingStationEvolvedScrollPatch
+    {
+        private static MethodBase TargetMethod()
+        {
+            foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                Type controller = assembly.GetType("BetterTracking.Tracking_Controller", false);
+                if (controller != null)
+                {
+                    return controller.GetMethod("UpdateScrollRect", BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                }
+            }
+            return null;
+        }
+
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static void Postfix()
+        {
+            TrackingStationSiteList.OnScrollContentSet();
         }
     }
 }
