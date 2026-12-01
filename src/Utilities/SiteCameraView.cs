@@ -22,6 +22,11 @@ namespace KerbalKonstructs.Core
         // to the KSC launch pad
         internal static float referenceElevation = 30f;
         internal static float referenceDistance = 850f;
+        // measured in a KSC Space Center scene (now or in an earlier session, kept in the cache)
+        private static bool referenceKnown = false;
+        private static bool referenceLoaded = false;
+        private static string CacheFolder => System.IO.Path.Combine(KSPUtil.ApplicationRootPath, "GameData/KerbalKonstructs/Cache/SitePreviews");
+        private static string ReferenceFile => System.IO.Path.Combine(CacheFolder, "KSCCamera.reference");
         private const float minDistance = 100f;
         // the automatic view's distance, of the KSC camera's distance to its launch pad: closer than that, a bit
         // further only to show more buildings
@@ -108,9 +113,96 @@ namespace KerbalKonstructs.Core
         /// </summary>
         internal static void Capture(Transform site, Transform camera, out Vector3 position, out Vector3 direction)
         {
+            Capture(site, camera.position, camera.forward, out position, out direction);
+        }
+
+
+        internal static void Capture(Transform site, Vector3 worldPosition, Vector3 worldDirection, out Vector3 position, out Vector3 direction)
+        {
             Quaternion inverse = Quaternion.Inverse(site.rotation);
-            position = inverse * (camera.position - site.position);
-            direction = (inverse * camera.forward).normalized;
+            position = inverse * (worldPosition - site.position);
+            direction = (inverse * worldDirection).normalized;
+        }
+
+
+        /// <summary>
+        /// The KSC camera's reference from an earlier session, if it was not measured in this one
+        /// </summary>
+        private static void LoadReference()
+        {
+            if (referenceLoaded)
+            {
+                return;
+            }
+            referenceLoaded = true;
+            try
+            {
+                if (!System.IO.File.Exists(ReferenceFile))
+                {
+                    return;
+                }
+                string[] values = System.IO.File.ReadAllText(ReferenceFile).Split(';');
+                referenceDistance = float.Parse(values[0], System.Globalization.CultureInfo.InvariantCulture);
+                referenceElevation = float.Parse(values[1], System.Globalization.CultureInfo.InvariantCulture);
+                referenceKnown = true;
+            }
+            catch (Exception e)
+            {
+                Log.Normal("Could not read the KSC camera reference: " + e.Message);
+            }
+        }
+
+
+        private static string ViewFile(KKLaunchSite site)
+        {
+            string name = site.body.name + "_" + site.LaunchSiteName;
+            foreach (char invalid in System.IO.Path.GetInvalidFileNameChars())
+            {
+                name = name.Replace(invalid, '_');
+            }
+            return System.IO.Path.Combine(CacheFolder, name + ".view");
+        }
+
+
+        private static readonly System.Globalization.CultureInfo invariant = System.Globalization.CultureInfo.InvariantCulture;
+
+
+        private static bool LoadView(KKLaunchSite site, out Vector3 position, out Vector3 direction)
+        {
+            position = direction = Vector3.zero;
+            try
+            {
+                string file = ViewFile(site);
+                if (!System.IO.File.Exists(file))
+                {
+                    return false;
+                }
+                string[] v = System.IO.File.ReadAllText(file).Split(';');
+                position = new Vector3(float.Parse(v[0], invariant), float.Parse(v[1], invariant), float.Parse(v[2], invariant));
+                direction = new Vector3(float.Parse(v[3], invariant), float.Parse(v[4], invariant), float.Parse(v[5], invariant));
+                return direction.sqrMagnitude > 0.001f;
+            }
+            catch (Exception e)
+            {
+                Log.Normal("Could not read the camera view of " + site.LaunchSiteName + ": " + e.Message);
+                return false;
+            }
+        }
+
+
+        private static void SaveView(KKLaunchSite site, Vector3 position, Vector3 direction)
+        {
+            try
+            {
+                System.IO.Directory.CreateDirectory(CacheFolder);
+                System.IO.File.WriteAllText(ViewFile(site), string.Join(";", new string[] {
+                    position.x.ToString("R", invariant), position.y.ToString("R", invariant), position.z.ToString("R", invariant),
+                    direction.x.ToString("R", invariant), direction.y.ToString("R", invariant), direction.z.ToString("R", invariant) }));
+            }
+            catch (Exception e)
+            {
+                Log.Normal("Could not save the camera view of " + site.LaunchSiteName + ": " + e.Message);
+            }
         }
 
 
@@ -212,6 +304,15 @@ namespace KerbalKonstructs.Core
         internal static void AutomaticView(KKLaunchSite site, out Vector3 position, out Vector3 direction)
         {
             Transform siteTransform = site.staticInstance.transform;
+            // once chosen with the KSC camera's measured reference, a site keeps its view: the Space Center and the
+            // site's preview show the same
+            if (LoadView(site, out Vector3 cachedPosition, out Vector3 cachedDirection))
+            {
+                position = siteTransform.position + siteTransform.rotation * cachedPosition;
+                direction = siteTransform.rotation * cachedDirection;
+                return;
+            }
+            LoadReference();
             Vector3 target = siteTransform.position;
             if (!string.IsNullOrEmpty(site.LaunchPadTransform))
             {
@@ -307,6 +408,13 @@ namespace KerbalKonstructs.Core
             }
             direction = bestForward;
             position = bestPosition;
+            if (referenceKnown)
+            {
+                Capture(siteTransform, position, direction, out Vector3 localPosition, out Vector3 localDirection);
+                SaveView(site, localPosition, localDirection);
+                // an older preview may show another view: it is rendered again
+                SitePreview.Invalidate(site);
+            }
             Log.Normal("Automatic camera view of " + site.LaunchSiteName + ": " + bestCount + " of " + buildings.Count + " statics behind the site, elevation " +
                 bestElevation + ", " + bestDistance.ToString("F0") + " m from the site");
         }
@@ -330,6 +438,11 @@ namespace KerbalKonstructs.Core
                 Vector3 position = pivot.position + pivot.rotation * local;
                 referenceDistance = Mathf.Max(minDistance, Vector3.Distance(position, launchPad));
                 referenceElevation = camera.elevationInitial;
+                referenceKnown = true;
+                referenceLoaded = true;
+                System.IO.Directory.CreateDirectory(CacheFolder);
+                System.IO.File.WriteAllText(ReferenceFile, referenceDistance.ToString(System.Globalization.CultureInfo.InvariantCulture) + ";" +
+                    referenceElevation.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 Log.Normal("KSC camera reference: elevation " + referenceElevation + ", distance to the launch pad " + referenceDistance.ToString("F0") + " m");
             }
             catch (Exception e)
