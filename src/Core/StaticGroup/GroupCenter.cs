@@ -399,10 +399,11 @@ namespace KerbalKonstructs.Core
 
             if (configPath == null)
             {
-                configPath = KerbalKonstructs.newInstancePath + "/KK_GroupCenter_" + dbKey + ".cfg";
+                string dir = ConfigUtil.NewInstanceDir(Group);
+                configPath = dir + "/KK_GroupCenter_" + dbKey + ".cfg";
                 if (System.IO.File.Exists(KSPUtil.ApplicationRootPath + "GameData/" + configPath))
                 {
-                    configPath = KerbalKonstructs.newInstancePath + "/KK_GroupCenter_" + dbKey + "_" + Guid.NewGuid().ToString() + ".cfg";
+                    configPath = dir + "/KK_GroupCenter_" + dbKey + "_" + Guid.NewGuid().ToString() + ".cfg";
                 }
             }
 
@@ -434,11 +435,7 @@ namespace KerbalKonstructs.Core
                 instance.groupCenter = this;
 
                 instance.model = sourceInstance.model;
-                if (!Directory.Exists(KSPUtil.ApplicationRootPath + "GameData/" + KerbalKonstructs.newInstancePath))
-                {
-                    Directory.CreateDirectory(KSPUtil.ApplicationRootPath + "GameData/" + KerbalKonstructs.newInstancePath);
-                }
-                instance.configPath = KerbalKonstructs.newInstancePath + "/" + sourceInstance.model.name + "-instances.cfg";
+                instance.configPath = ConfigUtil.NewInstanceDir(Group) + "/" + sourceInstance.model.name + "-instances.cfg";
                 instance.configUrl = null;
 
                 instance.Orientate();

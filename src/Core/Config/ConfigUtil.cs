@@ -380,6 +380,29 @@ namespace KerbalKonstructs.Core
             }
         }
 
+        /// <summary>
+        /// The directory (under GameData) for new configs of a group: NewInstances/groupname. Creates it if needed.
+        /// </summary>
+        internal static string NewInstanceDir(string group)
+        {
+            string name = string.IsNullOrEmpty(group) ? "Ungrouped" : group.Trim();
+            foreach (char invalid in System.IO.Path.GetInvalidFileNameChars())
+            {
+                name = name.Replace(invalid, '_');
+            }
+            if (name.Length == 0 || name == "." || name == "..")
+            {
+                name = "Ungrouped";
+            }
+            string dir = KerbalKonstructs.newInstancePath + "/" + name;
+            if (!System.IO.Directory.Exists(KSPUtil.ApplicationRootPath + "GameData/" + dir))
+            {
+                System.IO.Directory.CreateDirectory(KSPUtil.ApplicationRootPath + "GameData/" + dir);
+            }
+            return dir;
+        }
+
+
         internal static void CreateNewInstanceDirIfNeeded()
         {
             if (!System.IO.Directory.Exists(KSPUtil.ApplicationRootPath + "GameData/" + KerbalKonstructs.newInstancePath))

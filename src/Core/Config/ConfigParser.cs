@@ -331,17 +331,13 @@ namespace KerbalKonstructs.Core
         {
             if (instance.isInSavegame) return;
 
-            if (!Directory.Exists(KSPUtil.ApplicationRootPath + "GameData/" + KerbalKonstructs.newInstancePath))
-            {
-                Directory.CreateDirectory(KSPUtil.ApplicationRootPath + "GameData/" + KerbalKonstructs.newInstancePath);
-            }
-
             if (instance.configPath == null)
             {
-                instance.configPath = KerbalKonstructs.newInstancePath + "/KK_MapDecal_" + instance.Name + ".cfg";
+                string dir = ConfigUtil.NewInstanceDir(instance.Group);
+                instance.configPath = dir + "/KK_MapDecal_" + instance.Name + ".cfg";
                 if (System.IO.File.Exists(KSPUtil.ApplicationRootPath + "GameData/" + instance.configPath))
                 {
-                    instance.configPath = KerbalKonstructs.newInstancePath + "/KK_MapDecal_" + instance.Name + "_" + Guid.NewGuid() + ".cfg";
+                    instance.configPath = dir + "/KK_MapDecal_" + instance.Name + "_" + Guid.NewGuid() + ".cfg";
                 }
             }
 

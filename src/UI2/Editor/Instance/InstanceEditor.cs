@@ -250,7 +250,9 @@ namespace KerbalKonstructs.UI2
 
             DialogGUIButton snapTerrainButton = new DialogGUIButton("Snap to Terrain", SnapToTerrain, 140f, itemHeight, false);
             snapTerrainButton.tooltipText = "Put the static on the terrain surface";
-            content.Add(new DialogGUIHorizontalLayout(new DialogGUIFlexibleSpace(), snapTerrainButton));
+            DialogGUIButton centerButton = new DialogGUIButton("Move to Group Center", MoveToGroupCenter, 170f, itemHeight, false);
+            centerButton.tooltipText = "Move the static to its group center, on the terrain";
+            content.Add(new DialogGUIHorizontalLayout(centerButton, new DialogGUIFlexibleSpace(), snapTerrainButton));
 
             Separator();
 
@@ -457,6 +459,26 @@ namespace KerbalKonstructs.UI2
         }
 
 
+        /// <summary>
+        /// Moves the static to the position of its group center, on the terrain surface there
+        /// </summary>
+        private void MoveToGroupCenter()
+        {
+            GroupCenter center = selectedInstance.groupCenter;
+            if (center == null || center.gameObject == null)
+            {
+                MiscUtils.HUDMessage("This static has no group center", 10, 2);
+                return;
+            }
+            CelestialBody body = selectedInstance.CelestialBody;
+            body.GetLatLonAlt(center.gameObject.transform.position, out double latitude, out double longitude, out double _);
+            double height = body.pqsController.GetSurfaceHeight(body.GetRelSurfaceNVector(latitude, longitude)) - body.Radius;
+            selectedInstance.transform.position = body.GetWorldSurfacePosition(latitude, longitude, height);
+            ApplySettings();
+            MiscUtils.HUDMessage("Moved to the center of " + center.Group, 10, 2);
+        }
+
+
         private void AlignToCenterUp()
         {
             Vector3 newfwd = Vector3.ProjectOnPlane(selectedInstance.transform.forward, selectedInstance.transform.parent.up).normalized;
@@ -579,11 +601,7 @@ namespace KerbalKonstructs.UI2
             instance.RelativePosition = instance.transform.localPosition;
             instance.Orientation = rotation;
 
-            if (!Directory.Exists(KSPUtil.ApplicationRootPath + "GameData/" + KerbalKonstructs.newInstancePath))
-            {
-                Directory.CreateDirectory(KSPUtil.ApplicationRootPath + "GameData/" + KerbalKonstructs.newInstancePath);
-            }
-            instance.configPath = KerbalKonstructs.newInstancePath + "/" + model.name + "-instances.cfg";
+            instance.configPath = ConfigUtil.NewInstanceDir(groupCenter.Group) + "/" + model.name + "-instances.cfg";
             instance.configUrl = null;
 
             enableColliders = false;
