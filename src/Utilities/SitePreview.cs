@@ -17,7 +17,8 @@ namespace KerbalKonstructs.Core
     internal static class SitePreview
     {
         internal const int size = 270;
-        private const string fileExtension = ".preview";
+        // ".preview" files from before the current automatic view are not used: rendered again from that view
+        private const string fileExtension = ".v2.preview";
         internal const string fileSuffix = "_preview";
         private static string CacheFolder => Path.Combine(KSPUtil.ApplicationRootPath, "GameData/KerbalKonstructs/Cache/SitePreviews");
         // the cameras that draw the world, back to front
