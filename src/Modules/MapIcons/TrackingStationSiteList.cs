@@ -298,12 +298,23 @@ namespace KerbalKonstructs.Modules
         }
 
 
+        // frames left to check the list after it changed (KeepScrollable)
+        private int checkFrames;
+        private const int checkDuration = 30;
+
+
         /// <summary>
-        /// While the tab is open: the scroll view shows the list, and the list is as tall as its rows (whatever reset
-        /// either of them, KSP's tab handling or a layout pass, it is corrected in the next frame)
+        /// For a short time after the list changed (opened, rebuilt, a body collapsed or opened): the scroll view shows
+        /// the list, and the list is as tall as its rows (whatever reset either of them, KSP's tab handling or a layout
+        /// pass, it is corrected in the next frame)
         /// </summary>
         private void KeepScrollable()
         {
+            if (checkFrames <= 0)
+            {
+                return;
+            }
+            checkFrames--;
             if (tab == null || !tab.isOn || list == null || scroll == null || !list.gameObject.activeInHierarchy)
             {
                 return;
@@ -353,6 +364,7 @@ namespace KerbalKonstructs.Modules
                 holder = null;
                 Destroy(holderObject);
             }
+            checkFrames = checkDuration;
             // the content's height now, so the scroll view knows how far it can scroll
             if (list.gameObject.activeInHierarchy)
             {
@@ -429,6 +441,7 @@ namespace KerbalKonstructs.Modules
                 // a planet row isn't selected: its toggle goes off again after KSP's toggle handled the click
                 releaseOnLateUpdate = toggle;
                 bool hidden = LaunchSiteTree.ToggleCollapsed(body, children);
+                checkFrames = checkDuration;
                 SetText(info, hidden ? LaunchSiteTree.hiddenText : string.Empty);
             });
             return row.gameObject;
