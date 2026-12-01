@@ -246,6 +246,9 @@ namespace KerbalKonstructs.Core
 
             TuneSCCam();
 
+            // the camera is at the site: the world is drawn again (SpaceCenterCameraStartPatch hid it)
+            SiteCameraView.ShowWorld();
+
         }
 
         internal static void TuneSCCam()

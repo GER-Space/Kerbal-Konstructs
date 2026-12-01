@@ -31,6 +31,66 @@ namespace KerbalKonstructs.Core
         internal static KKLaunchSite placedSite;
 
 
+        // the world cameras switched off while the camera is moved to the site
+        private static readonly System.Collections.Generic.List<Camera> hiddenCameras = new System.Collections.Generic.List<Camera>();
+        private static readonly string[] worldCameras = { "GalaxyCamera", "Camera ScaledSpace", "Camera 01", "Camera 00" };
+        private const float maxHidden = 10f;
+
+
+        /// <summary>
+        /// Switches the world cameras off until ShowWorld (at the latest after 10 s)
+        /// </summary>
+        internal static void HideWorld(MonoBehaviour owner)
+        {
+            ShowWorld();
+            foreach (Camera camera in Camera.allCameras)
+            {
+                if (Array.IndexOf(worldCameras, camera.name) >= 0 && camera.enabled)
+                {
+                    camera.enabled = false;
+                    hiddenCameras.Add(camera);
+                }
+            }
+            if (hiddenCameras.Count > 0)
+            {
+                owner.StartCoroutine(ShowLater());
+                // the timer ends with the scene: they are on again for the next one
+                GameEvents.onGameSceneLoadRequested.Remove(OnSceneLoadRequested);
+                GameEvents.onGameSceneLoadRequested.Add(OnSceneLoadRequested);
+            }
+        }
+
+
+        private static void OnSceneLoadRequested(GameScenes scene)
+        {
+            GameEvents.onGameSceneLoadRequested.Remove(OnSceneLoadRequested);
+            ShowWorld();
+        }
+
+
+        private static System.Collections.IEnumerator ShowLater()
+        {
+            yield return new WaitForSecondsRealtime(maxHidden);
+            ShowWorld();
+        }
+
+
+        /// <summary>
+        /// The world cameras on again (when the camera is at the site)
+        /// </summary>
+        internal static void ShowWorld()
+        {
+            foreach (Camera camera in hiddenCameras)
+            {
+                if (camera != null)
+                {
+                    camera.enabled = true;
+                }
+            }
+            hiddenCameras.Clear();
+        }
+
+
         internal static bool HasSavedView(KKLaunchSite site)
         {
             return site != null && site.CameraDirection.sqrMagnitude > 0.001f;
