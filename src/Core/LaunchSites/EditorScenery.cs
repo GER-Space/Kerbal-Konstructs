@@ -35,6 +35,7 @@ namespace KerbalKonstructs.Core
         // what was changed, to put it back
         private readonly List<GameObject> hidden = new List<GameObject>();
         private readonly List<Renderer> switchedOff = new List<Renderer>();
+        private readonly List<Behaviour> lightsOff = new List<Behaviour>();
         private readonly Dictionary<Renderer, Material[]> grounds = new Dictionary<Renderer, Material[]>();
         private readonly Dictionary<Material, Material> groundCopies = new Dictionary<Material, Material>();
         private Color groundColor;
@@ -334,6 +335,15 @@ namespace KerbalKonstructs.Core
                 hidden.Add(part.gameObject);
                 return;
             }
+            // its lights and flares: everything but the roads is hidden
+            foreach (Behaviour light in part.GetComponents<Behaviour>())
+            {
+                if ((light is Light || light is LensFlare) && light.enabled)
+                {
+                    light.enabled = false;
+                    lightsOff.Add(light);
+                }
+            }
             Renderer own = part.GetComponent<Renderer>();
             if (own != null && own.enabled && !IsRoad(own))
             {
@@ -374,6 +384,14 @@ namespace KerbalKonstructs.Core
                 }
             }
             switchedOff.Clear();
+            foreach (Behaviour light in lightsOff)
+            {
+                if (light != null)
+                {
+                    light.enabled = true;
+                }
+            }
+            lightsOff.Clear();
             foreach (KeyValuePair<Renderer, Material[]> ground in grounds)
             {
                 if (ground.Key != null)
