@@ -1,13 +1,12 @@
 using System.Collections.Generic;
-using KerbalKonstructs.UI2;
 using UnityEngine;
 
 namespace KerbalKonstructs.Core
 {
     /// <summary>
-    /// While the instance editor or the terrain (map decal) editor is open, every local group center gets a large flag:
-    /// a 40 m pole with the agency's flag, the group's name above it and a thin beam of light reaching up 500 m, so the
-    /// center of a new base is easy to find.
+    /// While the editor is open, every local group center gets a large flag: a 40 m pole with the agency's flag, a beam
+    /// of light reaching up 500 m and the group's name at three quarters of its height, readable from 1 km and further
+    /// (it grows with the distance beyond that), so the center of a new base is easy to find.
     /// </summary>
     [KSPAddon(KSPAddon.Startup.Flight, false)]
     internal class GroupCenterMarkers : MonoBehaviour
@@ -16,6 +15,11 @@ namespace KerbalKonstructs.Core
         private const float flagWidth = 18f;
         private const float flagHeight = 12f;
         private const float beamHeight = 500f;
+        private const float beamWidth = 0.8f;
+        // the name at three quarters of the beam, about 30 m tall: readable from 1 km
+        private const float labelHeight = beamHeight * 0.75f;
+        private const float labelSize = 4.5f;
+        private const float labelDistance = 1000f;
         private const float refreshInterval = 0.5f;
         private const int layer = 15;
         private static readonly Color poleColor = new Color(1f, 0.55f, 0f, 1f);
@@ -63,18 +67,21 @@ namespace KerbalKonstructs.Core
                 }
                 Transform label = marker.label.transform;
                 Vector3 up = marker.root.transform.up;
-                Vector3 forward = Vector3.ProjectOnPlane(label.position - camera.transform.position, up);
+                Vector3 toLabel = label.position - camera.transform.position;
+                Vector3 forward = Vector3.ProjectOnPlane(toLabel, up);
                 if (forward.sqrMagnitude > 0.01f)
                 {
                     label.rotation = Quaternion.LookRotation(forward, up);
                 }
+                // beyond 1 km the name keeps its size on screen
+                label.localScale = Vector3.one * Mathf.Max(1f, toLabel.magnitude / labelDistance);
             }
         }
 
 
         private void Refresh()
         {
-            bool show = (InstanceEditorToolbar.isOpen || TerrainEditorToolbar.isOpen) && FlightGlobals.ActiveVessel != null;
+            bool show = KKEditorLogic.IsEditorOpen() && FlightGlobals.ActiveVessel != null;
             HashSet<GroupCenter> wanted = new HashSet<GroupCenter>();
             if (show)
             {
@@ -138,18 +145,18 @@ namespace KerbalKonstructs.Core
             Part(root, PrimitiveType.Cylinder, "Pole", new Vector3(0f, poleHeight / 2f, 0f), new Vector3(0.6f, poleHeight / 2f, 0.6f), poleMaterial);
             Part(root, PrimitiveType.Sphere, "Top", new Vector3(0f, poleHeight, 0f), new Vector3(1.5f, 1.5f, 1.5f), poleMaterial);
             Part(root, PrimitiveType.Cube, "Flag", new Vector3(flagWidth / 2f + 0.3f, poleHeight - flagHeight / 2f - 0.5f, 0f), new Vector3(flagWidth, flagHeight, 0.15f), flagMaterial);
-            Part(root, PrimitiveType.Cylinder, "Beam", new Vector3(0f, beamHeight / 2f, 0f), new Vector3(0.4f, beamHeight / 2f, 0.4f), beamMaterial);
+            Part(root, PrimitiveType.Cylinder, "Beam", new Vector3(0f, beamHeight / 2f, 0f), new Vector3(beamWidth, beamHeight / 2f, beamWidth), beamMaterial);
 
             GameObject labelObject = new GameObject("Label");
             labelObject.layer = layer;
             labelObject.transform.SetParent(root.transform, false);
-            labelObject.transform.localPosition = new Vector3(0f, poleHeight + 4f, 0f);
+            labelObject.transform.localPosition = new Vector3(0f, labelHeight, 0f);
             TextMesh label = labelObject.AddComponent<TextMesh>();
             label.text = center.Group;
             label.font = font;
             label.fontSize = 64;
-            label.characterSize = 0.8f;
-            label.anchor = TextAnchor.LowerCenter;
+            label.characterSize = labelSize;
+            label.anchor = TextAnchor.MiddleCenter;
             label.alignment = TextAlignment.Center;
             label.color = poleColor;
             MeshRenderer labelRenderer = labelObject.GetComponent<MeshRenderer>();
