@@ -26,6 +26,11 @@ namespace KerbalKonstructs.Core
         // the distance may grow this far to show more buildings
         private static readonly float[] distanceSteps = { 1f, 1.15f, 1.3f };
         private const float headingStep = 5f;
+        // the automatic view: looking down 20 to 50 degrees, the site at the lower center of the screen
+        private const float minElevation = 20f;
+        private const float maxElevation = 50f;
+        private const float elevationStep = 5f;
+        private const float lowerScreen = 0.6f;
         private const string pivotName = "KK_SpaceCenterCameraPivot";
         // the site the Space Center camera was last placed at
         internal static KKLaunchSite placedSite;
@@ -198,9 +203,10 @@ namespace KerbalKonstructs.Core
 
 
         /// <summary>
-        /// A view that faces the launch site from the KSC camera's angle and about its distance to the KSC launch pad,
-        /// turned to have as many of the group's statics as possible in the foreground, between the camera and the site
-        /// (statics behind the site only decide between equal views, then the site's heading)
+        /// A view with the launch site (its launch pad transform) at the lower center of the screen and as many of the
+        /// group's statics as possible behind it, in the background. The camera is at about the KSC camera's distance to
+        /// the KSC launch pad (up to 30 % further if that shows more statics) and looks down at least 20 degrees; the
+        /// KSC camera's angle and then the site's heading decide between equal views.
         /// </summary>
         internal static void AutomaticView(KKLaunchSite site, out Vector3 position, out Vector3 direction)
         {
@@ -222,83 +228,86 @@ namespace KerbalKonstructs.Core
             }
 
             GroupCenter group = site.staticInstance.groupCenter;
-            Vector3[] buildings = new Vector3[group != null ? group.childInstances.Count : 0];
-            for (int i = 0; i < buildings.Length; i++)
+            System.Collections.Generic.List<Vector3> buildings = new System.Collections.Generic.List<Vector3>();
+            if (group != null)
             {
-                StaticInstance instance = group.childInstances[i];
-                buildings[i] = instance.gameObject != null ? instance.transform.position : group.gameObject.transform.TransformPoint(instance.RelativePosition);
+                foreach (StaticInstance instance in group.childInstances)
+                {
+                    if (instance == site.staticInstance)
+                    {
+                        continue;
+                    }
+                    buildings.Add(instance.gameObject != null ? instance.transform.position : group.gameObject.transform.TransformPoint(instance.RelativePosition));
+                }
             }
 
             // the site's own heading (relative to its static), for a tie
             Vector3 siteForward = Vector3.ProjectOnPlane(Quaternion.AngleAxis(site.InitialCameraRotation, siteTransform.up) * siteTransform.forward, up).normalized;
 
             Camera view = FlightCamera.fetch != null && FlightCamera.fetch.mainCamera != null ? FlightCamera.fetch.mainCamera : Camera.main;
-            float tanV = Mathf.Tan((view != null ? view.fieldOfView : 60f) * 0.5f * Mathf.Deg2Rad) * 0.9f;
+            float tanV = Mathf.Tan((view != null ? view.fieldOfView : 60f) * 0.5f * Mathf.Deg2Rad);
             float tanH = tanV * (Screen.height > 0 ? (float)Screen.width / Screen.height : 16f / 9f);
+            // the site this far below the center of the screen (of half the screen's height)
+            float siteBelow = Mathf.Atan(lowerScreen * tanV);
             float distance0 = Mathf.Max(minDistance, referenceDistance);
-            float elevation = Mathf.Clamp(referenceElevation, 5f, 80f) * Mathf.Deg2Rad;
+            float referenceAngle = Mathf.Clamp(referenceElevation, minElevation, maxElevation);
 
-            float bestScore = -1f;
-            int bestCount = 0;
-            Vector3 bestDirection = siteForward;
+            int bestCount = -1;
+            float bestTie = float.MaxValue;
+            Vector3 bestForward = siteForward;
+            Vector3 bestPosition = target - siteForward * distance0;
             float bestDistance = distance0;
+            float bestElevation = referenceAngle;
+            float bestStep = distanceSteps[0];
             foreach (float step in distanceSteps)
             {
                 float distance = distance0 * step;
-                float stepBest = -1f;
-                int stepCount = 0;
-                float stepTie = float.MaxValue;
-                Vector3 stepDirection = siteForward;
-                for (float angle = 0f; angle < 360f; angle += headingStep)
+                for (float elevationDeg = minElevation; elevationDeg <= maxElevation; elevationDeg += elevationStep)
                 {
-                    Vector3 horizontal = Quaternion.AngleAxis(angle, up) * north;
-                    Vector3 forward = horizontal * Mathf.Cos(elevation) - up * Mathf.Sin(elevation);
-                    Vector3 camera = target - forward * distance;
-                    Quaternion inverse = Quaternion.Inverse(Quaternion.LookRotation(forward, up));
-                    // in front of the site: closer to the camera than the site (along the view)
-                    int foreground = 0;
-                    int behind = 0;
-                    foreach (Vector3 building in buildings)
+                    float elevation = elevationDeg * Mathf.Deg2Rad;
+                    for (float angle = 0f; angle < 360f; angle += headingStep)
                     {
-                        Vector3 v = inverse * (building - camera);
-                        if (v.z > 1f && Mathf.Abs(v.x) < v.z * tanH && Mathf.Abs(v.y) < v.z * tanV)
+                        Vector3 horizontal = Quaternion.AngleAxis(angle, up) * north;
+                        Vector3 forward = horizontal * Mathf.Cos(elevation) - up * Mathf.Sin(elevation);
+                        // the site seen below the center of the screen
+                        Vector3 toSite = horizontal * Mathf.Cos(elevation + siteBelow) - up * Mathf.Sin(elevation + siteBelow);
+                        Vector3 camera = target - toSite * distance;
+                        Quaternion inverse = Quaternion.Inverse(Quaternion.LookRotation(forward, up));
+                        float siteDepth = (inverse * (target - camera)).z;
+                        int count = 0;
+                        foreach (Vector3 building in buildings)
                         {
-                            if (v.z < distance - 10f)
+                            Vector3 v = inverse * (building - camera);
+                            // behind the site, on the screen
+                            if (v.z > siteDepth + 10f && Mathf.Abs(v.x) < v.z * tanH * 0.95f && Mathf.Abs(v.y) < v.z * tanV * 0.95f)
                             {
-                                foreground++;
-                            }
-                            else
-                            {
-                                behind++;
+                                count++;
                             }
                         }
-                    }
-                    float score = foreground + behind * 0.001f;
-                    float tie = Vector3.Angle(horizontal, siteForward);
-                    if (score > stepBest || (Mathf.Approximately(score, stepBest) && tie < stepTie))
-                    {
-                        stepBest = score;
-                        stepCount = foreground;
-                        stepTie = tie;
-                        stepDirection = forward;
+                        // the KSC camera's angle, then the site's heading, then the closer camera
+                        float tie = Mathf.Abs(elevationDeg - referenceAngle) * 10f + Vector3.Angle(horizontal, siteForward) + step;
+                        // further away only if that shows more statics
+                        if (count > bestCount || (count == bestCount && step == bestStep && tie < bestTie))
+                        {
+                            bestCount = count;
+                            bestTie = tie;
+                            bestForward = forward;
+                            bestPosition = camera;
+                            bestDistance = distance;
+                            bestElevation = elevationDeg;
+                            bestStep = step;
+                        }
                     }
                 }
-                // further away only if that brings more buildings into the foreground
-                if (bestScore < 0f || stepCount > bestCount)
-                {
-                    bestScore = stepBest;
-                    bestCount = stepCount;
-                    bestDirection = stepDirection;
-                    bestDistance = distance;
-                }
-                if (bestCount >= buildings.Length - 1)
+                if (bestCount >= buildings.Count)
                 {
                     break;
                 }
             }
-            direction = bestDirection;
-            position = target - bestDirection * bestDistance;
-            Log.Normal("Automatic camera view of " + site.LaunchSiteName + ": " + bestCount + " of " + buildings.Length + " statics in the foreground at " + bestDistance.ToString("F0") + " m");
+            direction = bestForward;
+            position = bestPosition;
+            Log.Normal("Automatic camera view of " + site.LaunchSiteName + ": " + bestCount + " of " + buildings.Count + " statics behind the site, elevation " +
+                bestElevation + ", " + bestDistance.ToString("F0") + " m from the site");
         }
 
 
