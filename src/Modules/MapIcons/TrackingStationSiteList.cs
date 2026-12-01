@@ -256,10 +256,14 @@ namespace KerbalKonstructs.Modules
             }
             else
             {
-                // a click on the open tab: it stays open (no other tab took its place)
+                // a click on the open tab (no other tab took its place): it stays open, with all bodies collapsed to
+                // their rows
                 if (!tracking.tglTrackedObjects.isOn && (tracking.tglMissionObjectives == null || !tracking.tglMissionObjectives.isOn))
                 {
                     tab.SetIsOnWithoutNotify(true);
+                    LaunchSiteTree.CollapseAll();
+                    Rebuild();
+                    RefreshScroll();
                     return;
                 }
                 list.gameObject.SetActive(false);

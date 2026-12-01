@@ -311,6 +311,25 @@ namespace KerbalKonstructs.Modules
         /// <summary>
         /// Hides or shows what is below a planet; returns whether it is hidden now
         /// </summary>
+        /// <summary>
+        /// Every body with sites collapsed: only the planets' rows show (rebuild the list to apply it)
+        /// </summary>
+        internal static void CollapseAll()
+        {
+            foreach (KKLaunchSite site in LaunchSiteManager.allLaunchSites)
+            {
+                for (CelestialBody body = site?.body; body != null && body != FlightGlobals.Bodies[0]; body = body.referenceBody)
+                {
+                    collapsedBodies.Add(body.name);
+                    if (body.referenceBody == body)
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+
+
         internal static bool ToggleCollapsed(CelestialBody body, GameObject children)
         {
             bool hide = !collapsedBodies.Contains(body.name);
