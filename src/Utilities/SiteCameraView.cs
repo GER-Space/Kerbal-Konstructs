@@ -22,11 +22,14 @@ namespace KerbalKonstructs.Core
         private const float headingStep = 5f;
         private const float preferredElevation = 25f;
         private static readonly float[] elevations = { 20f, 25f, 30f, 35f };
-        // the launch site on the lower third line of the picture
-        private const float lowerThird = 1f / 3f;
+        // the point the camera looks at, this far below the center of the picture (of half its height)
+        private const float focusLower = 0.15f;
+        // the base's main cluster: statics within this many times the median distance from its middle (at least 150 m)
+        private const float clusterFactor = 2.5f;
+        private const float clusterMinimum = 150f;
         // statics of the group this close to the site are framed
         private const float groupRange = 1500f;
-        private const float maxDistance = 1200f;
+        private const float maxDistance = 1500f;
         private const float minDistance = 120f;
         // the frame the statics should fit in (of the half width and height)
         private const float frameMargin = 0.85f;
@@ -204,36 +207,30 @@ namespace KerbalKonstructs.Core
 
 
         /// <summary>
-        /// A pleasant view of the launch site and its base, like an aerial photo: the launch site (its launch pad
-        /// transform) is the subject, at the center on the lower third line of the picture, and the group's statics around
-        /// it fill the frame. The camera looks down about 25 degrees (20 to 35), only as far away as the base needs to fit
-        /// (never so far that the site gets small), and is turned to see as much of the base as possible, spread across the
-        /// picture, without a building in front of the site.
+        /// A pleasant view of the launch site and its base, like an aerial photo: the camera looks at a point halfway
+        /// between the site's center (its model's middle; a runway's spawn point is at one end) and the middle of the
+        /// group's statics (weighted by their size), a bit below the center of the picture. It looks down about 25
+        /// degrees (20 to 35), only as far away as the site and the base's main cluster need to fit (outliers like vehicles
+        /// at the far end of a runway may be cut off), and is turned to see as much of the base as possible, spread across
+        /// the picture, with the site in it.
         /// </summary>
         internal static void AutomaticView(KKLaunchSite site, out Vector3 position, out Vector3 direction)
         {
             Transform siteTransform = site.staticInstance.transform;
-            Vector3 target = siteTransform.position;
-            if (!string.IsNullOrEmpty(site.LaunchPadTransform))
-            {
-                Transform pad = siteTransform.FindRecursive(site.LaunchPadTransform);
-                if (pad != null)
-                {
-                    target = pad.position;
-                }
-            }
-            Vector3 up = (target - site.body.transform.position).normalized;
+            Vector3 siteCenter = Center(site.staticInstance, siteTransform.position);
+            Vector3 up = (siteCenter - site.body.transform.position).normalized;
             Vector3 north = Vector3.ProjectOnPlane(site.body.transform.up, up).normalized;
             if (north.sqrMagnitude < 0.5f)
             {
                 north = Vector3.ProjectOnPlane(siteTransform.forward, up).normalized;
             }
+            float siteSize = Mathf.Clamp(Size(site.staticInstance), 10f, 60f);
 
-            // the site's size, and the base: the group's statics near it, weighted by their size
-            float siteRadius = Mathf.Clamp(Size(site.staticInstance), 10f, 150f);
+            // the base: the group's statics near the site, weighted by their size
             System.Collections.Generic.List<Vector3> points = new System.Collections.Generic.List<Vector3>();
-            System.Collections.Generic.List<float> radii = new System.Collections.Generic.List<float>();
+            System.Collections.Generic.List<float> weights = new System.Collections.Generic.List<float>();
             float totalWeight = 0f;
+            Vector3 weighted = Vector3.zero;
             GroupCenter group = site.staticInstance.groupCenter;
             if (group != null)
             {
@@ -243,15 +240,38 @@ namespace KerbalKonstructs.Core
                     {
                         continue;
                     }
-                    Vector3 point = instance.gameObject != null ? instance.transform.position : group.gameObject.transform.TransformPoint(instance.RelativePosition);
-                    if (Vector3.Distance(point, target) > groupRange)
+                    Vector3 point = instance.gameObject != null ? Center(instance, instance.transform.position) : group.gameObject.transform.TransformPoint(instance.RelativePosition);
+                    if (Vector3.Distance(point, siteCenter) > groupRange)
                     {
                         continue;
                     }
-                    float radius = Mathf.Clamp(Size(instance), 2f, 80f);
+                    float weight = Mathf.Clamp(Size(instance), 2f, 80f);
                     points.Add(point);
-                    radii.Add(radius);
-                    totalWeight += radius;
+                    weights.Add(weight);
+                    totalWeight += weight;
+                    weighted += point * weight;
+                }
+            }
+            Vector3 baseCenter = totalWeight > 0f ? weighted / totalWeight : siteCenter;
+            Vector3 focus = Vector3.Lerp(siteCenter, baseCenter, 0.5f);
+
+            // what has to fit: the site and the base's main cluster (not what lies far out)
+            System.Collections.Generic.List<Vector3> important = new System.Collections.Generic.List<Vector3> { siteCenter };
+            if (points.Count > 0)
+            {
+                System.Collections.Generic.List<float> distances = new System.Collections.Generic.List<float>();
+                foreach (Vector3 point in points)
+                {
+                    distances.Add(Vector3.Distance(point, baseCenter));
+                }
+                distances.Sort();
+                float limit = Mathf.Max(clusterMinimum, distances[distances.Count / 2] * clusterFactor);
+                foreach (Vector3 point in points)
+                {
+                    if (Vector3.Distance(point, baseCenter) <= limit)
+                    {
+                        important.Add(point);
+                    }
                 }
             }
 
@@ -261,12 +281,11 @@ namespace KerbalKonstructs.Core
             Camera view = FlightCamera.fetch != null && FlightCamera.fetch.mainCamera != null ? FlightCamera.fetch.mainCamera : Camera.main;
             float tanV = Mathf.Tan((view != null ? view.fieldOfView : 60f) * 0.5f * Mathf.Deg2Rad);
             float tanH = tanV * (Screen.height > 0 ? (float)Screen.width / Screen.height : 16f / 9f);
-            float siteBelow = Mathf.Atan(lowerThird * tanV);
-            float nearest = Mathf.Max(minDistance, siteRadius * 3f);
-            float farthest = Mathf.Max(nearest, Mathf.Min(maxDistance, siteRadius * 15f));
+            float focusBelow = Mathf.Atan(focusLower * tanV);
+            float nearest = Mathf.Max(minDistance, siteSize * 3f);
 
             float bestScore = float.MinValue;
-            Vector3 bestPosition = target - siteForward * nearest;
+            Vector3 bestPosition = focus - siteForward * nearest;
             Vector3 bestDirection = siteForward;
             float bestDistance = nearest, bestElevation = preferredElevation, bestVisible = 0f;
             foreach (float elevationDeg in elevations)
@@ -276,55 +295,32 @@ namespace KerbalKonstructs.Core
                 {
                     Vector3 horizontal = Quaternion.AngleAxis(angle, up) * north;
                     Vector3 forward = horizontal * Mathf.Cos(elevation) - up * Mathf.Sin(elevation);
-                    Vector3 toSite = horizontal * Mathf.Cos(elevation + siteBelow) - up * Mathf.Sin(elevation + siteBelow);
+                    Vector3 toFocus = horizontal * Mathf.Cos(elevation + focusBelow) - up * Mathf.Sin(elevation + focusBelow);
                     Quaternion inverse = Quaternion.Inverse(Quaternion.LookRotation(forward, up));
 
-                    // the closest distance at which the base fits the frame
+                    // the closest distance at which the site and the base's main cluster fit the frame
                     float distance = nearest;
-                    while (true)
+                    while (!Fits(important, focus - toFocus * distance, inverse, tanH, tanV) && distance < maxDistance)
                     {
-                        if (Fits(points, target - toSite * distance, inverse, tanH, tanV) || distance >= farthest)
-                        {
-                            break;
-                        }
-                        distance = Mathf.Min(farthest, distance * 1.1f);
+                        distance = Mathf.Min(maxDistance, distance * 1.1f);
                     }
-                    Vector3 camera = target - toSite * distance;
-                    float siteDepth = (inverse * (target - camera)).z;
+                    Vector3 camera = focus - toFocus * distance;
 
-                    float visible = 0f, occluded = 0f, minX = 0f, maxX = 0f;
+                    float visible = 0f, minX = 0f, maxX = 0f;
                     for (int i = 0; i < points.Count; i++)
                     {
-                        Vector3 v = inverse * (points[i] - camera);
-                        if (v.z < 1f)
+                        if (OnScreen(points[i], camera, inverse, tanH, tanV, 1f, out float x))
                         {
-                            continue;
-                        }
-                        float x = v.x / (v.z * tanH);
-                        float y = v.y / (v.z * tanV);
-                        if (Mathf.Abs(x) <= 1f && Mathf.Abs(y) <= 1f)
-                        {
-                            visible += radii[i];
+                            visible += weights[i];
                             minX = Mathf.Min(minX, x);
                             maxX = Mathf.Max(maxX, x);
                         }
-                        // in front of the site and in its way: closer to the camera, overlapping it on the picture
-                        if (v.z < siteDepth - siteRadius)
-                        {
-                            Vector3 s = inverse * (target - camera);
-                            float apart = Vector2.Distance(new Vector2(v.x / v.z, v.y / v.z), new Vector2(s.x / s.z, s.y / s.z));
-                            float overlap = (radii[i] / v.z + siteRadius / s.z) - apart;
-                            if (overlap > 0f)
-                            {
-                                occluded += radii[i];
-                            }
-                        }
                     }
+                    bool siteInView = OnScreen(siteCenter, camera, inverse, tanH, tanV, 0.9f, out float _);
                     float share = totalWeight > 0f ? visible / totalWeight : 1f;
                     float spread = (maxX - minX) * 0.5f;
-                    float score = 2f * share + 0.6f * spread - 1.5f * (totalWeight > 0f ? occluded / totalWeight : 0f)
-                        - 0.4f * (distance / farthest) - 0.02f * Mathf.Abs(elevationDeg - preferredElevation)
-                        - 0.002f * Vector3.Angle(horizontal, siteForward) / 180f;
+                    float score = 2f * share + 0.8f * spread + (siteInView ? 0.5f : 0f) - 0.4f * (distance / maxDistance)
+                        - 0.02f * Mathf.Abs(elevationDeg - preferredElevation) - 0.002f * Vector3.Angle(horizontal, siteForward) / 180f;
                     if (score > bestScore)
                     {
                         bestScore = score;
@@ -338,8 +334,62 @@ namespace KerbalKonstructs.Core
             }
             position = bestPosition;
             direction = bestDirection;
-            Log.Normal("Automatic camera view of " + site.LaunchSiteName + ": " + points.Count + " statics around, " + (bestVisible * 100f).ToString("F0") +
-                " % in view, elevation " + bestElevation + ", " + bestDistance.ToString("F0") + " m from the site");
+            Log.Normal("Automatic camera view of " + site.LaunchSiteName + ": " + points.Count + " statics around (" + (important.Count - 1) + " framed), " +
+                (bestVisible * 100f).ToString("F0") + " % in view, elevation " + bestElevation + ", " + bestDistance.ToString("F0") + " m from the focus");
+        }
+
+
+        /// <summary>
+        /// The point is on the screen (within a part of it): its horizontal screen position, -1 to 1
+        /// </summary>
+        private static bool OnScreen(Vector3 point, Vector3 camera, Quaternion inverse, float tanH, float tanV, float part, out float x)
+        {
+            Vector3 v = inverse * (point - camera);
+            x = 0f;
+            if (v.z < 1f)
+            {
+                return false;
+            }
+            x = v.x / (v.z * tanH);
+            float y = v.y / (v.z * tanV);
+            return Mathf.Abs(x) <= part && Mathf.Abs(y) <= part;
+        }
+
+
+        /// <summary>
+        /// The middle of a static's model (its renderers' bounds), at the height of its origin
+        /// </summary>
+        private static Vector3 Center(StaticInstance instance, Vector3 origin)
+        {
+            if (instance == null || instance.gameObject == null)
+            {
+                return origin;
+            }
+            Bounds bounds = new Bounds();
+            bool any = false;
+            foreach (Renderer renderer in instance.gameObject.GetComponentsInChildren<Renderer>(true))
+            {
+                if (renderer is ParticleSystemRenderer)
+                {
+                    continue;
+                }
+                if (!any)
+                {
+                    bounds = renderer.bounds;
+                    any = true;
+                }
+                else
+                {
+                    bounds.Encapsulate(renderer.bounds);
+                }
+            }
+            if (!any)
+            {
+                return origin;
+            }
+            // the middle, moved down (along the surface's up) to the static's origin
+            Vector3 up = (origin - instance.CelestialBody.transform.position).normalized;
+            return bounds.center - up * Vector3.Dot(bounds.center - origin, up);
         }
 
 
