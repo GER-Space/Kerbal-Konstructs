@@ -76,31 +76,6 @@ namespace KerbalKonstructs.Core
 
 
         /// <summary>
-        /// The cached preview is rendered again when the site is seen next (it is shown until then)
-        /// </summary>
-        internal static void Invalidate(KKLaunchSite site)
-        {
-            if (!site.hasCachedPreview)
-            {
-                return;
-            }
-            try
-            {
-                string file = CacheFile(site);
-                if (File.Exists(file))
-                {
-                    File.Delete(file);
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Normal("Could not remove the preview of " + site.LaunchSiteName + ": " + e.Message);
-            }
-            site.hasCachedPreview = false;
-        }
-
-
-        /// <summary>
         /// Keeps a rendered preview of a site without a logo in the cache and shows it
         /// </summary>
         internal static void StoreCached(KKLaunchSite site, Texture2D texture)
@@ -290,6 +265,7 @@ namespace KerbalKonstructs.Core
                     if (texture != null)
                     {
                         SitePreview.StoreCached(site, texture);
+                        SiteCameraView.SaveViewOfPreview(site, camera.transform.position, camera.transform.forward);
                     }
                 }
             }
@@ -329,6 +305,8 @@ namespace KerbalKonstructs.Core
                 if (texture != null)
                 {
                     SitePreview.StoreCached(site, texture);
+                    // the Space Center camera at this site shows the same view
+                    SiteCameraView.SaveViewOfPreview(site, position, rotation * Vector3.forward);
                 }
                 // one per check
                 return;

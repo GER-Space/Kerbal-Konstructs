@@ -190,6 +190,16 @@ namespace KerbalKonstructs.Core
         }
 
 
+        /// <summary>
+        /// Keeps the view a site's preview was rendered from (in local space): the Space Center camera uses it
+        /// </summary>
+        internal static void SaveViewOfPreview(KKLaunchSite site, Vector3 worldPosition, Vector3 worldDirection)
+        {
+            Capture(site.staticInstance.transform, worldPosition, worldDirection, out Vector3 position, out Vector3 direction);
+            SaveView(site, position, direction);
+        }
+
+
         private static void SaveView(KKLaunchSite site, Vector3 position, Vector3 direction)
         {
             try
@@ -304,8 +314,7 @@ namespace KerbalKonstructs.Core
         internal static void AutomaticView(KKLaunchSite site, out Vector3 position, out Vector3 direction)
         {
             Transform siteTransform = site.staticInstance.transform;
-            // once chosen with the KSC camera's measured reference, a site keeps its view: the Space Center and the
-            // site's preview show the same
+            // the view of the site's rendered preview: the Space Center shows the same
             if (LoadView(site, out Vector3 cachedPosition, out Vector3 cachedDirection))
             {
                 position = siteTransform.position + siteTransform.rotation * cachedPosition;
@@ -408,13 +417,6 @@ namespace KerbalKonstructs.Core
             }
             direction = bestForward;
             position = bestPosition;
-            if (referenceKnown)
-            {
-                Capture(siteTransform, position, direction, out Vector3 localPosition, out Vector3 localDirection);
-                SaveView(site, localPosition, localDirection);
-                // an older preview may show another view: it is rendered again
-                SitePreview.Invalidate(site);
-            }
             Log.Normal("Automatic camera view of " + site.LaunchSiteName + ": " + bestCount + " of " + buildings.Count + " statics behind the site, elevation " +
                 bestElevation + ", " + bestDistance.ToString("F0") + " m from the site");
         }
