@@ -298,6 +298,35 @@ namespace KerbalKonstructs.Modules
         }
 
 
+        /// <summary>
+        /// While the tab is open: the scroll view shows the list, and the list is as tall as its rows (whatever reset
+        /// either of them, KSP's tab handling or a layout pass, it is corrected in the next frame)
+        /// </summary>
+        private void KeepScrollable()
+        {
+            if (tab == null || !tab.isOn || list == null || scroll == null || !list.gameObject.activeInHierarchy)
+            {
+                return;
+            }
+            bool changed = false;
+            if (scroll.content != list)
+            {
+                scroll.content = list;
+                changed = true;
+            }
+            float height = LayoutUtility.GetPreferredHeight(list);
+            if (Mathf.Abs(list.rect.height - height) > 0.5f)
+            {
+                list.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
+                changed = true;
+            }
+            if (changed)
+            {
+                LayoutRebuilder.MarkLayoutForRebuild((RectTransform)scroll.transform);
+            }
+        }
+
+
         private System.Collections.IEnumerator RefreshScrollLater()
         {
             yield return null;
@@ -461,6 +490,7 @@ namespace KerbalKonstructs.Modules
         /// </summary>
         private void LateUpdate()
         {
+            KeepScrollable();
             if (selectOnLateUpdate != null)
             {
                 selectOnLateUpdate.isOn = true;
