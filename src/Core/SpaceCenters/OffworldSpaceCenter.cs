@@ -251,6 +251,13 @@ namespace KerbalKonstructs.Core
                     {
                         Body.inverseRotation = false;
                         SetReverseOrbits(false);
+                        // the sphere was switched on for the scene (AfterSetSpaceCentre): left on, it stayed active in
+                        // the next scenes, and a flight on the home world was pitch black at night
+                        PQS pqs = Body.pqsController;
+                        if (pqs != null && pqs.isActive)
+                        {
+                            pqs.DeactivateSphere();
+                        }
                     }
                 }
                 catch (Exception e)
