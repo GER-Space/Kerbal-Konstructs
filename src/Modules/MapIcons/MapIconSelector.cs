@@ -32,6 +32,7 @@ namespace KerbalKonstructs.UI
         private static PopupDialog dialog;
         private const string windowName = "KKSiteWindow";
         private const float windowWidth = 250f;
+        private const float previewSize = 200f;
         private const float buttonWidth = 34f;
         private const float buttonHeight = 13f;
         // longer descriptions scroll
@@ -192,6 +193,14 @@ namespace KerbalKonstructs.UI
             List<DialogGUIBase> body = new List<DialogGUIBase>();
             if (stockSite == null)
             {
+                // the site's logo or preview (not the "no preview" image)
+                if (useLaunchSite && selectedSite.logo != null && !selectedSite.hasDefaultLogo)
+                {
+                    body.Add(new DialogGUIHorizontalLayout(true, false, 0f, new RectOffset(), TextAnchor.MiddleCenter,
+                        new DialogGUIFlexibleSpace(),
+                        new DialogGUIImage(new Vector2(previewSize, previewSize), Vector2.zero, Color.white, selectedSite.logo),
+                        new DialogGUIFlexibleSpace()));
+                }
                 if (Career)
                 {
                     body.Add(new DialogGUILabel(delegate { return "Status: " + OpenCloseState(); }, boldTextStyle, true, false));
