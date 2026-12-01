@@ -182,6 +182,9 @@ namespace KerbalKonstructs.Core
         public StaticInstance staticInstance = null;
 
         internal Texture logo = null;
+        // no logo of its own: the default one, or a rendered preview from the cache (SitePreview)
+        internal bool hasDefaultLogo = false;
+        internal bool hasCachedPreview = false;
         internal Texture icon = null;
 
         public LaunchSiteCategory sitecategory = LaunchSiteCategory.Other;
@@ -230,10 +233,14 @@ namespace KerbalKonstructs.Core
                     logo = GameDatabase.Instance.GetTexture(staticInstance.model.path + "/" + LaunchSiteLogo, false);
                 }
             }
-            // use default logo
+            // use default logo, or a preview rendered before
+            hasDefaultLogo = false;
+            hasCachedPreview = false;
             if (logo == null)
             {
                 logo = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/DefaultSiteLogo", false);
+                hasDefaultLogo = true;
+                SitePreview.LoadCached(this);
             }
 
             if (!string.IsNullOrEmpty(LaunchSiteIcon))

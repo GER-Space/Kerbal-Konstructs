@@ -185,6 +185,7 @@ namespace KerbalKonstructs.Core
                 KerbalKonstructs.scCamWasAltered = true;
                 return;
             }
+            SiteCameraView.placedSite = null;
 
             if (KerbalKonstructs.focusLastLaunchSite && currentSite.hasStockCamera && (currentSite.body.name == ConfigUtil.GetCelestialBody("HomeWorld").name))
             {

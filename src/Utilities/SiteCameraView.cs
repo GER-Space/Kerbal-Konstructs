@@ -27,6 +27,8 @@ namespace KerbalKonstructs.Core
         private static readonly float[] distanceSteps = { 1f, 1.15f, 1.3f };
         private const float headingStep = 5f;
         private const string pivotName = "KK_SpaceCenterCameraPivot";
+        // the site the Space Center camera was last placed at
+        internal static KKLaunchSite placedSite;
 
 
         internal static bool HasSavedView(KKLaunchSite site)
@@ -128,6 +130,7 @@ namespace KerbalKonstructs.Core
             camera.movementRadius = Mathf.Max(camera.movementRadius, pan.magnitude + 100f);
             camera.ResetCamera();
             panRef(camera) = pan;
+            placedSite = site;
 
             Log.Normal("Space Center camera at " + site.LaunchSiteName + " (" + kind + "): heading " + heading.ToString("F1") + ", elevation " +
                 elevation.ToString("F1") + ", distance " + zoom.ToString("F0") + ", pan " + pan.magnitude.ToString("F0") + " m");

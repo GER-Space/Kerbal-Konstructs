@@ -45,6 +45,8 @@ namespace KerbalKonstructs.UI2
         private string initialCameraRotation = "90";
         // the Space Center camera's view (relative to the static), zero: none
         private Vector3 cameraPosition, cameraDirection;
+        // the preview of the taken view: saved with the site
+        private Texture2D cameraPreview;
 
         private SiteType siteType = SiteType.Any;
         internal LaunchSiteCategory category = LaunchSiteCategory.Other;
@@ -186,7 +188,7 @@ namespace KerbalKonstructs.UI2
             content.Add(TextRow("Space center camera heading:", delegate { return initialCameraRotation; }, delegate (string s) { initialCameraRotation = s; }, 10, numberWidth));
             DialogGUIButton viewButton = new DialogGUIButton("Save camera view", SaveCameraView, 140f, itemHeight, false);
             viewButton.tooltipText = "The space center scene starts with the current camera's position and direction at this site";
-            DialogGUIButton clearViewButton = new DialogGUIButton("Clear", delegate { cameraPosition = cameraDirection = Vector3.zero; }, delegate { return cameraDirection != Vector3.zero; }, 60f, itemHeight, false);
+            DialogGUIButton clearViewButton = new DialogGUIButton("Clear", delegate { cameraPosition = cameraDirection = Vector3.zero; cameraPreview = null; }, delegate { return cameraDirection != Vector3.zero; }, 60f, itemHeight, false);
             clearViewButton.tooltipText = "No saved view: the camera faces the site and shows as many of its group's buildings as possible";
             content.Add(new DialogGUIHorizontalLayout(Label(delegate { return cameraDirection != Vector3.zero ? "Camera view: saved" : "Camera view: automatic"; }), new DialogGUIFlexibleSpace(), viewButton, clearViewButton));
 
@@ -221,6 +223,7 @@ namespace KerbalKonstructs.UI2
                 return;
             }
             SiteCameraView.Capture(selectedObject.transform, camera.transform, out cameraPosition, out cameraDirection);
+            cameraPreview = SitePreview.Render(camera.transform.position, camera.transform.rotation);
             MiscUtils.HUDMessage("Camera view taken: press Save to keep it", 10, 2);
         }
 
@@ -340,6 +343,13 @@ namespace KerbalKonstructs.UI2
                 }
             }
 
+            // the preview of the taken view becomes the site's logo (if it has none of its own)
+            if (cameraPreview != null)
+            {
+                SitePreview.SaveWithSite(selectedObject.launchSite, cameraPreview);
+                cameraPreview = null;
+            }
+
             selectedObject.SaveConfig();
         }
 
@@ -362,6 +372,7 @@ namespace KerbalKonstructs.UI2
 
                 category = selectedObject.launchSite.sitecategory;
                 initialCameraRotation = selectedObject.launchSite.InitialCameraRotation.ToString();
+                cameraPreview = null;
                 cameraPosition = selectedObject.launchSite.CameraPosition;
                 cameraDirection = selectedObject.launchSite.CameraDirection;
                 togglePositioning = selectedObject.launchSite.ToggleLaunchPositioning;
@@ -386,6 +397,7 @@ namespace KerbalKonstructs.UI2
                 stCloseValue = "0";
                 initialCameraRotation = "90";
                 cameraPosition = cameraDirection = Vector3.zero;
+                cameraPreview = null;
                 togglePositioning = false;
 
                 category = LaunchSiteCategory.Other;

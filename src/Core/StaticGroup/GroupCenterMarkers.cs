@@ -25,6 +25,7 @@ namespace KerbalKonstructs.Core
         private static readonly Color poleColor = new Color(1f, 0.55f, 0f, 1f);
 
         private readonly Dictionary<GroupCenter, Marker> markers = new Dictionary<GroupCenter, Marker>();
+        private static GroupCenterMarkers instance;
         private readonly List<Material> materials = new List<Material>();
         private Material poleMaterial;
         private Material flagMaterial;
@@ -37,6 +38,31 @@ namespace KerbalKonstructs.Core
             internal GameObject root;
             internal TextMesh label;
             internal string group;
+        }
+
+
+        private void Awake()
+        {
+            instance = this;
+        }
+
+
+        /// <summary>
+        /// Hides the markers (while a site preview is rendered)
+        /// </summary>
+        internal static void SetHidden(bool hidden)
+        {
+            if (instance == null)
+            {
+                return;
+            }
+            foreach (Marker marker in instance.markers.Values)
+            {
+                if (marker.root != null)
+                {
+                    marker.root.SetActive(!hidden);
+                }
+            }
         }
 
 
