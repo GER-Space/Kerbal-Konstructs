@@ -18,20 +18,20 @@ namespace KerbalKonstructs.Core
         private static readonly AccessTools.FieldRef<SpaceCenterCamera2, float> altitudeMinRef = AccessTools.FieldRefAccess<SpaceCenterCamera2, float>("altitudeMin");
         private static readonly AccessTools.FieldRef<SpaceCenterCamera2, float> altitudeMaxRef = AccessTools.FieldRefAccess<SpaceCenterCamera2, float>("altitudeMax");
 
-        // the KSC camera, as KSP set it up (CameraController.SaveStockSpaceCenterCam): its elevation and its distance
-        // to the KSC launch pad
-        internal static float referenceElevation = 30f;
-        internal static float referenceDistance = 850f;
-        private const float minDistance = 100f;
-        // the automatic view's distance, of the KSC camera's distance to its launch pad: closer than that, a bit
-        // further only to show more buildings
-        private static readonly float[] distanceSteps = { 0.55f, 0.65f, 0.75f };
+        // the automatic view (see AutomaticView)
         private const float headingStep = 5f;
-        // the automatic view: looking down 20 to 50 degrees, the site at the lower center of the screen
-        private const float minElevation = 20f;
-        private const float maxElevation = 50f;
-        private const float elevationStep = 5f;
-        private const float lowerScreen = 0.6f;
+        private const float preferredElevation = 25f;
+        private static readonly float[] elevations = { 20f, 25f, 30f, 35f };
+        // the launch site on the lower third line of the picture
+        private const float lowerThird = 1f / 3f;
+        // statics of the group this close to the site are framed
+        private const float groupRange = 1500f;
+        private const float maxDistance = 1200f;
+        private const float minDistance = 120f;
+        // the frame the statics should fit in (of the half width and height)
+        private const float frameMargin = 0.85f;
+        // a saved view that does not look down: its distance to the orbited point
+        private const float horizonDistance = 500f;
         private const string pivotName = "KK_SpaceCenterCameraPivot";
         // the site the Space Center camera was last placed at
         internal static KKLaunchSite placedSite;
@@ -171,7 +171,7 @@ namespace KerbalKonstructs.Core
             Vector3 f = (inverse * direction).normalized;
 
             // the camera orbits the point where it looks at the ground (the pivot's level), at most 20 km away
-            float zoom = f.y < -0.05f && c.y > 0f ? Mathf.Clamp(c.y / -f.y, 20f, 20000f) : referenceDistance;
+            float zoom = f.y < -0.05f && c.y > 0f ? Mathf.Clamp(c.y / -f.y, 20f, 20000f) : horizonDistance;
             Vector3 target = c + f * zoom;
             Vector3 pan = new Vector3(target.x, 0f, target.z);
             float heading = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
@@ -204,10 +204,11 @@ namespace KerbalKonstructs.Core
 
 
         /// <summary>
-        /// A view with the launch site (its launch pad transform) at the lower center of the screen and as many of the
-        /// group's statics as possible behind it, in the background. The camera is at 55 % of the KSC camera's distance
-        /// to the KSC launch pad (up to 75 % if that shows more statics) and looks down at least 20 degrees; the
-        /// KSC camera's angle and then the site's heading decide between equal views.
+        /// A pleasant view of the launch site and its base, like an aerial photo: the launch site (its launch pad
+        /// transform) is the subject, at the center on the lower third line of the picture, and the group's statics around
+        /// it fill the frame. The camera looks down about 25 degrees (20 to 35), only as far away as the base needs to fit
+        /// (never so far that the site gets small), and is turned to see as much of the base as possible, spread across the
+        /// picture, without a building in front of the site.
         /// </summary>
         internal static void AutomaticView(KKLaunchSite site, out Vector3 position, out Vector3 direction)
         {
@@ -228,8 +229,12 @@ namespace KerbalKonstructs.Core
                 north = Vector3.ProjectOnPlane(siteTransform.forward, up).normalized;
             }
 
+            // the site's size, and the base: the group's statics near it, weighted by their size
+            float siteRadius = Mathf.Clamp(Size(site.staticInstance), 10f, 150f);
+            System.Collections.Generic.List<Vector3> points = new System.Collections.Generic.List<Vector3>();
+            System.Collections.Generic.List<float> radii = new System.Collections.Generic.List<float>();
+            float totalWeight = 0f;
             GroupCenter group = site.staticInstance.groupCenter;
-            System.Collections.Generic.List<Vector3> buildings = new System.Collections.Generic.List<Vector3>();
             if (group != null)
             {
                 foreach (StaticInstance instance in group.childInstances)
@@ -238,104 +243,151 @@ namespace KerbalKonstructs.Core
                     {
                         continue;
                     }
-                    buildings.Add(instance.gameObject != null ? instance.transform.position : group.gameObject.transform.TransformPoint(instance.RelativePosition));
+                    Vector3 point = instance.gameObject != null ? instance.transform.position : group.gameObject.transform.TransformPoint(instance.RelativePosition);
+                    if (Vector3.Distance(point, target) > groupRange)
+                    {
+                        continue;
+                    }
+                    float radius = Mathf.Clamp(Size(instance), 2f, 80f);
+                    points.Add(point);
+                    radii.Add(radius);
+                    totalWeight += radius;
                 }
             }
 
-            // the site's own heading (relative to its static), for a tie
+            // the site's own heading (relative to its static) decides a tie
             Vector3 siteForward = Vector3.ProjectOnPlane(Quaternion.AngleAxis(site.InitialCameraRotation, siteTransform.up) * siteTransform.forward, up).normalized;
 
             Camera view = FlightCamera.fetch != null && FlightCamera.fetch.mainCamera != null ? FlightCamera.fetch.mainCamera : Camera.main;
             float tanV = Mathf.Tan((view != null ? view.fieldOfView : 60f) * 0.5f * Mathf.Deg2Rad);
             float tanH = tanV * (Screen.height > 0 ? (float)Screen.width / Screen.height : 16f / 9f);
-            // the site this far below the center of the screen (of half the screen's height)
-            float siteBelow = Mathf.Atan(lowerScreen * tanV);
-            float distance0 = Mathf.Max(minDistance, referenceDistance);
-            float referenceAngle = Mathf.Clamp(referenceElevation, minElevation, maxElevation);
+            float siteBelow = Mathf.Atan(lowerThird * tanV);
+            float nearest = Mathf.Max(minDistance, siteRadius * 3f);
+            float farthest = Mathf.Max(nearest, Mathf.Min(maxDistance, siteRadius * 15f));
 
-            int bestCount = -1;
-            float bestTie = float.MaxValue;
-            Vector3 bestForward = siteForward;
-            Vector3 bestPosition = target - siteForward * distance0 * distanceSteps[0];
-            float bestDistance = distance0 * distanceSteps[0];
-            float bestElevation = referenceAngle;
-            float bestStep = distanceSteps[0];
-            foreach (float step in distanceSteps)
+            float bestScore = float.MinValue;
+            Vector3 bestPosition = target - siteForward * nearest;
+            Vector3 bestDirection = siteForward;
+            float bestDistance = nearest, bestElevation = preferredElevation, bestVisible = 0f;
+            foreach (float elevationDeg in elevations)
             {
-                float distance = distance0 * step;
-                for (float elevationDeg = minElevation; elevationDeg <= maxElevation; elevationDeg += elevationStep)
+                float elevation = elevationDeg * Mathf.Deg2Rad;
+                for (float angle = 0f; angle < 360f; angle += headingStep)
                 {
-                    float elevation = elevationDeg * Mathf.Deg2Rad;
-                    for (float angle = 0f; angle < 360f; angle += headingStep)
+                    Vector3 horizontal = Quaternion.AngleAxis(angle, up) * north;
+                    Vector3 forward = horizontal * Mathf.Cos(elevation) - up * Mathf.Sin(elevation);
+                    Vector3 toSite = horizontal * Mathf.Cos(elevation + siteBelow) - up * Mathf.Sin(elevation + siteBelow);
+                    Quaternion inverse = Quaternion.Inverse(Quaternion.LookRotation(forward, up));
+
+                    // the closest distance at which the base fits the frame
+                    float distance = nearest;
+                    while (true)
                     {
-                        Vector3 horizontal = Quaternion.AngleAxis(angle, up) * north;
-                        Vector3 forward = horizontal * Mathf.Cos(elevation) - up * Mathf.Sin(elevation);
-                        // the site seen below the center of the screen
-                        Vector3 toSite = horizontal * Mathf.Cos(elevation + siteBelow) - up * Mathf.Sin(elevation + siteBelow);
-                        Vector3 camera = target - toSite * distance;
-                        Quaternion inverse = Quaternion.Inverse(Quaternion.LookRotation(forward, up));
-                        float siteDepth = (inverse * (target - camera)).z;
-                        int count = 0;
-                        foreach (Vector3 building in buildings)
+                        if (Fits(points, target - toSite * distance, inverse, tanH, tanV) || distance >= farthest)
                         {
-                            Vector3 v = inverse * (building - camera);
-                            // behind the site, on the screen
-                            if (v.z > siteDepth + 10f && Mathf.Abs(v.x) < v.z * tanH * 0.95f && Mathf.Abs(v.y) < v.z * tanV * 0.95f)
+                            break;
+                        }
+                        distance = Mathf.Min(farthest, distance * 1.1f);
+                    }
+                    Vector3 camera = target - toSite * distance;
+                    float siteDepth = (inverse * (target - camera)).z;
+
+                    float visible = 0f, occluded = 0f, minX = 0f, maxX = 0f;
+                    for (int i = 0; i < points.Count; i++)
+                    {
+                        Vector3 v = inverse * (points[i] - camera);
+                        if (v.z < 1f)
+                        {
+                            continue;
+                        }
+                        float x = v.x / (v.z * tanH);
+                        float y = v.y / (v.z * tanV);
+                        if (Mathf.Abs(x) <= 1f && Mathf.Abs(y) <= 1f)
+                        {
+                            visible += radii[i];
+                            minX = Mathf.Min(minX, x);
+                            maxX = Mathf.Max(maxX, x);
+                        }
+                        // in front of the site and in its way: closer to the camera, overlapping it on the picture
+                        if (v.z < siteDepth - siteRadius)
+                        {
+                            Vector3 s = inverse * (target - camera);
+                            float apart = Vector2.Distance(new Vector2(v.x / v.z, v.y / v.z), new Vector2(s.x / s.z, s.y / s.z));
+                            float overlap = (radii[i] / v.z + siteRadius / s.z) - apart;
+                            if (overlap > 0f)
                             {
-                                count++;
+                                occluded += radii[i];
                             }
                         }
-                        // the KSC camera's angle, then the site's heading, then the closer camera
-                        float tie = Mathf.Abs(elevationDeg - referenceAngle) * 10f + Vector3.Angle(horizontal, siteForward) + step;
-                        // further away only if that shows more statics
-                        if (count > bestCount || (count == bestCount && step == bestStep && tie < bestTie))
-                        {
-                            bestCount = count;
-                            bestTie = tie;
-                            bestForward = forward;
-                            bestPosition = camera;
-                            bestDistance = distance;
-                            bestElevation = elevationDeg;
-                            bestStep = step;
-                        }
+                    }
+                    float share = totalWeight > 0f ? visible / totalWeight : 1f;
+                    float spread = (maxX - minX) * 0.5f;
+                    float score = 2f * share + 0.6f * spread - 1.5f * (totalWeight > 0f ? occluded / totalWeight : 0f)
+                        - 0.4f * (distance / farthest) - 0.02f * Mathf.Abs(elevationDeg - preferredElevation)
+                        - 0.002f * Vector3.Angle(horizontal, siteForward) / 180f;
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        bestPosition = camera;
+                        bestDirection = forward;
+                        bestDistance = distance;
+                        bestElevation = elevationDeg;
+                        bestVisible = share;
                     }
                 }
-                if (bestCount >= buildings.Count)
-                {
-                    break;
-                }
             }
-            direction = bestForward;
             position = bestPosition;
-            Log.Normal("Automatic camera view of " + site.LaunchSiteName + ": " + bestCount + " of " + buildings.Count + " statics behind the site, elevation " +
-                bestElevation + ", " + bestDistance.ToString("F0") + " m from the site");
+            direction = bestDirection;
+            Log.Normal("Automatic camera view of " + site.LaunchSiteName + ": " + points.Count + " statics around, " + (bestVisible * 100f).ToString("F0") +
+                " % in view, elevation " + bestElevation + ", " + bestDistance.ToString("F0") + " m from the site");
         }
 
 
         /// <summary>
-        /// The KSC camera's elevation and its distance to the KSC launch pad, from KSP's own camera set up
+        /// All points inside the frame (with a margin)
         /// </summary>
-        internal static void SetReference(SpaceCenterCamera2 camera, PQS pqs, Vector3 launchPad)
+        private static bool Fits(System.Collections.Generic.List<Vector3> points, Vector3 camera, Quaternion inverse, float tanH, float tanV)
         {
-            try
+            foreach (Vector3 point in points)
             {
-                Transform pivot = pqs.transform.Find(camera.initialPositionTransformName);
-                if (pivot == null)
+                Vector3 v = inverse * (point - camera);
+                if (v.z < 1f || Mathf.Abs(v.x) > v.z * tanH * frameMargin || Mathf.Abs(v.y) > v.z * tanV * frameMargin)
                 {
-                    return;
+                    return false;
                 }
-                double terrain = pqs.GetSurfaceHeight(pqs.transform.InverseTransformPoint(pivot.position)) - pqs.radius;
-                Vector3 local = new Vector3(0f, camera.altitudeInitial + (float)terrain, 0f) +
-                    Quaternion.AngleAxis(camera.rotationInitial, Vector3.up) * (Quaternion.AngleAxis(camera.elevationInitial, Vector3.right) * new Vector3(0f, 0f, -camera.zoomInitial));
-                Vector3 position = pivot.position + pivot.rotation * local;
-                referenceDistance = Mathf.Max(minDistance, Vector3.Distance(position, launchPad));
-                referenceElevation = camera.elevationInitial;
-                Log.Normal("KSC camera reference: elevation " + referenceElevation + ", distance to the launch pad " + referenceDistance.ToString("F0") + " m");
             }
-            catch (Exception e)
+            return true;
+        }
+
+
+        /// <summary>
+        /// About half the size of a static (its renderers' bounds; 10 m if it is not spawned)
+        /// </summary>
+        private static float Size(StaticInstance instance)
+        {
+            if (instance == null || instance.gameObject == null)
             {
-                Log.Normal("No KSC camera reference: " + e.Message);
+                return 10f;
             }
+            Bounds bounds = new Bounds();
+            bool any = false;
+            foreach (Renderer renderer in instance.gameObject.GetComponentsInChildren<Renderer>(true))
+            {
+                if (renderer is ParticleSystemRenderer)
+                {
+                    continue;
+                }
+                if (!any)
+                {
+                    bounds = renderer.bounds;
+                    any = true;
+                }
+                else
+                {
+                    bounds.Encapsulate(renderer.bounds);
+                }
+            }
+            return any ? bounds.extents.magnitude : 10f;
         }
     }
 }

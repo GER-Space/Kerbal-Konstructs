@@ -129,12 +129,6 @@ namespace KerbalKonstructs.Core
             }
             stockCamSaved = true;
 
-            KKLaunchSite pad = LaunchSiteManager.launchpad;
-            if (pad.body != null && pad.body.pqsController != null)
-            {
-                SiteCameraView.SetReference(scCam, pad.body.pqsController, pad.body.GetWorldSurfacePosition(pad.refLat, pad.refLon, pad.refAlt));
-            }
-
             Log.Normal("Saved KSC camera: transform: " + scCam.initialPositionTransformName + ", heading: " + scCam.rotationInitial +
                 ", altitude: " + scCam.altitudeInitial + ", elevation: " + scCam.elevationInitial + ", zoom: " + scCam.zoomInitial);
         }
