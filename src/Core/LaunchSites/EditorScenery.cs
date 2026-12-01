@@ -106,6 +106,7 @@ namespace KerbalKonstructs.Core
                         {
                             HideExceptRoads(facility);
                         }
+                        Log.Normal("KSC facility " + facility.name + (Kept(facility.name) ? " kept" : " hidden"));
                     }
                 }
             }
@@ -131,7 +132,10 @@ namespace KerbalKonstructs.Core
                     break;
                 }
             }
-            if (terrainCopy != null)
+            if (terrainCopy == null)
+            {
+                Log.Normal("No ksc_terrain outside the " + EditorDriver.editorFacility);
+            }
             {
                 ShowBuildingOutside(terrainCopy);
                 // the kept pad or runway: its grass gets the site's ground
@@ -184,17 +188,28 @@ namespace KerbalKonstructs.Core
         /// </summary>
         private void ShowBuildingOutside(Material ground)
         {
+            // the building: the model with KSP's ground shader that is not the scenery (the VAB's ground is named
+            // "exterior_ground", the SPH's not)
             Transform building = null;
             foreach (Renderer renderer in FindObjectsOfType<Renderer>())
             {
-                if (!renderer.transform.IsChildOf(root) && renderer.name.Contains("exterior_ground"))
+                if (renderer.transform.IsChildOf(root))
+                {
+                    continue;
+                }
+                if (renderer.name.Contains("exterior_ground"))
                 {
                     building = renderer.transform.root;
                     break;
                 }
+                if (building == null && IsGround(renderer))
+                {
+                    building = renderer.transform.root;
+                }
             }
             if (building == null)
             {
+                Log.Normal("No building with a ground outside the " + EditorDriver.editorFacility);
                 return;
             }
             Renderer[] renderers = building.GetComponentsInChildren<Renderer>(true);
@@ -210,8 +225,14 @@ namespace KerbalKonstructs.Core
                     interior = renderer.bounds;
                 }
             }
+            Log.Normal("Building " + building.name + ", interior " + interior);
             if (largest <= 0f)
             {
+                // without the interior nothing is switched off, the grounds still get the site's ground
+                foreach (Renderer renderer in renderers)
+                {
+                    ReplaceGround(renderer, ground);
+                }
                 return;
             }
             interior.Expand(10f);
@@ -244,16 +265,11 @@ namespace KerbalKonstructs.Core
             {
                 return false;
             }
-            Material[] materials = renderer.sharedMaterials;
-            bool isGround = false;
-            foreach (Material material in materials)
-            {
-                isGround |= material != null && material.shader != null && material.shader.name.Contains("Diffuse Ground KSC");
-            }
-            if (!isGround)
+            if (!IsGround(renderer))
             {
                 return false;
             }
+            Material[] materials = renderer.sharedMaterials;
             Material[] site = new Material[materials.Length];
             for (int i = 0; i < site.Length; i++)
             {
@@ -265,11 +281,24 @@ namespace KerbalKonstructs.Core
         }
 
 
+        private static bool IsGround(Renderer renderer)
+        {
+            foreach (Material material in renderer.sharedMaterials)
+            {
+                if (material != null && material.shader != null && material.shader.name.Contains("Diffuse Ground KSC"))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+
         private Material GroundCopy(Material material, Material fallback)
         {
             if (material == null || material.shader == null || !material.shader.name.Contains("Diffuse Ground KSC") || !material.HasProperty("_GrassColor"))
             {
-                return material != null && material.shader != null && material.shader.name.Contains("Diffuse Ground KSC") ? fallback : material;
+                return material != null && material.shader != null && material.shader.name.Contains("Diffuse Ground KSC") ? (fallback ?? material) : material;
             }
             if (groundCopies.TryGetValue(material, out Material copy))
             {
