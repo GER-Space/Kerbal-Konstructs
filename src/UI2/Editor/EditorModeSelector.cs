@@ -143,7 +143,7 @@ namespace KerbalKonstructs.UI2
             {
                 saveButton = new DialogGUIButton("Save", SaveAll, buttonSize, buttonSize, false);
             }
-            saveButton.tooltipText = "Save all: save all statics and groups to disk";
+            saveButton.tooltipText = "Save all: save all statics, groups and map decals to disk";
             buttons.Add(saveButton);
 
             // "export all" button (was in the old Statics Editor)
@@ -166,7 +166,7 @@ namespace KerbalKonstructs.UI2
         internal static void SaveAll()
         {
             KerbalKonstructs.instance.SaveObjects();
-            MiscUtils.HUDMessage("All statics and groups saved", 5, 0);
+            MiscUtils.HUDMessage("All statics, groups and map decals saved", 5, 0);
         }
 
 

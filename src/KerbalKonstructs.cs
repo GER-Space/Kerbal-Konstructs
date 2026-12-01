@@ -1338,6 +1338,8 @@ namespace KerbalKonstructs
 
             }
             deletedInstances.Clear();
+
+            ConfigParser.SaveAllMapDecals();
         }
 
         internal void SaveGroupCenters()

@@ -620,6 +620,7 @@ namespace KerbalKonstructs.UI2
             selectedDecal.CelestialBody.pqsController.RebuildSphere();
 
             DecalsDatabase.DeleteMapDecalInstance(selectedDecal);
+            DecalsDatabase.deletedMapDecals.Add(selectedDecal);
 
             this.Close();
         }
