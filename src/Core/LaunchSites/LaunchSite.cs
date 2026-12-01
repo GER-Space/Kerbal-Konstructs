@@ -72,6 +72,12 @@ namespace KerbalKonstructs.Core
         public int MaxCraftParts = 0;
         [CFGSetting]
         public float InitialCameraRotation = 90f;
+        // the Space Center camera's view, relative to the site's static (saved in the launch site editor; zero: none,
+        // the view is chosen automatically, see SiteCameraView)
+        [CFGSetting]
+        public Vector3 CameraPosition = Vector3.zero;
+        [CFGSetting]
+        public Vector3 CameraDirection = Vector3.zero;
         [CFGSetting]
         public bool LaunchSiteIsHidden
         {

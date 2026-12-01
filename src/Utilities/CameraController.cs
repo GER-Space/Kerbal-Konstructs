@@ -104,7 +104,8 @@ namespace KerbalKonstructs.Core
         /// </summary>
         internal static void SaveStockSpaceCenterCam()
         {
-            if (stockCamSaved)
+            // at a site on another body the camera was already moved there (OffworldSpaceCenter.StartCamera)
+            if (stockCamSaved || OffworldSpaceCenter.Active)
             {
                 return;
             }
@@ -127,6 +128,12 @@ namespace KerbalKonstructs.Core
                 site.hasStockCamera = true;
             }
             stockCamSaved = true;
+
+            KKLaunchSite pad = LaunchSiteManager.launchpad;
+            if (pad.body != null && pad.body.pqsController != null)
+            {
+                SiteCameraView.SetReference(scCam, pad.body.pqsController, pad.body.GetWorldSurfacePosition(pad.refLat, pad.refLon, pad.refAlt));
+            }
 
             Log.Normal("Saved KSC camera: transform: " + scCam.initialPositionTransformName + ", heading: " + scCam.rotationInitial +
                 ", altitude: " + scCam.altitudeInitial + ", elevation: " + scCam.elevationInitial + ", zoom: " + scCam.zoomInitial);
@@ -192,18 +199,17 @@ namespace KerbalKonstructs.Core
             else if (KerbalKonstructs.focusLastLaunchSite && (currentSite.body.name == ConfigUtil.GetCelestialBody("HomeWorld").name))
             //if (KerbalKonstructs.focusLastLaunchSite && (currentSite.body == FlightGlobals.currentMainBody))
             {
-                float nomHeight = 45f - (float)currentSite.body.GetAltitude(currentSite.staticInstance.transform.position);
-
-                foreach (SpaceCenterCamera2 scCam in Resources.FindObjectsOfTypeAll<SpaceCenterCamera2>())
+                // the site's saved view, or one chosen to show the site and its group's buildings
+                SpaceCenterCamera2 scCam = GetSceneSpaceCenterCam();
+                if (scCam != null)
                 {
                     Log.Normal("Resetting to: " + currentSite.LaunchSiteName);
-                    scCam.transform.parent = currentSite.staticInstance.transform;
-                    scCam.transform.position = currentSite.staticInstance.transform.position;
-                    scCam.initialPositionTransformName = currentSite.staticInstance.transform.name;
-                    scCam.pqsName = currentSite.body.name;
-                    scCam.rotationInitial = currentSite.InitialCameraRotation;
-                    scCam.altitudeInitial = nomHeight;
-                    scCam.ResetCamera();
+                    if (!SiteCameraView.PlaceAtSite(scCam, currentSite))
+                    {
+                        // no static to look at: above the site, with its heading
+                        scCam.rotationInitial = currentSite.InitialCameraRotation;
+                        scCam.ResetCamera();
+                    }
                     KerbalKonstructs.scCamWasAltered = true;
                 }
             }

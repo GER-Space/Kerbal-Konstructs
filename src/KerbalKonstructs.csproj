@@ -272,6 +272,7 @@
 		<Compile Include="Core\StaticModels\StaticModel.cs" />
 		<Compile Include="Core\StaticObjects\StaticModule.cs" />
 		<Compile Include="Utilities\CameraController.cs" />
+		<Compile Include="Utilities\SiteCameraView.cs" />
 		<Compile Include="UI\BaseBossFlight.cs" />
 		<Compile Include="UI\AirRacing.cs" />
 		<Compile Include="UI2\BaseManager.cs" />
