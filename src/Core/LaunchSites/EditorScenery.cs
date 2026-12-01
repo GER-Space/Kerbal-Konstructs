@@ -9,10 +9,10 @@ namespace KerbalKonstructs.Core
     /// The view out of the VAB's and SPH's doors at the launch site the vessel will launch from. KSP shows a fixed KSC
     /// there (the editor's scenery: the KSC's buildings, pads and runway under "SpaceCenter", a large grass terrain
     /// "ksc_terrain", a sky box with fog, drawn by the "sceneryCam"). For a launch site away from the KSC:
-    /// - the KSC's buildings, pads and runway are hidden, and what stands outside the building's own doors (it has its
-    ///   own ground with roads, tanks and vehicles: what lies outside its interior)
-    /// - the terrain and the building's ground get the surface color at the site, read from the body's map (its scaled
-    ///   space texture), on a grey version of the grass texture
+    /// - the KSC's buildings are hidden except the launch pad (VAB) or the runway (SPH), and so are the tanks and vehicles
+    ///   outside the building's own doors (what lies outside its interior); its roads stay
+    /// - the terrain and the grass of the building's ground and of the pad or runway get the surface color at the site,
+    ///   read from the body's map (its scaled space texture), on grey versions of the grass textures
     /// - airless bodies get no sky box and no fog (KSP's star field shows), other bodies with an atmosphere a sky and fog
     ///   tinted with the ground color; the home world keeps its sky
     /// It follows the launch site chosen in the editor; for the KSC's own sites the scenery stays as it is.
@@ -24,8 +24,9 @@ namespace KerbalKonstructs.Core
         // closer to the KSC than this a site shows the KSC
         private const double kscRange = 5000d;
         private const int sampleWidth = 1024;
-        private static Texture2D greyTerrain;
-        private static Texture greyTerrainSource;
+        private static readonly string[] grassTextures = { "_NearGrassTexture", "_MidGrassTexture", "_FarGrassTexture" };
+        private static readonly Dictionary<Texture, Texture2D> greyTextures = new Dictionary<Texture, Texture2D>();
+        private static readonly Dictionary<Texture, Color> textureMeans = new Dictionary<Texture, Color>();
 
         private string shownSite;
         private Transform root;
@@ -35,6 +36,8 @@ namespace KerbalKonstructs.Core
         private readonly List<GameObject> hidden = new List<GameObject>();
         private readonly List<Renderer> switchedOff = new List<Renderer>();
         private readonly Dictionary<Renderer, Material[]> grounds = new Dictionary<Renderer, Material[]>();
+        private readonly Dictionary<Material, Material> groundCopies = new Dictionary<Material, Material>();
+        private Color groundColor;
         private Renderer terrain;
         private Material terrainMaterial;
         private Material terrainCopy;
@@ -98,10 +101,9 @@ namespace KerbalKonstructs.Core
                 {
                     foreach (Transform facility in child)
                     {
-                        if (facility.gameObject.activeSelf)
+                        if (facility.gameObject.activeSelf && !Kept(facility.name))
                         {
-                            facility.gameObject.SetActive(false);
-                            hidden.Add(facility.gameObject);
+                            HideExceptRoads(facility);
                         }
                     }
                 }
@@ -109,6 +111,7 @@ namespace KerbalKonstructs.Core
 
             LaunchSiteTreePosition(site, out double latitude, out double longitude);
             Color ground = SurfaceColor(site.body, latitude, longitude);
+            groundColor = new Color(Mathf.Clamp01(ground.r * 2f), Mathf.Clamp01(ground.g * 2f), Mathf.Clamp01(ground.b * 2f), 1f);
             foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
             {
                 if (renderer.name.Equals("ksc_terrain", StringComparison.OrdinalIgnoreCase))
@@ -116,13 +119,13 @@ namespace KerbalKonstructs.Core
                     terrain = renderer;
                     terrainMaterial = renderer.sharedMaterial;
                     terrainCopy = new Material(terrainMaterial);
-                    Texture grey = GreyTerrain(terrainMaterial.mainTexture);
+                    Texture grey = GreyTexture(terrainMaterial.mainTexture);
                     if (grey != null)
                     {
                         terrainCopy.mainTexture = grey;
                     }
                     // the grey texture averages 0.5
-                    terrainCopy.color = new Color(Mathf.Clamp01(ground.r * 2f), Mathf.Clamp01(ground.g * 2f), Mathf.Clamp01(ground.b * 2f), 1f);
+                    terrainCopy.color = groundColor;
                     renderer.sharedMaterial = terrainCopy;
                     break;
                 }
@@ -130,6 +133,14 @@ namespace KerbalKonstructs.Core
             if (terrainCopy != null)
             {
                 ShowBuildingOutside(terrainCopy);
+                // the kept pad or runway: its grass gets the site's ground
+                foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(false))
+                {
+                    if (renderer != terrain && renderer.enabled)
+                    {
+                        ReplaceGround(renderer, terrainCopy);
+                    }
+                }
             }
 
             fog = RenderSettings.fog;
@@ -159,6 +170,10 @@ namespace KerbalKonstructs.Core
                 RenderSettings.fogColor = Color.Lerp(fogColor, Brightest(ground), 0.6f);
             }
             Log.Normal("Outside the " + EditorDriver.editorFacility + ": " + site.LaunchSiteName + " on " + site.body.name + ", ground " + ground + ", " + hidden.Count + " KSC facilities hidden, " + switchedOff.Count + " objects outside the building switched off, " + grounds.Count + " grounds");
+            if (switchedOff.Count > 0)
+            {
+                Log.Normal("Switched off outside the " + EditorDriver.editorFacility + ": " + string.Join(", ", switchedOff.ConvertAll(r => r.name + " (" + r.sharedMaterial?.name + ")").ToArray()));
+            }
         }
 
 
@@ -205,24 +220,142 @@ namespace KerbalKonstructs.Core
                 {
                     continue;
                 }
-                if (renderer.sharedMaterial != null && renderer.sharedMaterial.shader.name.Contains("Diffuse Ground KSC"))
+                if (ReplaceGround(renderer, ground) || IsRoad(renderer))
                 {
-                    // all its materials: grass, asphalt, markings and the crawlerway are parts of the same ground mesh
-                    Material[] materials = renderer.sharedMaterials;
-                    grounds[renderer] = materials;
-                    Material[] site = new Material[materials.Length];
-                    for (int i = 0; i < site.Length; i++)
-                    {
-                        site[i] = ground;
-                    }
-                    renderer.sharedMaterials = site;
+                    continue;
                 }
-                else if (!interior.Contains(renderer.bounds.center))
+                if (!interior.Contains(renderer.bounds.center))
                 {
                     renderer.enabled = false;
                     switchedOff.Add(renderer);
                 }
             }
+        }
+
+
+        /// <summary>
+        /// A renderer with KSP's ground shader (grass blended with tarmac): its grass gets the site's ground, its tarmac
+        /// (roads, the pad's concrete) stays. Materials without the grass textures get the terrain's material
+        /// </summary>
+        private bool ReplaceGround(Renderer renderer, Material fallback)
+        {
+            if (grounds.ContainsKey(renderer) || renderer is ParticleSystemRenderer)
+            {
+                return false;
+            }
+            Material[] materials = renderer.sharedMaterials;
+            bool isGround = false;
+            foreach (Material material in materials)
+            {
+                isGround |= material != null && material.shader != null && material.shader.name.Contains("Diffuse Ground KSC");
+            }
+            if (!isGround)
+            {
+                return false;
+            }
+            Material[] site = new Material[materials.Length];
+            for (int i = 0; i < site.Length; i++)
+            {
+                site[i] = GroundCopy(materials[i], fallback);
+            }
+            grounds[renderer] = materials;
+            renderer.sharedMaterials = site;
+            return true;
+        }
+
+
+        private Material GroundCopy(Material material, Material fallback)
+        {
+            if (material == null || material.shader == null || !material.shader.name.Contains("Diffuse Ground KSC") || !material.HasProperty("_GrassColor"))
+            {
+                return material != null && material.shader != null && material.shader.name.Contains("Diffuse Ground KSC") ? fallback : material;
+            }
+            if (groundCopies.TryGetValue(material, out Material copy))
+            {
+                return copy;
+            }
+            copy = new Material(material);
+            // KSP's ground shader does not draw its grass color like the terrain's diffuse shader: at the KSC the grass
+            // of the grounds looks like the terrain, which gives the scale between the two
+            Color original = material.GetColor("_GrassColor");
+            Color grass = Mean(material.HasProperty("_NearGrassTexture") ? material.GetTexture("_NearGrassTexture") : null) * original;
+            Color terrainColor = Mean(terrainMaterial?.mainTexture) * (terrainMaterial != null && terrainMaterial.HasProperty("_Color") ? terrainMaterial.color : Color.white);
+            float scale = terrainColor.grayscale / Mathf.Max(grass.grayscale, 0.01f);
+            Color color = groundColor * scale;
+            color.a = original.a;
+            Log.Normal("Ground " + material.name + ": grass color " + original + " -> " + color + " (scale " + scale + ")");
+            foreach (string property in grassTextures)
+            {
+                if (copy.HasProperty(property))
+                {
+                    Texture grey = GreyTexture(copy.GetTexture(property));
+                    if (grey != null)
+                    {
+                        copy.SetTexture(property, grey);
+                    }
+                }
+            }
+            copy.SetColor("_GrassColor", color);
+            groundCopies[material] = copy;
+            return copy;
+        }
+
+
+        private static bool IsRoad(Renderer renderer)
+        {
+            return IsRoad(renderer.name + " " + renderer.sharedMaterial?.name);
+        }
+
+
+        private static bool IsRoad(string name)
+        {
+            name = name.ToLowerInvariant();
+            return name.Contains("crawler") || name.Contains("road");
+        }
+
+
+        /// <summary>
+        /// Hides a KSC facility but its roads (the crawlerway to the pad is part of the VAB's)
+        /// </summary>
+        private void HideExceptRoads(Transform part)
+        {
+            if (IsRoad(part.name))
+            {
+                return;
+            }
+            bool hasRoad = false;
+            foreach (Renderer renderer in part.GetComponentsInChildren<Renderer>(false))
+            {
+                hasRoad |= IsRoad(renderer) || IsRoad(renderer.transform.name);
+            }
+            if (!hasRoad)
+            {
+                part.gameObject.SetActive(false);
+                hidden.Add(part.gameObject);
+                return;
+            }
+            Renderer own = part.GetComponent<Renderer>();
+            if (own != null && own.enabled && !IsRoad(own))
+            {
+                own.enabled = false;
+                switchedOff.Add(own);
+            }
+            foreach (Transform child in part)
+            {
+                if (child.gameObject.activeSelf)
+                {
+                    HideExceptRoads(child);
+                }
+            }
+        }
+
+
+        /// <summary>
+        /// The KSC facility kept outside the building: the VAB's launch pad, the SPH's runway
+        /// </summary>
+        private static bool Kept(string facility)
+        {
+            return EditorDriver.editorFacility == EditorFacility.SPH ? facility.Contains("Runway") : facility.Contains("LaunchPad");
         }
 
 
@@ -249,6 +382,11 @@ namespace KerbalKonstructs.Core
                 }
             }
             grounds.Clear();
+            foreach (Material copy in groundCopies.Values)
+            {
+                Destroy(copy);
+            }
+            groundCopies.Clear();
             foreach (GameObject facility in hidden)
             {
                 if (facility != null)
@@ -388,17 +526,34 @@ namespace KerbalKonstructs.Core
 
 
         /// <summary>
-        /// A grey version of the terrain's grass texture (averaging 0.5), to be tinted with the site's ground color
+        /// The average color of a texture (white if it has none)
         /// </summary>
-        private static Texture GreyTerrain(Texture source)
+        private static Color Mean(Texture texture)
+        {
+            if (texture == null)
+            {
+                return Color.white;
+            }
+            if (!textureMeans.ContainsKey(texture))
+            {
+                GreyTexture(texture);
+            }
+            return textureMeans.TryGetValue(texture, out Color mean) ? mean : Color.white;
+        }
+
+
+        /// <summary>
+        /// A grey version of a grass texture (averaging 0.5), to be tinted with the site's ground color
+        /// </summary>
+        private static Texture GreyTexture(Texture source)
         {
             if (source == null)
             {
                 return null;
             }
-            if (greyTerrain != null && greyTerrainSource == source)
+            if (greyTextures.TryGetValue(source, out Texture2D cached) && cached != null)
             {
-                return greyTerrain;
+                return cached;
             }
             int width = Mathf.Min(source.width, 1024);
             int height = Mathf.Min(source.height, 1024);
@@ -412,25 +567,25 @@ namespace KerbalKonstructs.Core
                 grey.ReadPixels(new Rect(0, 0, width, height), 0, 0);
                 Color[] pixels = grey.GetPixels();
                 float total = 0f;
+                Color sum = Color.clear;
                 for (int i = 0; i < pixels.Length; i++)
                 {
                     total += pixels[i].grayscale;
+                    sum += pixels[i];
                 }
+                Color mean = sum / Mathf.Max(pixels.Length, 1);
+                mean.a = 1f;
+                textureMeans[source] = mean;
                 float scale = 0.5f / Mathf.Max(total / pixels.Length, 0.01f);
                 for (int i = 0; i < pixels.Length; i++)
                 {
                     float value = Mathf.Clamp01(pixels[i].grayscale * scale);
-                    pixels[i] = new Color(value, value, value, 1f);
+                    pixels[i] = new Color(value, value, value, pixels[i].a);
                 }
                 grey.SetPixels(pixels);
                 grey.wrapMode = TextureWrapMode.Repeat;
                 grey.Apply(true);
-                if (greyTerrain != null)
-                {
-                    Destroy(greyTerrain);
-                }
-                greyTerrain = grey;
-                greyTerrainSource = source;
+                greyTextures[source] = grey;
                 return grey;
             }
             finally
