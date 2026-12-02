@@ -45,7 +45,12 @@ namespace KerbalKonstructs.UI2
             {
                 return SpaceCenterRole.None;
             }
-            return string.IsNullOrEmpty(instance.KSCRole) ? role.title + " (facility)" : role.title;
+            if (string.IsNullOrEmpty(instance.KSCRole))
+            {
+                SpaceCenterRole.AutomaticRole(instance, out string source);
+                return role.title + " (" + source + ")";
+            }
+            return role.title;
         }
 
 
@@ -94,14 +99,15 @@ namespace KerbalKonstructs.UI2
             List<DialogGUIBase> list = new List<DialogGUIBase>();
             list.Add(new DialogGUIContentSizer(ContentSizeFitter.FitMode.Unconstrained, ContentSizeFitter.FitMode.PreferredSize, true));
             list.Add(RoleButton(SpaceCenterRole.None, SpaceCenterRole.None, "Not a KSC building"));
-            string legacy = staticInstance != null ? SpaceCenterRole.LegacyRole(staticInstance) : null;
-            if (legacy != null)
+            string source = "";
+            string automatic = staticInstance != null ? SpaceCenterRole.AutomaticRole(staticInstance, out source) : null;
+            if (automatic != null)
             {
-                list.Add(RoleButton(null, "From the facility (" + SpaceCenterRole.Get(legacy).title + ")", "Use the building of the static's facility type"));
+                list.Add(RoleButton(null, "Automatic: " + SpaceCenterRole.Get(automatic).title + " (" + source + ")", "The role from the static's " + source));
             }
             foreach (SpaceCenterRole.Role role in SpaceCenterRole.roles)
             {
-                list.Add(RoleButton(role.name, role.title, "Clicking the static in the Space Center enters the " + role.title));
+                list.Add(RoleButton(role.name, role.title, role.IsLaunchSite ? "Clicking the static in the Space Center launches from its launch site" : "Clicking the static in the Space Center enters the " + role.title));
             }
             var layout = new DialogGUIVerticalLayout(10, 100, 4, new RectOffset(4, 20, 4, 4), TextAnchor.UpperLeft, list.ToArray());
             content.Add(new DialogGUIScrollList(new Vector2(WindowWidth - 20f, Mathf.Min(320f, 30f * (list.Count - 1) + 10f)), false, true, layout));

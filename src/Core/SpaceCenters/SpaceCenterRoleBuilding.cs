@@ -38,6 +38,7 @@ namespace KerbalKonstructs.Core
         private bool pickerHover;
         private bool highlighted;
         private bool tooltipWarned;
+        private bool loggedHover;
         private bool tapping;
         private bool tapped;
 
@@ -164,6 +165,22 @@ namespace KerbalKonstructs.Core
                 Log.UserWarning("No KSC building found for the role " + role.name + " of " + staticInstance?.model?.name);
                 return;
             }
+            if (role.IsLaunchSite)
+            {
+                // KSP's launch dialog launches from the editors' default site: this static's site
+                KKLaunchSite site = SpaceCenterRole.LaunchSiteOf(staticInstance, role);
+                if (site == null)
+                {
+                    MiscUtils.HUDMessage("No launch site at this " + role.title.ToLower(), 10, 2);
+                    return;
+                }
+                if (!site.isOpen)
+                {
+                    MiscUtils.HUDMessage(site.LaunchSiteName + " is closed", 10, 2);
+                    return;
+                }
+                LaunchSiteManager.setLaunchSite(site);
+            }
             Highlight(false);
             Log.Normal("Entering " + role.title + " from " + staticInstance?.model?.name + " (" + staticInstance?.Group + ")");
             // like a click on KSP's building (at a site on another body BuildingLeftClickPatch sets it up first)
@@ -204,6 +221,11 @@ namespace KerbalKonstructs.Core
             }
             if (on && withTooltip)
             {
+                if (!loggedHover)
+                {
+                    loggedHover = true;
+                    Log.Normal("Hovering " + staticInstance?.model?.name + " (" + staticInstance?.Group + "), KSC building role " + role.name);
+                }
                 SpawnTooltip();
             }
             else

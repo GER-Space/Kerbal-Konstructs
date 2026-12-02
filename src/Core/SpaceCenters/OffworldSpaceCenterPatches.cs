@@ -461,7 +461,7 @@ namespace KerbalKonstructs.Core
             float nearest = float.MaxValue;
             foreach (SpaceCenterRoleBuilding candidate in SpaceCenterRoleBuilding.all)
             {
-                if (candidate == null || !candidate.isActiveAndEnabled || candidate.role == null || !candidate.role.buildingType.IsInstanceOfType(stock))
+                if (candidate == null || !candidate.isActiveAndEnabled || candidate.role == null || !candidate.role.Matches(stock))
                 {
                     continue;
                 }
