@@ -613,14 +613,7 @@ namespace KerbalKonstructs.UI2
             if (selectedDecalPrevious == selectedDecal)
                 selectedDecalPrevious = null;
 
-            selectedDecal.gameObject.transform.parent = null;
-            selectedDecal.mapDecal.transform.parent = null;
-            selectedDecal.gameObject.DestroyGameObject();
-
-            selectedDecal.CelestialBody.pqsController.RebuildSphere();
-
-            DecalsDatabase.DeleteMapDecalInstance(selectedDecal);
-            DecalsDatabase.deletedMapDecals.Add(selectedDecal);
+            MapDecalUtils.DeleteDecal(selectedDecal);
 
             this.Close();
         }
