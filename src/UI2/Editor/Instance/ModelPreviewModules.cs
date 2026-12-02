@@ -1,4 +1,5 @@
 using KerbalKonstructs.Core;
+using KerbalKonstructs.UI;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,9 +12,8 @@ namespace KerbalKonstructs.UI2
     /// preview copy of the model (see ModelPreviewRenderer).
     /// The real modules need a placed static (its body, position and group), so they can't run on a
     /// preview. This does the same material changes from the module settings in the model config.
-    /// The grass gets the terrain color under the active vessel (SampleVesselTerrain), so the preview shows
-    /// how the model would look placed there; without a vessel on a body with terrain, the default grass
-    /// color. Tiling that depends on the static's scale is left out.
+    /// The grass gets the terrain color at the group center new statics spawn at (SampleGroupTerrain), so the
+    /// preview shows how the model would look placed there; without such a group center, the default grass color. Tiling that depends on the static's scale is left out.
     /// All materials it changes are copies; they are returned in createdMaterials so the caller can
     /// destroy them with the preview.
     /// </summary>
@@ -22,38 +22,49 @@ namespace KerbalKonstructs.UI2
         private static readonly string[] seperators = new string[] { ",", ";" };
 
 
-        // the last sample: the vessel stands (landed) while statics are spawned, so it is sampled once there
-        private static CelestialBody sampledBody;
-        private static double sampledLatitude = double.NaN, sampledLongitude = double.NaN;
+        // the last sample (group center and where it stood, in the terrain's frame)
+        private static GroupCenter sampledGroup;
+        private static Vector3d sampledPosition;
         private static Color? sampledColor;
 
         /// <summary>
-        /// The terrain color under the active vessel (flight scene, body with terrain), as the terrain shows it
-        /// (KKTerrainShader.AdjustTerrainColor), or null. Sampled again only when the vessel stands somewhere else.
+        /// The terrain color at the group center new statics spawn at (the active group, else the closest local group,
+        /// as ModelList.SpawnModel chooses it), as the terrain shows it (KKTerrainShader.AdjustTerrainColor), or null
+        /// without one. Sampled again only when that group center stands somewhere else.
         /// </summary>
-        internal static Color? SampleVesselTerrain()
+        internal static Color? SampleGroupTerrain()
         {
-            if (!HighLogic.LoadedSceneIsFlight)
+            if (!HighLogic.LoadedSceneIsFlight || FlightGlobals.ActiveVessel == null)
             {
                 return null;
             }
-            Vessel vessel = FlightGlobals.ActiveVessel;
-            CelestialBody body = (vessel != null) ? vessel.mainBody : null;
+            StaticsEditorGUI.ResetLocalGroupList();
+            GroupCenter center = StaticsEditorGUI.GetCloesedCenter(FlightGlobals.ActiveVessel.transform.position);
+            if (center == null || center.gameObject == null)
+            {
+                return null;
+            }
+            CelestialBody body = center.CelestialBody;
             if (body == null || body.pqsController == null)
             {
                 return null;
             }
-            // within about a meter of the last sample: the same color
-            if (body == sampledBody && Math.Abs(vessel.latitude - sampledLatitude) < 1e-5 && Math.Abs(vessel.longitude - sampledLongitude) < 1e-5)
+            // the group center's transform in the terrain's frame, as KKTerrain samples a placed static (it may have been
+            // moved in the group editor); the latitude / longitude of its world position if it isn't below the terrain
+            Vector3d position;
+            if (!KKTerrainShader.TryGetPlanetFramePosition(center.gameObject.transform, body.pqsController.transform, out position))
+            {
+                Vector3d worldPosition = center.gameObject.transform.position;
+                position = body.GetRelSurfaceNVector(body.GetLatitude(worldPosition), body.GetLongitude(worldPosition)) * body.Radius;
+            }
+            // within a meter of the last sample: the same color
+            if (center == sampledGroup && (position - sampledPosition).magnitude < 1d)
             {
                 return sampledColor;
             }
-            sampledBody = body;
-            sampledLatitude = vessel.latitude;
-            sampledLongitude = vessel.longitude;
+            sampledGroup = center;
+            sampledPosition = position;
             sampledColor = null;
-            // the direction from the body's center in the terrain's frame, as GrassColorUtils.GetSurfaceColorPQS does
-            Vector3d position = body.GetRelSurfaceNVector(vessel.latitude, vessel.longitude) * body.Radius;
             Color sample;
             if (KKTerrainShader.TrySampleTerrain(body, position, out sample))
             {
@@ -89,7 +100,7 @@ namespace KerbalKonstructs.UI2
                             ApplyAdvancedTextures(module.moduleFields, previewMeshes, ownMaterials, createdMaterials);
                             break;
                         case "GrassColor2":
-                        // the preview shows the grass with GrassColor2's shader, tinted like the terrain under the vessel
+                        // the preview shows the grass with GrassColor2's shader, tinted like the terrain at the group center
                         case "KKTerrain":
                             // a model that always uses its own grass color (overwrite_color = true) keeps it
                             bool ownColor = module.moduleClassname == "KKTerrain" && GetBool(module.moduleFields, "overwrite_color", false);

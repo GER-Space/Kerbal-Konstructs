@@ -11,7 +11,7 @@ namespace KerbalKonstructs.UI2
     /// The previews are mesh-only copies of the model prefabs (no scripts, no colliders) on their
     /// own layer, seen only by this renderer's camera. They are only active while being rendered.
     /// The look of AdvancedTextures and GrassColor modules is applied to them (ModelPreviewModules), the grass
-    /// tinted like the terrain under the active vessel.
+    /// tinted like the terrain at the group center new statics spawn at.
     /// </summary>
     internal class ModelPreviewRenderer : MonoBehaviour
     {
@@ -128,8 +128,8 @@ namespace KerbalKonstructs.UI2
         /// </summary>
         internal void SetModels(IList<StaticModel> models)
         {
-            // the grass of the previews looks like the terrain under the (landed) active vessel
-            Color? terrainColor = ModelPreviewModules.SampleVesselTerrain();
+            // the grass of the previews looks like the terrain at the group center new statics spawn at
+            Color? terrainColor = ModelPreviewModules.SampleGroupTerrain();
             for (int i = 0; i < previews.Length; i++)
             {
                 if (previews[i] != null)
