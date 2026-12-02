@@ -13,6 +13,7 @@ namespace KerbalKonstructs.Core
     /// - hovering it lights its rim like KSP's buildings, shows the building's name in the scene's top bar and KSP's
     ///   tooltip with the building's name and description,
     /// - a short click (a tap, not a drag of the camera) enters the building: KSP's building of the role handles it.
+    /// - a launch pad or runway of a closed launch site lights red, a click opens the base manager to open it.
     /// The rim light is set with a property block, the static's materials are not changed.
     /// </summary>
     internal class SpaceCenterRoleBuilding : MonoBehaviour, ITooltipController
@@ -21,6 +22,9 @@ namespace KerbalKonstructs.Core
         private const float tapTime = 0.5f;
         private const ControlTypes facilityLock = ControlTypes.KSC_FACILITIES;
         private const ControlTypes tooltipLock = ControlTypes.KSC_FACILITIES | ControlTypes.KSC_UI;
+
+        // a closed launch site
+        private static readonly Color closedColor = new Color(0.9f, 0.4f, 0.4f);
 
         private static readonly int rimColorID = Shader.PropertyToID("_RimColor");
         private static readonly int rimFalloffID = Shader.PropertyToID("_RimFalloff");
@@ -176,7 +180,10 @@ namespace KerbalKonstructs.Core
                 }
                 if (!site.isOpen)
                 {
-                    MiscUtils.HUDMessage(site.LaunchSiteName + " is closed", 10, 2);
+                    // the base manager opens (buys) it
+                    Highlight(false);
+                    UI2.BaseManager.selectedSite = site;
+                    UI2.BaseManager.Open();
                     return;
                 }
                 LaunchSiteManager.setLaunchSite(site);
@@ -191,6 +198,7 @@ namespace KerbalKonstructs.Core
         private void Highlight(bool on, bool withTooltip = false)
         {
             highlighted = on;
+            Color color = IsClosedSite() ? closedColor : SpaceCenterBuilding.highlightColor;
             if (block == null)
             {
                 block = new MaterialPropertyBlock();
@@ -206,7 +214,7 @@ namespace KerbalKonstructs.Core
                     block.Clear();
                     renderer.GetPropertyBlock(block);
                     block.SetFloat(rimFalloffID, SpaceCenterBuilding.highlightRimFalloff);
-                    block.SetColor(rimColorID, SpaceCenterBuilding.highlightColor);
+                    block.SetColor(rimColorID, color);
                     renderer.SetPropertyBlock(block);
                 }
                 else
@@ -232,6 +240,20 @@ namespace KerbalKonstructs.Core
             {
                 DespawnTooltip();
             }
+        }
+
+
+        /// <summary>
+        /// A launch pad or runway whose launch site is closed (career: not bought yet)
+        /// </summary>
+        private bool IsClosedSite()
+        {
+            if (role == null || !role.IsLaunchSite)
+            {
+                return false;
+            }
+            KKLaunchSite site = SpaceCenterRole.LaunchSiteOf(staticInstance, role);
+            return site != null && !site.isOpen;
         }
 
 
