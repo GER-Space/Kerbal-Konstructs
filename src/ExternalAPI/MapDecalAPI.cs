@@ -64,7 +64,8 @@ namespace KerbalKonstructs
 
         /// <summary>
         /// Removes a map decal from the terrain. Returns false when there is no decal with that name.
-        /// A decal from a config file is removed from its file at the next "Save All" in the editor.
+        /// A decal from a config file is taken out of its file right away (PlaceMapDecal writes it right away too);
+        /// save-game decals are saved with the game.
         /// </summary>
         public static bool RemoveMapDecal(string name)
         {
@@ -75,6 +76,7 @@ namespace KerbalKonstructs
                 return false;
             }
             MapDecalUtils.DeleteDecal(decal);
+            ConfigParser.RemoveMapDecalFromFile(decal);
             return true;
         }
 
