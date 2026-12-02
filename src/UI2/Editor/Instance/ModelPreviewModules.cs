@@ -22,9 +22,14 @@ namespace KerbalKonstructs.UI2
         private static readonly string[] seperators = new string[] { ",", ";" };
 
 
+        // the last sample: the vessel stands (landed) while statics are spawned, so it is sampled once there
+        private static CelestialBody sampledBody;
+        private static double sampledLatitude = double.NaN, sampledLongitude = double.NaN;
+        private static Color? sampledColor;
+
         /// <summary>
         /// The terrain color under the active vessel (flight scene, body with terrain), as the terrain shows it
-        /// (KKTerrainShader.AdjustTerrainColor), or null. Sampled once per page of previews.
+        /// (KKTerrainShader.AdjustTerrainColor), or null. Sampled again only when the vessel stands somewhere else.
         /// </summary>
         internal static Color? SampleVesselTerrain()
         {
@@ -38,14 +43,23 @@ namespace KerbalKonstructs.UI2
             {
                 return null;
             }
+            // within about a meter of the last sample: the same color
+            if (body == sampledBody && Math.Abs(vessel.latitude - sampledLatitude) < 1e-5 && Math.Abs(vessel.longitude - sampledLongitude) < 1e-5)
+            {
+                return sampledColor;
+            }
+            sampledBody = body;
+            sampledLatitude = vessel.latitude;
+            sampledLongitude = vessel.longitude;
+            sampledColor = null;
             // the direction from the body's center in the terrain's frame, as GrassColorUtils.GetSurfaceColorPQS does
             Vector3d position = body.GetRelSurfaceNVector(vessel.latitude, vessel.longitude) * body.Radius;
             Color sample;
-            if (!KKTerrainShader.TrySampleTerrain(body, position, out sample))
+            if (KKTerrainShader.TrySampleTerrain(body, position, out sample))
             {
-                return null;
+                sampledColor = KKTerrainShader.AdjustTerrainColor(body, sample);
             }
-            return KKTerrainShader.AdjustTerrainColor(body, sample);
+            return sampledColor;
         }
 
 

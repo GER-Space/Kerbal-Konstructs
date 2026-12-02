@@ -128,7 +128,7 @@ namespace KerbalKonstructs.UI2
         /// </summary>
         internal void SetModels(IList<StaticModel> models)
         {
-            // the grass of the previews looks like the terrain under the active vessel
+            // the grass of the previews looks like the terrain under the (landed) active vessel
             Color? terrainColor = ModelPreviewModules.SampleVesselTerrain();
             for (int i = 0; i < previews.Length; i++)
             {
