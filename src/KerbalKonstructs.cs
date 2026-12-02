@@ -245,7 +245,7 @@ namespace KerbalKonstructs
 
 
 
-            ScExtention.TuneFacilities();
+            // KSP's GetFacility and FindVesselsLandedAt are replaced by Harmony patches (GetFacilityPatch, FindVesselsLandedAtPatch)
             LaunchSiteChecks.PrepareSystem();
 
 

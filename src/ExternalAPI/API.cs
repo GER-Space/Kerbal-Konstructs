@@ -417,6 +417,16 @@ namespace KerbalKonstructs
             KerbalKonstructs.instance.SaveObjects();
         }
 
+        /// <summary>
+        /// Adds a check to the tests KSP runs before a launch from the VAB or SPH. The function is called with the
+        /// name of the launch site for every launch and returns the test to add (or null for none).
+        /// Same as CustomPreLaunchChecks.CPLC.RegisterCheck, which stays for mods built against the old DLL.
+        /// </summary>
+        public static void RegisterPreLaunchCheck(Func<string, PreFlightTests.IPreFlightTest> check)
+        {
+            CustomPreLaunchChecks.CPLC.RegisterCheck(check);
+        }
+
         public static void RegisterOnBuildingSpawned(Action<GameObject> action)
         {
             OnBuildingSpawned += action;

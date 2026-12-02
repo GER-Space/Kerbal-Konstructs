@@ -1,4 +1,5 @@
 ﻿using CustomPreLaunchChecks;
+using HarmonyLib;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -10,27 +11,12 @@ namespace KerbalKonstructs.Core
 {
     internal class LaunchSiteChecks
     {
-        internal static AsmUtils.Detour findVesselDetour;
-        internal static AsmUtils.Detour findVesselDetour2;
-
+        /// <summary>
+        /// Registers KK's own pre-launch checks. KSP's FindVesselsLandedAt is replaced by the Harmony patches
+        /// at the end of this file (FindVesselsLandedAtPatch, FindVesselsLandedAtListPatch).
+        /// </summary>
         internal static void PrepareSystem()
         {
-
-            MethodBase oldFindVesselFunction = typeof(ShipConstruction).GetMethods(BindingFlags.Static | BindingFlags.Public)
-                .Where(mi => mi.Name == "FindVesselsLandedAt" && mi.GetParameters().Length == 6).FirstOrDefault();
-            MethodBase newFindVesselFunction = typeof(LaunchSiteChecks).GetMethod("FindVesselsLandedAtKK", BindingFlags.Static | BindingFlags.Public);
-
-            findVesselDetour = new AsmUtils.Detour(oldFindVesselFunction, newFindVesselFunction);
-            findVesselDetour.Install();
-
-            MethodBase oldFindVesselFunction2 = typeof(ShipConstruction).GetMethods(BindingFlags.Static | BindingFlags.Public)
-                .Where(mi => mi.Name == "FindVesselsLandedAt" && mi.GetParameters().Length == 2).FirstOrDefault();
-            MethodBase newFindVesselFunction2 = typeof(LaunchSiteChecks).GetMethod("FindVesselsLandedAt2", BindingFlags.Static | BindingFlags.Public);
-
-            findVesselDetour2 = new AsmUtils.Detour(oldFindVesselFunction2, newFindVesselFunction2);
-            findVesselDetour2.Install();
-
-
             CPLC.RegisterCheck(GetSizeCheck);
             CPLC.RegisterCheck(GetMassCheck);
             CPLC.RegisterCheck(GetPartCheck);
@@ -466,6 +452,48 @@ namespace KerbalKonstructs.Core
             deltaLon = Math.Min(0.2, deltaLon);
 
             return new Vector2d(deltaLon, deltaLat);
+        }
+    }
+
+
+    /// <summary>
+    /// KSP's ShipConstruction.FindVesselsLandedAt (the overload with the out parameters) only knows the stock sites:
+    /// replaced by LaunchSiteChecks.FindVesselsLandedAtKK, which finds vessels on KK's launch sites too.
+    /// </summary>
+    [HarmonyPatch]
+    internal static class FindVesselsLandedAtPatch
+    {
+        static MethodBase TargetMethod()
+        {
+            return typeof(ShipConstruction).GetMethods(BindingFlags.Static | BindingFlags.Public)
+                .FirstOrDefault(mi => mi.Name == "FindVesselsLandedAt" && mi.GetParameters().Length == 6);
+        }
+
+        static bool Prefix(FlightState __0, string __1, ref int __2, ref string __3, ref int __4, ref VesselType __5)
+        {
+            LaunchSiteChecks.FindVesselsLandedAtKK(__0, __1, out __2, out __3, out __4, out __5);
+            return false;
+        }
+    }
+
+
+    /// <summary>
+    /// KSP's ShipConstruction.FindVesselsLandedAt (the overload returning the list) only knows the stock sites:
+    /// replaced by LaunchSiteChecks.FindVesselsLandedAt2, which finds vessels on KK's launch sites too.
+    /// </summary>
+    [HarmonyPatch]
+    internal static class FindVesselsLandedAtListPatch
+    {
+        static MethodBase TargetMethod()
+        {
+            return typeof(ShipConstruction).GetMethods(BindingFlags.Static | BindingFlags.Public)
+                .FirstOrDefault(mi => mi.Name == "FindVesselsLandedAt" && mi.GetParameters().Length == 2);
+        }
+
+        static bool Prefix(FlightState __0, string __1, ref List<ProtoVessel> __result)
+        {
+            __result = LaunchSiteChecks.FindVesselsLandedAt2(__0, __1);
+            return false;
         }
     }
 }
