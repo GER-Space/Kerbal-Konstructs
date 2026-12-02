@@ -18,7 +18,8 @@
 		<DefineConstants>DEBUG</DefineConstants>
 		<ErrorReport>prompt</ErrorReport>
 		<WarningLevel>4</WarningLevel>
-		<PlatformTarget>AnyCPU</PlatformTarget>
+		<!-- x64 like KerbalKonstructs.csproj, which it references (MSB3270 otherwise); KSP is 64 bit only -->
+		<PlatformTarget>x64</PlatformTarget>
 		<Optimize>true</Optimize>
 		<DebugType>pdbonly</DebugType>
 		<Prefer32Bit>false</Prefer32Bit>
