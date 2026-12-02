@@ -1,4 +1,5 @@
 using KerbalKonstructs.Core;
+using KerbalKonstructs.UI;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -10,8 +11,9 @@ namespace KerbalKonstructs.UI2
     /// Applies the look of a model's AdvancedTextures, GrassColor2 and KKTerrain modules to a
     /// preview copy of the model (see ModelPreviewRenderer).
     /// The real modules need a placed static (its body, position and group), so they can't run on a
-    /// preview. This does the same material changes from the module settings in the model config,
-    /// with the default grass color. Tiling that depends on the static's scale is left out.
+    /// preview. This does the same material changes from the module settings in the model config.
+    /// The grass gets the terrain color at the group center new statics spawn at (SampleGroupTerrain), so the
+    /// preview shows how the model would look placed there; without such a group center, the default grass color. Tiling that depends on the static's scale is left out.
     /// All materials it changes are copies; they are returned in createdMaterials so the caller can
     /// destroy them with the preview.
     /// </summary>
@@ -20,7 +22,59 @@ namespace KerbalKonstructs.UI2
         private static readonly string[] seperators = new string[] { ",", ";" };
 
 
-        internal static void Apply(StaticModel model, GameObject previewMeshes, List<Material> createdMaterials)
+        // the last sample (group center and where it stood, in the terrain's frame)
+        private static GroupCenter sampledGroup;
+        private static Vector3d sampledPosition;
+        private static Color? sampledColor;
+
+        /// <summary>
+        /// The terrain color at the group center new statics spawn at (the active group, else the closest local group,
+        /// as ModelList.SpawnModel chooses it), as the terrain shows it (KKTerrainShader.AdjustTerrainColor), or null
+        /// without one. Sampled again only when that group center stands somewhere else.
+        /// </summary>
+        internal static Color? SampleGroupTerrain()
+        {
+            if (!HighLogic.LoadedSceneIsFlight || FlightGlobals.ActiveVessel == null)
+            {
+                return null;
+            }
+            StaticsEditorGUI.ResetLocalGroupList();
+            GroupCenter center = StaticsEditorGUI.GetCloesedCenter(FlightGlobals.ActiveVessel.transform.position);
+            if (center == null || center.gameObject == null)
+            {
+                return null;
+            }
+            CelestialBody body = center.CelestialBody;
+            if (body == null || body.pqsController == null)
+            {
+                return null;
+            }
+            // the group center's transform in the terrain's frame, as KKTerrain samples a placed static (it may have been
+            // moved in the group editor); the latitude / longitude of its world position if it isn't below the terrain
+            Vector3d position;
+            if (!KKTerrainShader.TryGetPlanetFramePosition(center.gameObject.transform, body.pqsController.transform, out position))
+            {
+                Vector3d worldPosition = center.gameObject.transform.position;
+                position = body.GetRelSurfaceNVector(body.GetLatitude(worldPosition), body.GetLongitude(worldPosition)) * body.Radius;
+            }
+            // within a meter of the last sample: the same color
+            if (center == sampledGroup && (position - sampledPosition).magnitude < 1d)
+            {
+                return sampledColor;
+            }
+            sampledGroup = center;
+            sampledPosition = position;
+            sampledColor = null;
+            Color sample;
+            if (KKTerrainShader.TrySampleTerrain(body, position, out sample))
+            {
+                sampledColor = KKTerrainShader.AdjustTerrainColor(body, sample);
+            }
+            return sampledColor;
+        }
+
+
+        internal static void Apply(StaticModel model, GameObject previewMeshes, List<Material> createdMaterials, Color? terrainColor = null)
         {
             if (model == null || model.modules == null || previewMeshes == null)
             {
@@ -46,9 +100,11 @@ namespace KerbalKonstructs.UI2
                             ApplyAdvancedTextures(module.moduleFields, previewMeshes, ownMaterials, createdMaterials);
                             break;
                         case "GrassColor2":
-                        // off the planet there is no terrain to look like: the preview shows the grass as GrassColor2 does
+                        // the preview shows the grass with GrassColor2's shader, tinted like the terrain at the group center
                         case "KKTerrain":
-                            ApplyGrassColor2(model, module.moduleFields, previewMeshes, ownMaterials, createdMaterials);
+                            // a model that always uses its own grass color (overwrite_color = true) keeps it
+                            bool ownColor = module.moduleClassname == "KKTerrain" && GetBool(module.moduleFields, "overwrite_color", false);
+                            ApplyGrassColor2(model, module.moduleFields, previewMeshes, ownMaterials, createdMaterials, ownColor ? null : terrainColor);
                             break;
                     }
                 }
@@ -221,10 +277,36 @@ namespace KerbalKonstructs.UI2
         }
 
 
+        // average colors of grass textures (GrassColorTint)
+        private static readonly Dictionary<string, Color> averageColors = new Dictionary<string, Color>();
+
         /// <summary>
-        /// (like GrassColor2 with its default settings and the default grass color)
+        /// The grass color that makes the grass texture look like the terrain color: GrassColor2's shader multiplies the
+        /// texture by the grass color, so the terrain color divided by the texture's average color (as
+        /// GrassColorUtils.GetUnderGroundColor does for GrassColor2's "under ground color")
         /// </summary>
-        private static void ApplyGrassColor2(StaticModel model, Dictionary<string, string> fields, GameObject root, HashSet<Renderer> ownMaterials, List<Material> createdMaterials)
+        private static Color GrassColorTint(Color terrainColor, string grassTextureName)
+        {
+            Color average;
+            if (!averageColors.TryGetValue(grassTextureName, out average))
+            {
+                average = GrassColorUtils.GetAverageColor(grassTextureName);
+                averageColors[grassTextureName] = average;
+            }
+            if (average.r < 0.01f || average.g < 0.01f || average.b < 0.01f)
+            {
+                return new Color(terrainColor.r, terrainColor.g, terrainColor.b, 1f);
+            }
+            Color tint = terrainColor.DivideWith(average);
+            tint.a = 1f;
+            return tint;
+        }
+
+
+        /// <summary>
+        /// (like GrassColor2 with its default settings; the grass tinted like terrainColor, or the default grass color)
+        /// </summary>
+        private static void ApplyGrassColor2(StaticModel model, Dictionary<string, string> fields, GameObject root, HashSet<Renderer> ownMaterials, List<Material> createdMaterials, Color? terrainColor)
         {
             string grassMeshName = GetField(fields, "GrassMeshName", "Nix");
             Shader groundShader = KKTerrainShader.OldGroundShader;
@@ -262,10 +344,13 @@ namespace KerbalKonstructs.UI2
             Texture2D third = string.IsNullOrEmpty(thirdName) ? null : KKGraphics.GetTexture(thirdName);
             Texture2D fourth = string.IsNullOrEmpty(fourthName) ? null : KKGraphics.GetTexture(fourthName);
             Vector2 tarmacTiling = GetVector2(fields, "DefaultTarmacTiling", new Vector2(10, 10));
+            Color grassColor = terrainColor.HasValue
+                ? GrassColorTint(terrainColor.Value, GetField(fields, "DefaultFarGrassTexture", "BUILTIN:/terrain_grass00_new_detail"))
+                : GrassColor2.defaultColor;
 
             foreach (Material material in grassMaterials)
             {
-                material.SetColor("_GrassColor", GrassColor2.defaultColor);
+                material.SetColor("_GrassColor", grassColor);
                 material.SetColor("_TarmacColor", GetColor(fields, "DefaultTarmacColor", Color.white));
                 material.SetFloat("_NearGrassTiling", GetFloat(fields, "DefaultNearGrassTiling", 0.03f));
                 material.SetFloat("_FarGrassTiling", GetFloat(fields, "DefaultFarGrassTiling", 0.01f));
