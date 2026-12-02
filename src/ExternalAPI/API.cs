@@ -291,9 +291,6 @@ namespace KerbalKonstructs
         }
 
         /// <summary>
-        /// Copies all statics from a group to another group
-        /// </summary>
-        /// <summary>
         /// Copies the statics of a group into another group, with their facilities and launch sites
         /// (see the overload with launchSiteName for how copied launch sites are named and set up).
         /// </summary>
@@ -308,7 +305,9 @@ namespace KerbalKonstructs
         /// group, {body} its body (default "{site} ({group})"). A number is added when the name is taken.
         /// Copied launch sites start visible and open, free to open and worth nothing when closed, whatever the
         /// template's settings: a template may stay hidden, and the calling mod handles any cost.
-        /// inSavegame: the target group and the copies are stored in the save game instead of config files.
+        /// inSavegame: the target group and the copies are stored in the save game instead of config files. Only for a
+        /// target group that is in the save game already, or a new, empty one that has no config file yet (e.g. from
+        /// CreateGroup): a group from config files can't move into the save game (its file would load it a second time).
         /// </summary>
         public static bool CopyGroup(string toGroupName, string fromGroupName, string toBodyName, string fromBodyName, string launchSiteName, bool inSavegame)
         {
@@ -319,8 +318,13 @@ namespace KerbalKonstructs
             if (StaticDatabase.HasGroupCenter(toGroupNameB) && StaticDatabase.HasGroupCenter(fromGroupNameB))
             {
                 GroupCenter target = StaticDatabase.GetGroupCenter(toGroupNameB);
-                if (inSavegame)
+                if (inSavegame && !target.isInSavegame)
                 {
+                    if (target.isBuiltIn || target.configPath != null || target.childInstances.Count > 0)
+                    {
+                        Log.UserWarning($"API:CopyGroup: the group {toGroupName} is stored in config files and can't move into the save game; copy into a new group or one in the save game");
+                        return false;
+                    }
                     target.isInSavegame = true;
                 }
                 StaticsEditorGUI.SetActiveGroup(target);
