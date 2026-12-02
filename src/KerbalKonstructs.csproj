@@ -211,6 +211,7 @@
 	    <Compile Include="Modules\Career\CareerGroups.cs" />
 	    <Compile Include="Modules\Career\CareerMapDecals.cs" />
 		<Compile Include="UI2\Editor\Career\CareerEditor.cs" />
+		<Compile Include="UI2\Editor\Career\CareerLaunchSiteEditor.cs" />
 		<Compile Include="Modules\Career\CareerObjects.cs" />
 		<Compile Include="Modules\Career\CareerScenario.cs" />
 		<Compile Include="Modules\Career\CareerState.cs" />

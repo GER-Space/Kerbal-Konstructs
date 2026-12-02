@@ -94,7 +94,7 @@ namespace KerbalKonstructs.UI2
         /// <summary>
         /// "RocketPad at KSC2 on Kerbin"
         /// </summary>
-        private static string AutoDescription(LaunchSiteCategory siteCategory, string group, CelestialBody body)
+        internal static string AutoDescription(LaunchSiteCategory siteCategory, string group, CelestialBody body)
         {
             string bodyName = (body != null) ? body.bodyDisplayName.LocalizeRemoveGender() : "";
             return siteCategory.ToString() + " at " + group + " on " + bodyName;
@@ -128,36 +128,6 @@ namespace KerbalKonstructs.UI2
         }
 
 
-        // the category buttons: the map icons, white for the selected category, grey for the others (like the map icon toolbar)
-        private const float categoryButtonSize = 30f;
-        private static readonly Color categoryOffColor = new Color(0.45f, 0.45f, 0.45f, 0.6f);
-        private static readonly LaunchSiteCategory[] categories =
-        {
-            LaunchSiteCategory.RocketPad,
-            LaunchSiteCategory.Runway,
-            LaunchSiteCategory.Helipad,
-            LaunchSiteCategory.Waterlaunch,
-            LaunchSiteCategory.Other
-        };
-
-
-        /// <summary>
-        /// "Category:", the name of the selected category, then one map icon button per category
-        /// </summary>
-        private DialogGUIBase CategoryRow()
-        {
-            List<DialogGUIBase> row = new List<DialogGUIBase> { Label("Category:"), new DialogGUIFlexibleSpace(), GoldLabel(delegate { return category.ToString(); }), new DialogGUISpace(6f) };
-            foreach (LaunchSiteCategory thisCategory in categories)
-            {
-                LaunchSiteCategory value = thisCategory;
-                DialogGUIButton button = KKControls.IconToggle(Modules.MapIconTextures.ForCategory(value) as Texture2D, delegate { return category == value; }, delegate (bool on) { category = value; }, categoryButtonSize, Color.white, categoryOffColor);
-                button.tooltipText = value.ToString();
-                row.Add(button);
-            }
-            return new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft, row.ToArray());
-        }
-
-
         protected override void CreateContent()
         {
             content.Add(new DialogGUIHorizontalLayout(new DialogGUIFlexibleSpace(), GoldLabel(delegate { return selectedObject.model.title; }), new DialogGUIFlexibleSpace()));
@@ -167,13 +137,8 @@ namespace KerbalKonstructs.UI2
             content.Add(TextRow("Author:", delegate { return siteAuthor; }, delegate (string s) { siteAuthor = s; }, 60, fieldWidth));
 
             Separator();
-            content.Add(CategoryRow());
-            content.Add(ChoiceRow("Site type:", new List<KeyValuePair<string, SiteType>>
-                {
-                    new KeyValuePair<string, SiteType>("VAB", SiteType.VAB),
-                    new KeyValuePair<string, SiteType>("SPH", SiteType.SPH),
-                    new KeyValuePair<string, SiteType>("Any", SiteType.Any)
-                }, delegate { return siteType; }, delegate (SiteType t) { siteType = t; }, 50f));
+            content.Add(CategoryRow(delegate { return category; }, delegate (LaunchSiteCategory value) { category = value; }));
+            content.Add(SiteTypeRow(delegate { return siteType; }, delegate (SiteType t) { siteType = t; }));
 
             Separator();
             content.Add(TextRow("Max vessel length:", delegate { return stLength; }, delegate (string s) { stLength = s; }, 10, numberWidth, "m"));
