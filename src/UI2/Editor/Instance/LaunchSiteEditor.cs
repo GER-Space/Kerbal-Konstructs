@@ -128,6 +128,22 @@ namespace KerbalKonstructs.UI2
         }
 
 
+        /// <summary>
+        /// The site's vessel limits were set by a mod (API.SetLaunchSiteLimits): not editable here
+        /// </summary>
+        private bool LimitsLocked => selectedObject != null && selectedObject.hasLauchSites && selectedObject.launchSite != null && selectedObject.launchSite.LimitsLocked;
+
+        private static string LimitText(float value, string unit)
+        {
+            return value <= 0f ? "no limit" : Math.Round(value, 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + (string.IsNullOrEmpty(unit) ? "" : " " + unit);
+        }
+
+        private static DialogGUIBase LimitRow(string label, Func<string> value)
+        {
+            return new DialogGUIHorizontalLayout(Label(label), new DialogGUIFlexibleSpace(), GoldLabel(value));
+        }
+
+
         protected override void CreateContent()
         {
             content.Add(new DialogGUIHorizontalLayout(new DialogGUIFlexibleSpace(), GoldLabel(delegate { return selectedObject.model.title; }), new DialogGUIFlexibleSpace()));
@@ -141,11 +157,25 @@ namespace KerbalKonstructs.UI2
             content.Add(SiteTypeRow(delegate { return siteType; }, delegate (SiteType t) { siteType = t; }));
 
             Separator();
-            content.Add(TextRow("Max vessel length:", delegate { return stLength; }, delegate (string s) { stLength = s; }, 10, numberWidth, "m"));
-            content.Add(TextRow("Max vessel width:", delegate { return stWidth; }, delegate (string s) { stWidth = s; }, 10, numberWidth, "m"));
-            content.Add(TextRow("Max vessel height:", delegate { return stHeight; }, delegate (string s) { stHeight = s; }, 10, numberWidth, "m"));
-            content.Add(TextRow("Max vessel mass:", delegate { return sMaxMass; }, delegate (string s) { sMaxMass = s; }, 10, numberWidth, "t"));
-            content.Add(TextRow("Max vessel parts:", delegate { return sMaxParts; }, delegate (string s) { sMaxParts = s; }, 10, numberWidth));
+            if (LimitsLocked)
+            {
+                // set by a mod (API.SetLaunchSiteLimits): shown, not editable
+                KKLaunchSite site = selectedObject.launchSite;
+                content.Add(Label("Vessel limits (set by a mod):"));
+                content.Add(LimitRow("Max vessel length:", delegate { return LimitText(site.LaunchSiteLength, "m"); }));
+                content.Add(LimitRow("Max vessel width:", delegate { return LimitText(site.LaunchSiteWidth, "m"); }));
+                content.Add(LimitRow("Max vessel height:", delegate { return LimitText(site.LaunchSiteHeight, "m"); }));
+                content.Add(LimitRow("Max vessel mass:", delegate { return LimitText(site.MaxCraftMass, "t"); }));
+                content.Add(LimitRow("Max vessel parts:", delegate { return LimitText(site.MaxCraftParts, ""); }));
+            }
+            else
+            {
+                content.Add(TextRow("Max vessel length:", delegate { return stLength; }, delegate (string s) { stLength = s; }, 10, numberWidth, "m"));
+                content.Add(TextRow("Max vessel width:", delegate { return stWidth; }, delegate (string s) { stWidth = s; }, 10, numberWidth, "m"));
+                content.Add(TextRow("Max vessel height:", delegate { return stHeight; }, delegate (string s) { stHeight = s; }, 10, numberWidth, "m"));
+                content.Add(TextRow("Max vessel mass:", delegate { return sMaxMass; }, delegate (string s) { sMaxMass = s; }, 10, numberWidth, "t"));
+                content.Add(TextRow("Max vessel parts:", delegate { return sMaxParts; }, delegate (string s) { sMaxParts = s; }, 10, numberWidth));
+            }
 
             Separator();
             content.Add(TextRow("Open cost:", delegate { return stOpenCost; }, delegate (string s) { stOpenCost = s; }, 10, numberWidth, "\\F"));
@@ -239,12 +269,16 @@ namespace KerbalKonstructs.UI2
                 selectedObject.launchSite.LaunchSiteName = siteName;
             }
             // a renamed site keeps its old name until LaunchSiteManager.RenameLaunchSite below
-            selectedObject.launchSite.LaunchSiteLength = newLength;
-            selectedObject.launchSite.LaunchSiteWidth = newWidth;
-            selectedObject.launchSite.LaunchSiteHeight = newHeight;
+            // limits set by a mod (API.SetLaunchSiteLimits) stay as they are
+            if (!selectedObject.launchSite.LimitsLocked)
+            {
+                selectedObject.launchSite.LaunchSiteLength = newLength;
+                selectedObject.launchSite.LaunchSiteWidth = newWidth;
+                selectedObject.launchSite.LaunchSiteHeight = newHeight;
 
-            selectedObject.launchSite.MaxCraftMass = newMaxMass;
-            selectedObject.launchSite.MaxCraftParts = newMaxParts;
+                selectedObject.launchSite.MaxCraftMass = newMaxMass;
+                selectedObject.launchSite.MaxCraftParts = newMaxParts;
+            }
 
             selectedObject.launchSite.LaunchSiteType = siteType;
             selectedObject.launchSite.LaunchPadTransform = siteTrans;

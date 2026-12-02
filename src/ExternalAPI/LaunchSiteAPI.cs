@@ -1,4 +1,4 @@
-using KerbalKonstructs.Core;
+﻿using KerbalKonstructs.Core;
 using System;
 
 namespace KerbalKonstructs
@@ -136,6 +136,27 @@ namespace KerbalKonstructs
             {
                 Core.LaunchSiteManager.CloseLaunchSite(site);
             }
+            return true;
+        }
+
+
+        /// <summary>
+        /// Sets the limits of vessels launched from a static's site: mass (t), part count and size (m).
+        /// Leave a limit out (null) to keep it, set 0 for no limit. KK's pre-launch checks use them at the next launch.
+        /// lockLimits (default): the launch site editors show the limits but the player can't change them, so a mod
+        /// can tie them to its own progress (e.g. a bigger warehouse allows bigger vessels). Saved with the site.
+        /// Returns false when the static has no launch site.
+        /// </summary>
+        public static bool SetLaunchSiteLimits(string uuid, float? maxMass = null, int? maxParts = null, float? maxLength = null, float? maxWidth = null, float? maxHeight = null, bool lockLimits = true)
+        {
+            KKLaunchSite site = GetLaunchSite(uuid);
+            if (site == null)
+            {
+                Log.UserWarning("API:SetLaunchSiteLimits: the static " + uuid + " has no launch site");
+                return false;
+            }
+            Core.LaunchSiteManager.SetLaunchSiteLimits(site, maxMass, maxParts, maxLength, maxWidth, maxHeight, lockLimits);
+            SaveInstance(site.staticInstance);
             return true;
         }
 
