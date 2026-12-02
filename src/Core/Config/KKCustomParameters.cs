@@ -134,12 +134,8 @@ namespace KerbalKonstructs.Core
         [GameParameters.CustomStringParameterUI("", title = "Editor Settings", lines = 1)]
         public string blank01 = "";
 
-        [GameParameters.CustomParameterUI("Spawn preview models", toolTip = "just leave this to true", autoPersistance = true)]
-        public bool spawnPreviewModels = true;
         [GameParameters.CustomParameterUI("Use alterative editor camera", toolTip = "Use the legacy KK editor camera, which can go under the surface", autoPersistance = true)]
         public bool useLegacyCamera = false;
-        [GameParameters.CustomParameterUI("RenderCamera for underground colors", toolTip = "Use a lighting dependent camera instead of a calculated color for getting the underground grass color", autoPersistance = true)]
-        public bool useCamUnderdroudColors = false;
 
 
         [GameParameters.CustomParameterUI("Directory for new Instances", toolTip = "Path under GameData where newly placed static configs should be saved", autoPersistance = true)]

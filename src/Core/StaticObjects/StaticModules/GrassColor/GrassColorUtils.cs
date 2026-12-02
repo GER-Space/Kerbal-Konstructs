@@ -41,25 +41,9 @@ namespace KerbalKonstructs.Core
 
             StaticInstance staticInstance = selectedMod.staticInstance;
 
-            if (KerbalKonstructs.useCam)
-            {
-                underGroundColor = GrasColorCam.instance.GetCameraColor(staticInstance);
-            }
-            else
-            {
-                underGroundColor = GetSurfaceColorPQS(staticInstance.CelestialBody, staticInstance.RefLatitude, staticInstance.RefLongitude);
-                //Texture2D groundTex = GrasColorCam.instance.GetCameraTexture(staticInstance);
-                //if (groundTex != null)
-                //{
-                //    Color textureColor = AverageColor(groundTex.GetPixels());
-                //    Log.Normal("TextureColor: " + textureColor.ToString());
-                //    underGroundColor += textureColor;
-                //}
-                //else
-                //{
-                //    Log.Normal("No Texture received");
-                //}
-            }
+         
+            underGroundColor = GetSurfaceColorPQS(staticInstance.CelestialBody, staticInstance.RefLatitude, staticInstance.RefLongitude);
+
 
             Color avColor = GetAverageColor(selectedMod.farGrassTextureName);
 
