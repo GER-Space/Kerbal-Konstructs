@@ -192,6 +192,7 @@
 		<Compile Include="Editor\Shared\VectorRenderer.cs" />
 		<Compile Include="ExternalAPI\API.cs" />
 		<Compile Include="ExternalAPI\LaunchSiteAPI.cs" />
+		<Compile Include="ExternalAPI\MapDecalAPI.cs" />
 		<Compile Include="ExternalAPI\extLaunchSiteManager.cs" />
 		<Compile Include="Facilities\Barracks\Barracks.cs" />
 		<Compile Include="Facilities\Business\Business.cs" />

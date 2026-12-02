@@ -1,4 +1,5 @@
 ﻿using KerbalKonstructs.UI;
+using System.Linq;
 using UnityEngine;
 
 
@@ -124,6 +125,141 @@ namespace KerbalKonstructs.Core
             //    Log.Normal("DecalMap: " + map.name);
             //}
         }
+
+        #region creating, placing and deleting decals
+        // Shared by the API (src/ExternalAPI/MapDecalAPI.cs), the terrain editor and the save game (CareerMapDecals).
+
+        /// <summary>
+        /// A decal name nobody uses yet: the base name, then "_2", "_3", ...
+        /// </summary>
+        internal static string GetUniqueDecalName(string baseName)
+        {
+            if (string.IsNullOrEmpty(baseName))
+            {
+                baseName = "KK_MapDecal";
+            }
+            string name = baseName;
+            int number = 2;
+            while (DecalsDatabase.allMapDecalInstances.Any(d => d.Name == name))
+            {
+                name = baseName + "_" + number;
+                number++;
+            }
+            return name;
+        }
+
+
+        /// <summary>
+        /// The decal with that name, or null
+        /// </summary>
+        internal static MapDecalInstance GetDecalByName(string name)
+        {
+            return string.IsNullOrEmpty(name) ? null : DecalsDatabase.allMapDecalInstances.FirstOrDefault(d => d.Name == name);
+        }
+
+
+        /// <summary>
+        /// The group center closest to a point on the same body, or null
+        /// </summary>
+        internal static GroupCenter GetClosestCenter(CelestialBody body, Vector3 position)
+        {
+            return StaticDatabase.allGroupCenters
+                .Where(g => g.CelestialBody == body && g.gameObject != null)
+                .OrderBy(g => Vector3.Distance(position, g.gameObject.transform.position))
+                .FirstOrDefault();
+        }
+
+
+        /// <summary>
+        /// Puts a decal at its latitude, longitude and altitude (AbsolutOffset) and applies its settings to the terrain.
+        /// rebuildSphere: rebuild the body's terrain now (false when several decals change: rebuild once after them).
+        /// </summary>
+        internal static void PlaceDecal(MapDecalInstance decal, bool rebuildSphere)
+        {
+            decal.mapDecal.transform.position = decal.CelestialBody.GetWorldSurfacePosition(decal.Latitude, decal.Longitude, decal.AbsolutOffset);
+            decal.mapDecal.transform.up = decal.CelestialBody.GetSurfaceNVector(decal.Latitude, decal.Longitude);
+            decal.Update(false);
+            if (rebuildSphere)
+            {
+                decal.CelestialBody.pqsController.RebuildSphere();
+            }
+        }
+
+
+        /// <summary>
+        /// Creates a decal and applies it to the terrain.
+        /// altitude: the height (above sea level) the decal levels the ground to; null: the terrain height at its center.
+        /// group: null for the closest group on the body. inSavegame: stored in the save game, not in a config file.
+        /// Returns null when neither map exists.
+        /// </summary>
+        internal static MapDecalInstance CreateDecal(CelestialBody body, double latitude, double longitude, double radius,
+            string heightMapName, string colorMapName, double? altitude, double heightMapDeformity, float angle,
+            string group, bool inSavegame, string name)
+        {
+            if (DecalsDatabase.GetHeightMapByName(heightMapName) == null && DecalsDatabase.GetColorMapByName(colorMapName) == null)
+            {
+                Log.UserError("Map decal not created: neither the height map \"" + heightMapName + "\" nor the color map \"" + colorMapName + "\" exists");
+                return null;
+            }
+
+            MapDecalInstance decal = new MapDecalInstance();
+            decal.Name = GetUniqueDecalName(name);
+            decal.isInSavegame = inSavegame;
+            decal.CelestialBody = body;
+            decal.Latitude = latitude;
+            decal.Longitude = longitude;
+            decal.Radius = radius;
+            decal.HeightMapName = string.IsNullOrEmpty(heightMapName) ? "None" : heightMapName;
+            decal.ColorMapName = string.IsNullOrEmpty(colorMapName) ? "None" : colorMapName;
+            decal.HeightMapDeformity = heightMapDeformity;
+            decal.Angle = angle;
+            decal.UseAbsolut = true;
+            decal.AbsolutOffset = (float)(altitude ?? (body.pqsController.GetSurfaceHeight(body.GetRelSurfaceNVector(latitude, longitude)) - body.Radius));
+
+            Vector3 center = body.GetWorldSurfacePosition(latitude, longitude, decal.AbsolutOffset);
+            if (!string.IsNullOrEmpty(group))
+            {
+                decal.Group = group;
+            }
+            else
+            {
+                GroupCenter closest = GetClosestCenter(body, center);
+                if (closest != null)
+                {
+                    decal.Group = closest.Group;
+                }
+            }
+
+            PlaceDecal(decal, true);
+            return decal;
+        }
+
+
+        /// <summary>
+        /// Removes a decal from the terrain and the database. A decal from a config file is also removed from its
+        /// file at the next Save All.
+        /// rebuildSphere: rebuild the body's terrain now (false when several decals go: rebuild once after them).
+        /// </summary>
+        internal static void DeleteDecal(MapDecalInstance decal, bool rebuildSphere = true)
+        {
+            decal.gameObject.transform.parent = null;
+            decal.mapDecal.transform.parent = null;
+            decal.gameObject.DestroyGameObject();
+
+            if (rebuildSphere && decal.CelestialBody != null)
+            {
+                decal.CelestialBody.pqsController.RebuildSphere();
+            }
+
+            DecalsDatabase.DeleteMapDecalInstance(decal);
+            if (!decal.isInSavegame)
+            {
+                DecalsDatabase.deletedMapDecals.Add(decal);
+            }
+        }
+
+        #endregion
+
 
         internal static MapDecalInstance SpawnNewDecalInstance()
         {

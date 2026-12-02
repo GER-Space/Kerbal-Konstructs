@@ -48,10 +48,7 @@ namespace KerbalKonstructs.Modules.Career
 
             decals.ForEach(d =>
             {
-                d.gameObject.transform.parent = null;
-                d.mapDecal.transform.parent = null;
-                d.gameObject.DestroyGameObject();
-                DecalsDatabase.DeleteMapDecalInstance(d);
+                MapDecalUtils.DeleteDecal(d, false);
 
                 if (!changedBodies.Contains(d.CelestialBody)) changedBodies.Add(d.CelestialBody);
             });
@@ -86,10 +83,7 @@ namespace KerbalKonstructs.Modules.Career
                     }
 
 
-                    instance.mapDecal.transform.position = instance.CelestialBody.GetWorldSurfacePosition(instance.Latitude, instance.Longitude, instance.AbsolutOffset);
-                    instance.mapDecal.transform.up = instance.CelestialBody.GetSurfaceNVector(instance.Latitude, instance.Longitude);
-
-                    instance.Update(false);
+                    MapDecalUtils.PlaceDecal(instance, false);
 
                     instance.Group = DecalsDatabase.GetCloesedCenter(instance.mapDecal.transform.position).Group;
                 }
