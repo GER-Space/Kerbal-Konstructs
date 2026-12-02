@@ -669,6 +669,30 @@ namespace KerbalKonstructs.Core
         }
 
 
+        /// <summary>
+        /// The name itself when no launch site has it yet, otherwise the name with the first free number added
+        /// ("Pad (Base)", "Pad (Base) 2", ...). A launch site's name is its key in KSP's facility list, the career
+        /// state, the destructibles and in the landedAt of vessels, so it has to be unique across all bodies.
+        /// </summary>
+        public static string GetUniqueLaunchSiteName(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                name = "Launch Site";
+            }
+            if (!checkLaunchSiteExists(name))
+            {
+                return name;
+            }
+            int number = 2;
+            while (checkLaunchSiteExists(name + " " + number))
+            {
+                number++;
+            }
+            return name + " " + number;
+        }
+
+
         // Returns a specific Launchsite, keyed by site.name
         public static KKLaunchSite GetLaunchSiteByName(string siteName)
         {
