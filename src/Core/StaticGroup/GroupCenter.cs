@@ -488,11 +488,7 @@ namespace KerbalKonstructs.Core
                     .Replace("{group}", Group)
                     .Replace("{body}", CelestialBody.name)
                     .Trim();
-                siteNode.SetValue("LaunchSiteName", LaunchSiteManager.GetUniqueLaunchSiteName(name), true);
-                siteNode.SetValue("LaunchSiteIsHidden", "False", true);
-                siteNode.SetValue("OpenCloseState", "Open", true);
-                siteNode.SetValue("OpenCost", "0", true);
-                siteNode.SetValue("CloseValue", "0", true);
+                LaunchSiteManager.PrepareCopiedSite(siteNode, name);
             }
 
             LaunchSiteManager.AttachLaunchSite(copy, node);
@@ -503,9 +499,13 @@ namespace KerbalKonstructs.Core
                 facility.staticInstance = copy;
             }
 
-            if (copy.hasLauchSites && copy.launchSite != null && copy.launchSite.ILSIsActive && ILSConfig.DetectNavUtils())
+            if (copy.hasLauchSites && copy.launchSite != null)
             {
-                ILSConfig.GenerateFullILSConfig(copy);
+                if (copy.launchSite.ILSIsActive && ILSConfig.DetectNavUtils())
+                {
+                    ILSConfig.GenerateFullILSConfig(copy);
+                }
+                API.OnLaunchSiteAdded.Invoke(copy.launchSite);
             }
         }
 

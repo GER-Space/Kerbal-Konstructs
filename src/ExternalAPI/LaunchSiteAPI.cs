@@ -1,20 +1,20 @@
 using KerbalKonstructs.Core;
 using System;
-using UnityEngine;
 
 namespace KerbalKonstructs
 {
     /// <summary>
     /// Launch sites on statics, for mods that build bases: add, copy, rename, remove, open and close.
     /// A static has at most one launch site. Statics are named by their UUID.
+    /// The work is done by Core.LaunchSiteManager, which the launch site editor and CopyGroup use too.
     /// Launch sites of save-game statics are saved with the game; for statics from config files the instance's
     /// config is saved right away.
     /// </summary>
     public static partial class API
     {
-        /// <summary>Called after a launch site was added by this API (also by CopyLaunchSite).</summary>
+        /// <summary>Called after a launch site was added to a static (by this API, the launch site editor or CopyGroup).</summary>
         public static Action<KKLaunchSite> OnLaunchSiteAdded = delegate { };
-        /// <summary>Called after a launch site was removed by this API, with the removed site.</summary>
+        /// <summary>Called after the launch site of a static was removed (the static stays), with the removed site.</summary>
         public static Action<KKLaunchSite> OnLaunchSiteRemoved = delegate { };
 
 
@@ -44,53 +44,11 @@ namespace KerbalKonstructs
             {
                 return null;
             }
-            if (instance.hasLauchSites && instance.launchSite != null)
+            KKLaunchSite site = Core.LaunchSiteManager.AddLaunchSiteToStatic(instance, name, settings);
+            if (site != null)
             {
-                Log.UserWarning("API:AddLaunchSite: the static " + uuid + " already has the launch site " + instance.launchSite.LaunchSiteName);
-                return null;
+                SaveInstance(instance);
             }
-
-            ConfigNode node = (settings != null) ? settings.CreateCopy() : new ConfigNode("LaunchSite");
-            StaticModel model = instance.model;
-
-            SetIfMissing(node, "LaunchPadTransform", model.DefaultLaunchPadTransform);
-            SetIfMissing(node, "LaunchSiteLength", model.DefaultLaunchSiteLength.ToString());
-            SetIfMissing(node, "LaunchSiteWidth", model.DefaultLaunchSiteWidth.ToString());
-            SetIfMissing(node, "LaunchSiteHeight", model.DefaultLaunchSiteHeight.ToString());
-            SetIfMissing(node, "MaxCraftMass", model.DefaultLaunchSiteMaxMass.ToString());
-            SetIfMissing(node, "MaxCraftParts", model.DefaultLaunchSiteMaxParts.ToString());
-            SetIfMissing(node, "LaunchSiteIsHidden", "False");
-            SetIfMissing(node, "OpenCloseState", "Open");
-            SetIfMissing(node, "OpenCost", "0");
-            SetIfMissing(node, "CloseValue", "0");
-
-            if (string.IsNullOrEmpty(node.GetValue("LaunchPadTransform")))
-            {
-                Log.UserError("API:AddLaunchSite: no launch pad transform for " + model.name + ": set LaunchPadTransform in settings or DefaultLaunchPadTransform in the model");
-                return null;
-            }
-
-            string siteName = Core.LaunchSiteManager.GetUniqueLaunchSiteName(string.IsNullOrEmpty(name) ? model.title : name.Trim());
-            node.SetValue("LaunchSiteName", siteName, true);
-
-            Core.LaunchSiteManager.CreateLaunchSite(instance, node);
-
-            // RegisterLaunchSite refuses a site whose transform is missing in the model: undo then
-            if (!Core.LaunchSiteManager.checkLaunchSiteExists(siteName))
-            {
-                Log.UserError("API:AddLaunchSite: the launch site " + siteName + " could not be registered (is the launch pad transform \"" + node.GetValue("LaunchPadTransform") + "\" in the model?)");
-                DetachLaunchSite(instance);
-                return null;
-            }
-
-            KKLaunchSite site = instance.launchSite;
-            if (site.ILSIsActive && ILSConfig.DetectNavUtils())
-            {
-                ILSConfig.GenerateFullILSConfig(instance);
-            }
-
-            SaveInstance(instance);
-            OnLaunchSiteAdded.Invoke(site);
             return site;
         }
 
@@ -112,12 +70,9 @@ namespace KerbalKonstructs
 
             ConfigNode node = new ConfigNode("LaunchSite");
             LaunchSiteParser.WriteConfig(source, node);
-            node.SetValue("LaunchSiteIsHidden", "False", true);
-            node.SetValue("OpenCloseState", "Open", true);
-            node.SetValue("OpenCost", "0", true);
-            node.SetValue("CloseValue", "0", true);
+            Core.LaunchSiteManager.PrepareCopiedSite(node, string.IsNullOrEmpty(newName) ? source.LaunchSiteName : newName);
 
-            return AddLaunchSite(toUuid, string.IsNullOrEmpty(newName) ? source.LaunchSiteName : newName, node);
+            return AddLaunchSite(toUuid, node.GetValue("LaunchSiteName"), node);
         }
 
 
@@ -134,35 +89,10 @@ namespace KerbalKonstructs
                 Log.UserWarning("API:RenameLaunchSite: the static " + uuid + " has no launch site");
                 return false;
             }
-            newName = newName?.Trim();
-            string oldName = site.LaunchSiteName;
-            if (string.IsNullOrEmpty(newName) || newName == oldName)
+            if (!Core.LaunchSiteManager.RenameLaunchSite(site, newName))
             {
-                return !string.IsNullOrEmpty(newName);
-            }
-            if (Core.LaunchSiteManager.checkLaunchSiteExists(newName))
-            {
-                Log.UserWarning("API:RenameLaunchSite: a launch site named " + newName + " already exists");
                 return false;
             }
-
-            bool wasOpen = site.isOpen;
-
-            // unregistering closes the site: opened again below
-            Core.LaunchSiteManager.DeleteLaunchSite(site);
-            site.LaunchSiteName = newName;
-            Core.LaunchSiteManager.RegisterLaunchSite(site);
-            if (wasOpen)
-            {
-                Core.LaunchSiteManager.OpenLaunchSite(site);
-            }
-
-            if (ILSConfig.DetectNavUtils())
-            {
-                ILSConfig.RenameSite(oldName, newName);
-            }
-
-            RenameReferences(oldName, newName);
             SaveInstance(site.staticInstance);
             return true;
         }
@@ -180,22 +110,9 @@ namespace KerbalKonstructs
                 Log.UserWarning("API:RemoveLaunchSite: the static " + uuid + " has no launch site");
                 return false;
             }
-
-            string name = site.LaunchSiteName;
-            if (site.ILSIsActive && ILSConfig.DetectNavUtils())
-            {
-                ILSConfig.DropILSConfig(name, true);
-            }
-
-            Core.LaunchSiteManager.DeleteLaunchSite(site);
             StaticInstance instance = site.staticInstance;
-            DetachLaunchSite(instance);
-
-            string replacement = (site.LaunchSiteType == SiteType.SPH) ? "Runway" : "LaunchPad";
-            RenameReferences(name, replacement, false);
-
+            Core.LaunchSiteManager.RemoveLaunchSiteFromStatic(site);
             SaveInstance(instance);
-            OnLaunchSiteRemoved.Invoke(site);
             return true;
         }
 
@@ -223,8 +140,6 @@ namespace KerbalKonstructs
         }
 
 
-        #region helpers
-
         private static StaticInstance GetInstanceForLaunchSite(string uuid, string caller)
         {
             if (!string.IsNullOrEmpty(uuid) && StaticDatabase.instancedByUUID.TryGetValue(uuid, out StaticInstance instance))
@@ -233,73 +148,6 @@ namespace KerbalKonstructs
             }
             Log.UserWarning("API:" + caller + ": can't find a static with the UUID: " + uuid);
             return null;
-        }
-
-        private static void SetIfMissing(ConfigNode node, string key, string value)
-        {
-            if (!node.HasValue(key) && value != null)
-            {
-                node.AddValue(key, value);
-            }
-        }
-
-        /// <summary>
-        /// Takes the launch site off the static and its group (after Core.LaunchSiteManager.DeleteLaunchSite, or when it
-        /// was never registered).
-        /// </summary>
-        private static void DetachLaunchSite(StaticInstance instance)
-        {
-            if (instance.groupCenter != null && instance.launchSite != null)
-            {
-                instance.groupCenter.launchsites.Remove(instance.launchSite);
-            }
-            instance.launchSite = null;
-            instance.hasLauchSites = false;
-        }
-
-        /// <summary>
-        /// Points what refers to a launch site by its name to the new name: the default launch sites of KK and of
-        /// the game, the last used one and (when the site itself was renamed) the landedAt of vessels on it.
-        /// </summary>
-        private static void RenameReferences(string oldName, string newName, bool vessels = true)
-        {
-            KerbalKonstructs kk = KerbalKonstructs.instance;
-            if (kk.defaultVABlaunchsite == oldName) kk.defaultVABlaunchsite = (vessels ? newName : "LaunchPad");
-            if (kk.defaultSPHlaunchsite == oldName) kk.defaultSPHlaunchsite = (vessels ? newName : "Runway");
-            if (kk.lastLaunchSiteUsed == oldName) kk.lastLaunchSiteUsed = newName;
-
-            Game game = HighLogic.CurrentGame;
-            if (game == null)
-            {
-                return;
-            }
-            if (game.defaultVABLaunchSite == oldName) game.defaultVABLaunchSite = (vessels ? newName : "LaunchPad");
-            if (game.defaultSPHLaunchSite == oldName) game.defaultSPHLaunchSite = (vessels ? newName : "Runway");
-
-            if (!vessels)
-            {
-                return;
-            }
-            if (game.flightState != null)
-            {
-                foreach (ProtoVessel protoVessel in game.flightState.protoVessels)
-                {
-                    if (protoVessel != null && protoVessel.landedAt == oldName)
-                    {
-                        protoVessel.landedAt = newName;
-                    }
-                }
-            }
-            if (FlightGlobals.fetch != null)
-            {
-                foreach (Vessel vessel in FlightGlobals.Vessels)
-                {
-                    if (vessel != null && vessel.landedAt == oldName)
-                    {
-                        vessel.landedAt = newName;
-                    }
-                }
-            }
         }
 
         /// <summary>
@@ -312,7 +160,5 @@ namespace KerbalKonstructs
                 instance.SaveConfig();
             }
         }
-
-        #endregion
     }
 }
