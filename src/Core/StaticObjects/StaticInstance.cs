@@ -381,7 +381,6 @@ namespace KerbalKonstructs.Core
                 if (hasLauchSites)
                 {
                     destructible.impactMomentumThreshold = Math.Max(destructible.impactMomentumThreshold, 3000f);
-                    launchSite.AttachSelector();
                 }
             }
 

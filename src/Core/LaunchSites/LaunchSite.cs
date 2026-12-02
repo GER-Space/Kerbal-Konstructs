@@ -196,8 +196,6 @@ namespace KerbalKonstructs.Core
 
         internal PSystemSetup.SpaceCenterFacility spaceCenterFacility = null;
 
-        private List<KKLaunchSiteSelector> facSelector = new List<KKLaunchSiteSelector>();
-
         internal bool isSquad = false;
 
         // The space center camera's own start position, saved for the KSC launch sites (LaunchPad and Runway)
@@ -295,101 +293,6 @@ namespace KerbalKonstructs.Core
                 }
             }
         }
-
-        /// <summary>
-        /// Attaches the MouseSelector to a LaunchSite
-        /// </summary>
-        internal void AttachSelector()
-        {
-            facSelector.Clear();
-            foreach (Collider colloder in staticInstance.mesh.GetComponentsInChildren<Collider>(true).Where(col => col.isTrigger == false))
-            {
-                KKLaunchSiteSelector selector = colloder.gameObject.AddComponent<KKLaunchSiteSelector>();
-                selector.staticInstance = staticInstance;
-                facSelector.Add(selector);
-                selector.enabled = true;
-
-            }
-        }
-    }
-
-    internal class KKLaunchSiteSelector : MonoBehaviour
-    {
-        // we get this passed through the facility module
-        internal StaticInstance staticInstance = null;
-
-        #region Unity mouse extension
-
-        void OnMouseDown()
-        {
-            if (HighLogic.LoadedScene == GameScenes.SPACECENTER && !InputLockManager.IsLocked(ControlTypes.KSC_FACILITIES))
-            {
-                EditorFacility facility;
-                staticInstance.HighlightObject(Color.clear);
-
-                if (staticInstance.launchSite.LaunchSiteType == SiteType.VAB)
-                {
-                    facility = EditorFacility.VAB;
-                }
-                else
-                {
-                    facility = EditorFacility.SPH;
-                }
-
-
-                EditorDriver.StartupBehaviour = EditorDriver.StartupBehaviours.START_CLEAN;
-                EditorDriver.StartEditor(facility);
-            }
-        }
-
-        void OnMouseEnter()
-        {
-            if (HighLogic.LoadedScene == GameScenes.SPACECENTER)
-            {
-                try
-                {
-                    if (this.gameObject == null)
-                    {
-                        Destroy(this);
-                    }
-                    if (staticInstance == null)
-                    {
-                        staticInstance = InstanceUtil.GetStaticInstanceForGameObject(this.gameObject);
-                    }
-                    if (staticInstance == null)
-                    {
-                        Log.UserInfo("Cound not determin instance for mouse selector");
-                        Destroy(this);
-                    }
-
-                    if (staticInstance.launchSite.isOpen)
-                    {
-                        staticInstance.HighlightObject(new Color(0.4f, 0.9f, 0.4f, 0.5f));
-                    }
-                    else
-                    {
-                        staticInstance.HighlightObject(new Color(0.9f, 0.4f, 0.4f, 0.5f));
-                    }
-                }
-                catch
-                {
-                    Destroy(this);
-                }
-
-
-            }
-        }
-
-        void OnMouseExit()
-        {
-            //if (HighLogic.LoadedScene == GameScenes.SPACECENTER)
-            //{
-            staticInstance.HighlightObject(Color.clear);
-            //}
-        }
-        #endregion
-
-
     }
 
 
