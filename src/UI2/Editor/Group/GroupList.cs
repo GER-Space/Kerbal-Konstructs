@@ -217,7 +217,9 @@ namespace KerbalKonstructs.UI2
             GroupSelectorUI.instance.Close();
             GroupSelectorUI.showOnlyLocal = false;
             GroupSelectorUI.titleText = "Select Group to Clone";
-            GroupSelectorUI.callBack = StaticsEditorGUI.GetActiveGroup().CopyGroup;
+            // the group active now receives the copy (CopyGroup's optional launch site name pattern keeps its default)
+            GroupCenter target = StaticsEditorGUI.GetActiveGroup();
+            GroupSelectorUI.callBack = source => target.CopyGroup(source);
             GroupSelectorUI.instance.Open();
         }
 
