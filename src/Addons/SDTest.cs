@@ -1,5 +1,4 @@
-﻿using CustomPreLaunchChecks;
-using KerbalKonstructs.Core;
+﻿using KerbalKonstructs.Core;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -132,15 +131,20 @@ namespace KerbalKonstructs.Addons
             }
         }
 
-        internal static AsmUtils.Detour compileIDDetour;
-
+        /// <summary>
+        /// Test only (not called): replaces KSP's HierarchyUtil.CompileID with NewCompileID.
+        /// Patched by hand, so it isn't applied with KK's other Harmony patches at startup.
+        /// </summary>
         public static void InstallDetour()
         {
             MethodBase origFunction = typeof(HierarchyUtil).GetMethod("CompileID", BindingFlags.Static | BindingFlags.Public);
-            MethodBase newFunction = typeof(SDTest).GetMethod("NewCompileID", BindingFlags.Static | BindingFlags.Public);
+            new HarmonyLib.Harmony("KerbalKonstructs.SDTest").Patch(origFunction, prefix: new HarmonyLib.HarmonyMethod(typeof(SDTest), nameof(CompileIDPrefix)));
+        }
 
-            compileIDDetour = new AsmUtils.Detour(origFunction, newFunction);
-            compileIDDetour.Install();
+        private static bool CompileIDPrefix(Transform __0, string __1, ref string __result)
+        {
+            __result = NewCompileID(__0, __1);
+            return false;
         }
 
 

@@ -1,19 +1,19 @@
-﻿using CustomPreLaunchChecks;
-using System.Reflection;
+﻿using HarmonyLib;
 
 namespace KerbalKonstructs.Core
 {
-    class ScExtention
+    /// <summary>
+    /// KSP's EditorEnumExtensions.GetFacility maps a launch site to the launch pad or runway facility.
+    /// Replaced by KKSpaceCenter.GetFacility, which also remembers the launch site that was used.
+    /// </summary>
+    [HarmonyPatch(typeof(EditorEnumExtensions), nameof(EditorEnumExtensions.GetFacility))]
+    internal static class GetFacilityPatch
     {
-        internal static void TuneFacilities()
+        static bool Prefix(PSystemSetup.SpaceCenterFacility __0, ref SpaceCenterFacility __result)
         {
-            MethodInfo originalCall = typeof(EditorEnumExtensions).GetMethod("GetFacility", BindingFlags.Public | BindingFlags.Static);
-            MethodInfo improvedCall = typeof(KKSpaceCenter).GetMethod("GetFacility", BindingFlags.Public | BindingFlags.Static);
-
-            AsmUtils.Detour getFacDetour = new AsmUtils.Detour(originalCall, improvedCall);
-            getFacDetour.Install();
+            __result = KKSpaceCenter.GetFacility(__0);
+            return false;
         }
-
     }
 
     static class KKSpaceCenter

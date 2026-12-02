@@ -23,7 +23,6 @@
 		<ErrorReport>prompt</ErrorReport>
 		<WarningLevel>4</WarningLevel>
 		<PlatformTarget>x64</PlatformTarget>
-		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 		<Prefer32Bit>false</Prefer32Bit>
 	</PropertyGroup>
 	<PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
@@ -34,7 +33,6 @@
 		<ErrorReport>prompt</ErrorReport>
 		<WarningLevel>4</WarningLevel>
 		<PlatformTarget>x64</PlatformTarget>
-		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 		<Prefer32Bit>false</Prefer32Bit>
 	</PropertyGroup>
 	<PropertyGroup>
@@ -49,7 +47,6 @@
 		<ErrorReport>prompt</ErrorReport>
 		<CodeAnalysisRuleSet>MinimumRecommendedRules.ruleset</CodeAnalysisRuleSet>
 		<Optimize>true</Optimize>
-		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 		<Prefer32Bit>false</Prefer32Bit>
 	</PropertyGroup>
 	<ItemGroup>
@@ -63,10 +60,6 @@
 		</Reference>
 		<Reference Include="0Harmony">
 			<HintPath>$(KSPRoot)\GameData\000_Harmony\0Harmony.dll</HintPath>
-			<Private>False</Private>
-		</Reference>
-		<Reference Include="CustomPreLaunchChecks">
-			<HintPath>$(KSPRoot)\GameData\CustomPreLaunchChecks\CustomPreLaunchChecks.dll</HintPath>
 			<Private>False</Private>
 		</Reference>
 		<Reference Include="System">
@@ -148,6 +141,7 @@
 		<Compile Include="Core\KKMath.cs" />
 		<Compile Include="Core\LaunchSites\LaunchSiteParser.cs" />
 		<Compile Include="Core\LaunchSites\LaunchSiteChecks.cs" />
+		<Compile Include="Core\PreLaunchChecks\CPLC.cs" />
 		<Compile Include="Core\MapDecals\DecalsDatabase.cs" />
 		<Compile Include="Core\MapDecals\MapDecalInstance.cs" />
 		<Compile Include="Core\MapDecals\MapDecalsMap.cs" />
