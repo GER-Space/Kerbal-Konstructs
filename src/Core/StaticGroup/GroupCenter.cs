@@ -462,6 +462,7 @@ namespace KerbalKonstructs.Core
                 KKTerrain.SetupNewStatic(instance);
 
                 CopyFacilitiesAndLaunchSite(sourceInstance, instance, launchSiteNamePattern);
+                API.OnStaticPlaced.Invoke(instance);
             }
         }
 
@@ -512,9 +513,25 @@ namespace KerbalKonstructs.Core
 
         public void DeleteGroupCenter()
         {
+            DeleteGroupCenter(false);
+        }
+
+        /// <summary>
+        /// Deletes the group with its statics. staticsRemoved: the player or a mod removes the group, so
+        /// API.OnStaticRemoved is called for each static (not when groups are unloaded with a save game).
+        /// </summary>
+        public void DeleteGroupCenter(bool staticsRemoved)
+        {
             foreach (StaticInstance child in childInstances.ToArray())
             {
-                KerbalKonstructs.instance.DeleteInstance(child);
+                if (staticsRemoved)
+                {
+                    KerbalKonstructs.instance.RemoveInstance(child);
+                }
+                else
+                {
+                    KerbalKonstructs.instance.DeleteInstance(child);
+                }
             }
 
             if (StaticsEditorGUI.GetActiveGroup() == this) StaticsEditorGUI.SetActiveGroup(null);

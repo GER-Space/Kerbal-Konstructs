@@ -342,7 +342,8 @@ namespace KerbalKonstructs.UI2
                 StaticsEditorGUI.SetActiveGroup(null);
             }
 
-            selectedGroup.DeleteGroupCenter();
+            // removed by the player (or API.RemoveGroup): OnStaticRemoved for each static
+            selectedGroup.DeleteGroupCenter(true);
             selectedGroup = null;
 
             StaticsEditorGUI.ResetLocalGroupList();

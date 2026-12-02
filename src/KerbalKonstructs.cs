@@ -1372,6 +1372,22 @@ namespace KerbalKonstructs
 
 
 
+        /// <summary>
+        /// Removes a static on behalf of the player or a mod: tells API.OnStaticRemoved first (while the static still
+        /// exists), then deletes it with its launch site. Unloading statics (save game, scene) uses DeleteInstance or
+        /// StaticInstance.Destroy, without the event.
+        /// </summary>
+        public void RemoveInstance(StaticInstance instance)
+        {
+            if (instance == null)
+            {
+                return;
+            }
+            API.OnStaticRemoved.Invoke(instance);
+            DeleteInstance(instance);
+        }
+
+
         public void DeleteInstance(StaticInstance Instance)
         {
             if (selectedInstance == Instance)

@@ -17,6 +17,18 @@ namespace KerbalKonstructs
         public static Action<StaticInstance> OnStaticMouseExit = delegate { };
         public static Action<GroupCenter> OnGroupSaved = delegate { };
 
+        /// <summary>
+        /// A static was placed: created by PlaceStatic or CopyGroup, spawned in the instance editor, or its placement
+        /// confirmed in the career placement editor ("Save & Close"; statics from SpawnObject). Not called when
+        /// statics are loaded from configs or a save game.
+        /// </summary>
+        public static Action<StaticInstance> OnStaticPlaced = delegate { };
+        /// <summary>
+        /// A static is about to be removed by the player (editors, also with its group) or a mod (RemoveStatic,
+        /// RemoveGroup); called while it still exists. Not called when statics are unloaded with a save game or scene.
+        /// </summary>
+        public static Action<StaticInstance> OnStaticRemoved = delegate { };
+
         public static string SpawnObject(string modelName)
         {
             StaticModel model = StaticDatabase.GetModelByName(modelName);
@@ -82,7 +94,8 @@ namespace KerbalKonstructs
         {
             if (StaticDatabase.instancedByUUID.ContainsKey(uuid))
             {
-                StaticDatabase.instancedByUUID[uuid].Destroy();
+                // like the editors: OnStaticRemoved, and a static from a config file leaves its file at the next save
+                KerbalKonstructs.instance.RemoveInstance(StaticDatabase.instancedByUUID[uuid]);
             }
             else
             {
@@ -184,6 +197,7 @@ namespace KerbalKonstructs
                 // new statics: terrain shader with the terrain color
                 KKTerrain.SetupNewStatic(instance);
 
+                OnStaticPlaced.Invoke(instance);
                 return instance.UUID;
             }
 
