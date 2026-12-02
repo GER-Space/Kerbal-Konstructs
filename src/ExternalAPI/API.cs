@@ -279,7 +279,24 @@ namespace KerbalKonstructs
         /// <summary>
         /// Copies all statics from a group to another group
         /// </summary>
+        /// <summary>
+        /// Copies the statics of a group into another group, with their facilities and launch sites
+        /// (see the overload with launchSiteName for how copied launch sites are named and set up).
+        /// </summary>
         public static bool CopyGroup(string toGroupName, string fromGroupName, string toBodyName = null, string fromBodyName = null)
+        {
+            return CopyGroup(toGroupName, fromGroupName, toBodyName, fromBodyName, GroupCenter.DefaultLaunchSiteNamePattern, false);
+        }
+
+        /// <summary>
+        /// Copies the statics of a group into another group, with their facilities and launch sites.
+        /// launchSiteName: the name of each copied launch site; {site} is the template site's name, {group} the target
+        /// group, {body} its body (default "{site} ({group})"). A number is added when the name is taken.
+        /// Copied launch sites start visible and open, free to open and worth nothing when closed, whatever the
+        /// template's settings: a template may stay hidden, and the calling mod handles any cost.
+        /// inSavegame: the target group and the copies are stored in the save game instead of config files.
+        /// </summary>
+        public static bool CopyGroup(string toGroupName, string fromGroupName, string toBodyName, string fromBodyName, string launchSiteName, bool inSavegame)
         {
             if (toBodyName == null) { toBodyName = StaticDatabase.lastActiveBody.name; }
             if (fromBodyName == null) { fromBodyName = StaticDatabase.lastActiveBody.name; }
@@ -287,8 +304,13 @@ namespace KerbalKonstructs
             string fromGroupNameB = $"{fromBodyName}_{fromGroupName}";
             if (StaticDatabase.HasGroupCenter(toGroupNameB) && StaticDatabase.HasGroupCenter(fromGroupNameB))
             {
-                StaticsEditorGUI.SetActiveGroup(StaticDatabase.GetGroupCenter(toGroupNameB));
-                StaticsEditorGUI.GetActiveGroup().CopyGroup(StaticDatabase.GetGroupCenter(fromGroupNameB));
+                GroupCenter target = StaticDatabase.GetGroupCenter(toGroupNameB);
+                if (inSavegame)
+                {
+                    target.isInSavegame = true;
+                }
+                StaticsEditorGUI.SetActiveGroup(target);
+                target.CopyGroup(StaticDatabase.GetGroupCenter(fromGroupNameB), launchSiteName);
                 return true;
             }
             Log.UserWarning($"API:CopyGroup: at least one of the groups does not exists.");

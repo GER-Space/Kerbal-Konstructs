@@ -1,7 +1,9 @@
-﻿using KerbalKonstructs.UI;
+﻿using KerbalKonstructs.Modules;
+using KerbalKonstructs.UI;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 using KerbalKonstructs;
 
@@ -419,9 +421,23 @@ namespace KerbalKonstructs.Core
         }
 
 
-        internal void CopyGroup(GroupCenter sourceGroup)
+        /// <summary>
+        /// The default name of a launch site copied by CopyGroup: the template site's name and the new group.
+        /// </summary>
+        public const string DefaultLaunchSiteNamePattern = "{site} ({group})";
+
+        /// <summary>
+        /// Copies the statics of sourceGroup into this group, with their facilities and launch sites.
+        /// The copies are save-game statics when this group is a save-game group.
+        /// A copied launch site gets a new, unique name from launchSiteNamePattern ({site}: the template site's
+        /// name, {group}: this group, {body}: this group's body; a number is added when the name is taken),
+        /// and starts visible and open, free to open and worth nothing when closed: the template may be hidden,
+        /// and the mod that copies a group handles any cost itself.
+        /// Grass settings are not copied: KKTerrain gives the copies the terrain color of their new place.
+        /// </summary>
+        internal void CopyGroup(GroupCenter sourceGroup, string launchSiteNamePattern = DefaultLaunchSiteNamePattern)
         {
-            foreach (StaticInstance sourceInstance in sourceGroup.childInstances)
+            foreach (StaticInstance sourceInstance in sourceGroup.childInstances.ToArray())
             {
                 StaticInstance instance = new StaticInstance();
                 //instance.mesh = UnityEngine.Object.Instantiate(sourceInstance.model.prefab);
@@ -435,7 +451,9 @@ namespace KerbalKonstructs.Core
                 instance.groupCenter = this;
 
                 instance.model = sourceInstance.model;
-                instance.configPath = ConfigUtil.NewInstanceDir(Group) + "/" + sourceInstance.model.name + "-instances.cfg";
+                instance.isInSavegame = isInSavegame;
+                // save-game statics are written to the save, not to a config file
+                instance.configPath = isInSavegame ? null : ConfigUtil.NewInstanceDir(Group) + "/" + sourceInstance.model.name + "-instances.cfg";
                 instance.configUrl = null;
 
                 instance.Orientate();
@@ -443,6 +461,51 @@ namespace KerbalKonstructs.Core
                 // the copies are new statics: terrain shader with the terrain color of their new place
                 KKTerrain.SetupNewStatic(instance);
 
+                CopyFacilitiesAndLaunchSite(sourceInstance, instance, launchSiteNamePattern);
+            }
+        }
+
+
+        /// <summary>
+        /// Gives the copy of a static the facilities and the launch site of the original, written and read back the
+        /// same way as a static of a save game (CareerObjects.LoadBuilding).
+        /// </summary>
+        private void CopyFacilitiesAndLaunchSite(StaticInstance source, StaticInstance copy, string launchSiteNamePattern)
+        {
+            if (!source.hasFacilities && !(source.hasLauchSites && source.launchSite != null))
+            {
+                return;
+            }
+
+            ConfigNode node = new ConfigNode("Instance");
+            ConfigParser.WriteInstanceConfig(source, node);
+
+            if (node.HasNode("LaunchSite"))
+            {
+                ConfigNode siteNode = node.GetNode("LaunchSite");
+                string name = string.IsNullOrEmpty(launchSiteNamePattern) ? DefaultLaunchSiteNamePattern : launchSiteNamePattern;
+                name = name.Replace("{site}", source.launchSite.LaunchSiteName)
+                    .Replace("{group}", Group)
+                    .Replace("{body}", CelestialBody.name)
+                    .Trim();
+                siteNode.SetValue("LaunchSiteName", LaunchSiteManager.GetUniqueLaunchSiteName(name), true);
+                siteNode.SetValue("LaunchSiteIsHidden", "False", true);
+                siteNode.SetValue("OpenCloseState", "Open", true);
+                siteNode.SetValue("OpenCost", "0", true);
+                siteNode.SetValue("CloseValue", "0", true);
+            }
+
+            LaunchSiteManager.AttachLaunchSite(copy, node);
+            KerbalKonstructs.AttachFacilities(copy, node);
+
+            foreach (KKFacility facility in copy.myFacilities)
+            {
+                facility.staticInstance = copy;
+            }
+
+            if (copy.hasLauchSites && copy.launchSite != null && copy.launchSite.ILSIsActive && ILSConfig.DetectNavUtils())
+            {
+                ILSConfig.GenerateFullILSConfig(copy);
             }
         }
 
