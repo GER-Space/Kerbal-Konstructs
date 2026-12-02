@@ -796,16 +796,7 @@ namespace KerbalKonstructs.Core
                 return false;
             }
 
-            bool wasOpen = site.isOpen;
-
-            // unregistering closes the site: opened again below
-            DeleteLaunchSite(site);
-            site.LaunchSiteName = newName;
-            RegisterLaunchSite(site);
-            if (wasOpen)
-            {
-                OpenLaunchSite(site);
-            }
+            ReRegisterLaunchSite(site, newName);
 
             if (ILSConfig.DetectNavUtils())
             {
@@ -814,6 +805,27 @@ namespace KerbalKonstructs.Core
 
             UpdateSiteNameReferences(oldName, newName);
             return true;
+        }
+
+
+        /// <summary>
+        /// Registers a launch site again, e.g. after its type changed (KSP's facility list keeps the VAB or SPH it was
+        /// registered with), optionally under a new name; keeps its open state (unregistering closes the site).
+        /// Renaming: use RenameLaunchSite, which also carries over what refers to the old name.
+        /// </summary>
+        internal static void ReRegisterLaunchSite(KKLaunchSite site, string newName = null)
+        {
+            bool wasOpen = site.isOpen;
+            DeleteLaunchSite(site);
+            if (!string.IsNullOrEmpty(newName))
+            {
+                site.LaunchSiteName = newName;
+            }
+            RegisterLaunchSite(site);
+            if (wasOpen)
+            {
+                OpenLaunchSite(site);
+            }
         }
 
 

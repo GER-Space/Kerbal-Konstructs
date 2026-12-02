@@ -146,6 +146,7 @@ namespace KerbalKonstructs.UI2
         {
             FacilityEditor.instance.Close();
             LaunchSiteEditor.instance.Close();
+            CareerLaunchSiteEditor.instance.Close();
         }
 
         #endregion
@@ -195,6 +196,16 @@ namespace KerbalKonstructs.UI2
                 new DialogGUIButton(">", delegate { SetRotation(increment); }, smallButton, itemHeight, false),
                 KKControls.RepeatButton(">>", delegate { SetRotation(increment); }, smallButton, itemHeight)
                 ));
+
+            Separator();
+
+            // launch site of the static: add one (when the model knows where vessels spawn), rename or remove it
+            DialogGUIButton siteButton = new DialogGUIButton(delegate { return (selectedInstance != null && selectedInstance.hasLauchSites) ? "Launch site: " + selectedInstance.launchSite.LaunchSiteName : "Add a launch site"; },
+                delegate { CareerLaunchSiteEditor.instance.Open(selectedInstance); },
+                delegate { return CareerLaunchSiteEditor.CanEdit(selectedInstance) && !CareerLaunchSiteEditor.instance.IsOpen(); },
+                WindowWidth - 30f, itemHeight, false);
+            siteButton.tooltipText = "Vessels can be launched from this building: name, category and type of its launch site";
+            content.Add(new DialogGUIHorizontalLayout(siteButton));
 
             Separator();
 
