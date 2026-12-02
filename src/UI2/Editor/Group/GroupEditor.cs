@@ -164,7 +164,7 @@ namespace KerbalKonstructs.UI2
                 content.Add(Label("Static offset mode: changes the offset of the group statics but does NOT change the group position."));
             }
 
-            content.Add(SwitchRow("Reference: model axes",
+            content.Add(SwitchRow(delegate { return (referenceSystem == Space.Self) ? "Reference: group axes" : "Reference: north / east"; },
                 delegate { return referenceSystem == Space.Self; },
                 delegate (bool useModel) { referenceSystem = useModel ? Space.Self : Space.World; UpdateVectors(); Reload(); },
                 "On: move along the group's own axes. Off: move along north / east."));

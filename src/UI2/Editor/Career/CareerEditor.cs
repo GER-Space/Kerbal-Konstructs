@@ -173,7 +173,7 @@ namespace KerbalKonstructs.UI2
 
             Separator();
 
-            content.Add(SwitchRow("Reference: model axes",
+            content.Add(SwitchRow(delegate { return (referenceSystem == Space.Self) ? "Reference: model axes" : "Reference: group center axes"; },
                 delegate { return referenceSystem == Space.Self; },
                 delegate (bool useModel) { referenceSystem = useModel ? Space.Self : Space.World; UpdateGizmo(); UpdateVectors(); },
                 "On: move along the model's own axes. Off: move along the group center's axes."));

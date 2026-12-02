@@ -228,7 +228,9 @@ namespace KerbalKonstructs.UI2
 
             Separator();
 
-            content.Add(SwitchRow("Reference: model axes",
+            // the label shows the axes in use: with an unrotated static (new ones spawn with the group's rotation) both
+            // are the same, so the gizmo and the moves look alike either way
+            content.Add(SwitchRow(delegate { return "Reference: " + ReferenceName(referenceSystem); },
                 delegate { return referenceSystem == Reference.Model; },
                 delegate (bool useModel) { SetReference(useModel ? Reference.Model : Reference.Center); },
                 "On: move along the model's own axes. Off: move along the group center's axes. (Key: F)"));
@@ -421,6 +423,14 @@ namespace KerbalKonstructs.UI2
             referenceSystem = reference;
             UpdateGizmo();
             UpdateVectors();
+            MiscUtils.HUDMessage("Reference: " + ReferenceName(reference), 3, 2);
+            Log.Normal("Instance editor reference: " + reference);
+        }
+
+
+        private static string ReferenceName(Reference reference)
+        {
+            return (reference == Reference.Model) ? "model axes" : "group center axes";
         }
 
 

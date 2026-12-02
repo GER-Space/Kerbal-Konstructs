@@ -242,6 +242,24 @@ namespace KerbalKonstructs.UI2
         /// <summary>
         /// label ............ [on/off switch]
         /// </summary>
+        /// <summary>
+        /// label ...... [switch], with a label that follows the value (e.g. the current choice)
+        /// </summary>
+        protected static DialogGUIBase SwitchRow(Func<string> label, Func<bool> getValue, Action<bool> setValue, string tooltip = null)
+        {
+            DialogGUIButton toggle = KKControls.Switch(getValue, setValue);
+            if (tooltip != null)
+            {
+                toggle.tooltipText = tooltip;
+            }
+            return new DialogGUIHorizontalLayout(
+                Label(label),
+                new DialogGUIFlexibleSpace(),
+                toggle
+                );
+        }
+
+
         protected static DialogGUIBase SwitchRow(string label, Func<bool> getValue, Action<bool> setValue, string tooltip = null)
         {
             DialogGUIButton toggle = KKControls.Switch(getValue, setValue);
