@@ -10,7 +10,8 @@ namespace KerbalKonstructs.UI2
     /// like the part icons in the KSP vessel editor.
     /// The previews are mesh-only copies of the model prefabs (no scripts, no colliders) on their
     /// own layer, seen only by this renderer's camera. They are only active while being rendered.
-    /// The look of AdvancedTextures and GrassColor modules is applied to them (ModelPreviewModules).
+    /// The look of AdvancedTextures and GrassColor modules is applied to them (ModelPreviewModules), the grass
+    /// tinted like the terrain under the active vessel.
     /// </summary>
     internal class ModelPreviewRenderer : MonoBehaviour
     {
@@ -127,6 +128,8 @@ namespace KerbalKonstructs.UI2
         /// </summary>
         internal void SetModels(IList<StaticModel> models)
         {
+            // the grass of the previews looks like the terrain under the active vessel
+            Color? terrainColor = ModelPreviewModules.SampleVesselTerrain();
             for (int i = 0; i < previews.Length; i++)
             {
                 if (previews[i] != null)
@@ -136,7 +139,7 @@ namespace KerbalKonstructs.UI2
                 }
                 if (models != null && i < models.Count && models[i] != null)
                 {
-                    previews[i] = CreatePreview(models[i]);
+                    previews[i] = CreatePreview(models[i], terrainColor);
                 }
                 ClearTexture(i);
             }
@@ -155,7 +158,7 @@ namespace KerbalKonstructs.UI2
         /// <summary>
         /// A mesh-only copy of the model's prefab, centered on a pivot that spins.
         /// </summary>
-        private Preview CreatePreview(StaticModel model)
+        private Preview CreatePreview(StaticModel model, Color? terrainColor)
         {
             GameObject prefab = GetPrefab(model);
             if (prefab == null)
@@ -247,7 +250,7 @@ namespace KerbalKonstructs.UI2
 
             Preview preview = new Preview();
             // the look of the model's AdvancedTextures / GrassColor modules
-            ModelPreviewModules.Apply(model, meshes, preview.materials);
+            ModelPreviewModules.Apply(model, meshes, preview.materials, terrainColor);
             preview.root = root;
             preview.pivot = pivotObject.transform;
             preview.radius = Mathf.Max(bounds.extents.magnitude, 0.1f);
