@@ -115,6 +115,19 @@ namespace KerbalKonstructs
             }
         }
 
+        /// <summary>
+        /// The name of a static's model (the "name" of its STATIC config), or null when there's no such static.
+        /// </summary>
+        public static string GetModelName(string uuid)
+        {
+            if (StaticDatabase.instancedByUUID.TryGetValue(uuid ?? "", out StaticInstance instance))
+            {
+                return instance.model?.name;
+            }
+            Log.UserWarning("API:GetModelName: Can´t find a static with the UUID: " + uuid);
+            return null;
+        }
+
         public static string GetModelTitel(string uuid)
         {
             if (StaticDatabase.instancedByUUID.ContainsKey(uuid))

@@ -3,6 +3,9 @@ using UnityEngine;
 
 namespace KerbalKonstructs.Core
 {
+    /// <summary>
+    /// A KK model: a STATIC config. Its config values ([CFGSetting]) are public for mods that read them (name, title, Default...).
+    /// </summary>
     public class StaticModel
     {
         internal GameObject prefab;
@@ -14,67 +17,67 @@ namespace KerbalKonstructs.Core
         internal string path;
 
         [CFGSetting]
-        internal string name;
+        public string name;
         [CFGSetting]
-        internal string mesh;
+        public string mesh;
         [CFGSetting]
-        internal string author = "Unknown";
+        public string author = "Unknown";
         [CFGSetting]
-        internal string title = "No Titel Set";
+        public string title = "No Titel Set";
         [CFGSetting]
-        internal string category = "Unknown";
+        public string category = "Unknown";
         [CFGSetting]
-        internal string manufacturer;
+        public string manufacturer;
         [CFGSetting]
-        internal string description;
+        public string description;
 
         [CFGSetting]
-        internal float impactThreshold = 1000f;
+        public float impactThreshold = 1000f;
 
 
         [CFGSetting]
-        internal string DefaultLaunchPadTransform;
+        public string DefaultLaunchPadTransform;
         [CFGSetting]
-        internal float DefaultLaunchSiteLength;
+        public float DefaultLaunchSiteLength;
         [CFGSetting]
-        internal float DefaultLaunchSiteWidth;
+        public float DefaultLaunchSiteWidth;
         [CFGSetting]
-        internal float DefaultLaunchSiteHeight;
+        public float DefaultLaunchSiteHeight;
         [CFGSetting]
-        internal float DefaultLaunchSiteMaxMass;
+        public float DefaultLaunchSiteMaxMass;
         [CFGSetting]
-        internal int DefaultLaunchSiteMaxParts;
+        public int DefaultLaunchSiteMaxParts;
 
         [CFGSetting]
-        internal bool keepConvex;
+        public bool keepConvex;
         [CFGSetting]
-        internal bool isSquad = false;
+        public bool isSquad = false;
 
         [CFGSetting]
-        internal bool isHidden = false;
+        public bool isHidden = false;
 
         // need checking
         [CFGSetting]
-        internal float cost;
+        public float cost;
 
         // facility settings below
         [CFGSetting]
-        internal string DefaultFacilityType = "None";
+        public string DefaultFacilityType = "None";
 
 
         [CFGSetting]
-        internal float DefaultFacilityMassCapacity;
+        public float DefaultFacilityMassCapacity;
         [CFGSetting]
-        internal int DefaultFacilityCraftCapacity;
+        public int DefaultFacilityCraftCapacity;
 
         [CFGSetting]
-        internal int DefaultStaffMax;
+        public int DefaultStaffMax;
         [CFGSetting]
-        internal float DefaultProductionRateMax;
+        public float DefaultProductionRateMax;
         [CFGSetting]
-        internal float DefaultScienceOMax;
+        public float DefaultScienceOMax;
         [CFGSetting]
-        internal float DefaultFundsOMax;
+        public float DefaultFundsOMax;
 
 
         internal bool hasVariants = false;

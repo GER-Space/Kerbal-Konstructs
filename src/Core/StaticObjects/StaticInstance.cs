@@ -115,7 +115,10 @@ namespace KerbalKonstructs.Core
         internal Transform transform => gameObject.transform;
         public Vector3 position => gameObject.transform.position;
 
-        internal StaticModel model;
+        /// <summary>
+        /// The static's model (its STATIC config): model.name, model.title, ... for mods that give models a function.
+        /// </summary>
+        public StaticModel model;
 
         public UrlDir.UrlConfig configUrl;
         public String configPath;
