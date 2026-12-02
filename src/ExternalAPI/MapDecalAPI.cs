@@ -1,4 +1,4 @@
-using KerbalKonstructs.Core;
+﻿using KerbalKonstructs.Core;
 using System.Linq;
 
 namespace KerbalKonstructs
@@ -36,10 +36,13 @@ namespace KerbalKonstructs
         /// black (0: flat). angle: rotation in degrees. group: the KK group it belongs to, null for the closest group on
         /// the body. inSavegame: stored in the save game (default) instead of a config file.
         /// name: a number is added when it's taken (default "KK_MapDecal").
+        /// cullBlack: the height map's black parts leave the terrain as it is; only the rest changes it. A large decal
+        /// with a white shape on black changes the ground in that shape only (e.g. a long, narrow strip for a runway):
+        /// small decals don't show on the terrain, so small or narrow shapes need a larger decal around them.
         /// </summary>
         public static string PlaceMapDecal(string bodyName, double latitude, double longitude, double radius,
             string heightMap, string colorMap = null, double? altitude = null, double heightMapDeformity = 0d, float angle = 0f,
-            string group = null, bool inSavegame = true, string name = null)
+            string group = null, bool inSavegame = true, string name = null, bool cullBlack = false)
         {
             CelestialBody body = ConfigUtil.GetCelestialBody(bodyName);
             if (body == null || body.pqsController == null)
@@ -49,7 +52,7 @@ namespace KerbalKonstructs
             }
 
             MapDecalInstance decal = MapDecalUtils.CreateDecal(body, latitude, longitude, radius, heightMap, colorMap, altitude,
-                heightMapDeformity, angle, group, inSavegame, name);
+                heightMapDeformity, angle, group, inSavegame, name, cullBlack);
             if (decal == null)
             {
                 return null;

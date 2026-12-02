@@ -194,7 +194,7 @@ namespace KerbalKonstructs.Core
         /// </summary>
         internal static MapDecalInstance CreateDecal(CelestialBody body, double latitude, double longitude, double radius,
             string heightMapName, string colorMapName, double? altitude, double heightMapDeformity, float angle,
-            string group, bool inSavegame, string name)
+            string group, bool inSavegame, string name, bool cullBlack = false)
         {
             if (DecalsDatabase.GetHeightMapByName(heightMapName) == null && DecalsDatabase.GetColorMapByName(colorMapName) == null)
             {
@@ -213,6 +213,7 @@ namespace KerbalKonstructs.Core
             decal.ColorMapName = string.IsNullOrEmpty(colorMapName) ? "None" : colorMapName;
             decal.HeightMapDeformity = heightMapDeformity;
             decal.Angle = angle;
+            decal.CullBlack = cullBlack;
             decal.UseAbsolut = true;
             decal.AbsolutOffset = (float)(altitude ?? (body.pqsController.GetSurfaceHeight(body.GetRelSurfaceNVector(latitude, longitude)) - body.Radius));
 
