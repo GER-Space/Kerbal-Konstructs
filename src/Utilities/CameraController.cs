@@ -136,7 +136,7 @@ namespace KerbalKonstructs.Core
         /// <summary>
         /// The camera of the loaded space center scene (FindObjectsOfTypeAll also returns prefabs and inactive copies)
         /// </summary>
-        private static SpaceCenterCamera2 GetSceneSpaceCenterCam()
+        internal static SpaceCenterCamera2 GetSceneSpaceCenterCam()
         {
             SpaceCenterCamera2[] cams = Resources.FindObjectsOfTypeAll<SpaceCenterCamera2>();
             SpaceCenterCamera2 sceneCam = cams.FirstOrDefault(cam => cam.gameObject.scene.IsValid());

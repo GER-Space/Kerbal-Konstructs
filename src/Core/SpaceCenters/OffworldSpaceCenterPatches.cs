@@ -177,7 +177,7 @@ namespace KerbalKonstructs.Core
         /// facility's other levels are switched off. The KSC switches its own children off with the planet, so the
         /// objects right under it don't count.
         /// </summary>
-        private static bool IsCurrent(Transform transform)
+        internal static bool IsCurrent(Transform transform)
         {
             for (Transform child = transform; child != null; child = child.parent)
             {
@@ -369,18 +369,27 @@ namespace KerbalKonstructs.Core
 
 
     /// <summary>
-    /// Hovering a facility button shows the building's tooltip and a line from the button to the building.
-    /// A switched off building (the KSC seen from another body) gets the tooltip without the line: KSP's highlight needs
-    /// its renderers (BuildingLeftClickPatch.EnsureRenderers). The line is only drawn to a building on screen: KSP's
-    /// "in view" can be true for a building behind the camera (e.g. at a launch site elsewhere on Kerbin), and the line
-    /// then pointed the wrong way.
+    /// Hovering a facility button shows the building's tooltip and a line from the button to the building, if the
+    /// building is part of the Space Center on screen: KSP's building near the camera, otherwise a static with the
+    /// building's role there (SpaceCenterRole), which is also highlighted. Without one there is no line (KSP's own
+    /// building may be far away, behind the camera or on another planet).
+    /// A switched off building (the KSC seen from another body) gets the tooltip without its own highlight: KSP's
+    /// highlight needs its renderers (BuildingLeftClickPatch.EnsureRenderers).
     /// </summary>
     [HarmonyPatch(typeof(BuildingPickerItem), nameof(BuildingPickerItem.OnPointerEnter))]
     internal static class BuildingPickerHoverPatch
     {
-        private static readonly AccessTools.FieldRef<BuildingPickerItem, SpaceCenterBuilding> building = AccessTools.FieldRefAccess<BuildingPickerItem, SpaceCenterBuilding>("building");
+        internal static readonly AccessTools.FieldRef<BuildingPickerItem, SpaceCenterBuilding> building = AccessTools.FieldRefAccess<BuildingPickerItem, SpaceCenterBuilding>("building");
         private static readonly AccessTools.FieldRef<BuildingPickerItem, bool> isHovering = AccessTools.FieldRefAccess<BuildingPickerItem, bool>("isHovering");
-        private static readonly AccessTools.FieldRef<BuildingPickerItem, UIWorldPointer> pointer = AccessTools.FieldRefAccess<BuildingPickerItem, UIWorldPointer>("pointer");
+        internal static readonly AccessTools.FieldRef<BuildingPickerItem, UIWorldPointer> pointer = AccessTools.FieldRefAccess<BuildingPickerItem, UIWorldPointer>("pointer");
+        private static readonly MethodInfo createPointer = AccessTools.Method(typeof(BuildingPickerItem), "CreatePointer");
+        private static readonly AccessTools.FieldRef<UIWorldPointer, Transform> worldTransform = AccessTools.FieldRefAccess<UIWorldPointer, Transform>("worldTransform");
+
+        // KSP's building counts as part of the Space Center on screen this close to the camera
+        private const float shownRange = 4000f;
+
+        // the static highlighted for the hovered button
+        internal static SpaceCenterRoleBuilding highlighted;
 
         private static bool Prefix(BuildingPickerItem __instance)
         {
@@ -397,19 +406,111 @@ namespace KerbalKonstructs.Core
 
         private static void Postfix(BuildingPickerItem __instance)
         {
-            UIWorldPointer line = pointer(__instance);
-            SpaceCenterBuilding target = building(__instance);
-            Camera camera = FlightCamera.fetch?.mainCamera;
-            if (line == null || target == null || camera == null || target.BuildingTransform == null)
+            Target(building(__instance), out SpaceCenterRoleBuilding roleStatic);
+            if (roleStatic == null)
             {
                 return;
             }
-            Vector3 onScreen = camera.WorldToViewportPoint(target.BuildingTransform.position);
-            if (onScreen.z <= 0f || onScreen.x < 0f || onScreen.x > 1f || onScreen.y < 0f || onScreen.y > 1f)
+            highlighted = roleStatic;
+            roleStatic.PickerHighlight(true);
+            if (pointer(__instance) == null)
+            {
+                // KSP only draws the line to its own building when that is in view
+                createPointer.Invoke(__instance, null);
+            }
+        }
+
+        /// <summary>
+        /// The line goes to KSP's building or the static standing in for it, or isn't drawn
+        /// </summary>
+        internal static void AimPointer(BuildingPickerItem item)
+        {
+            UIWorldPointer line = pointer(item);
+            if (line == null)
+            {
+                return;
+            }
+            Transform target = Target(building(item), out _);
+            if (target == null)
             {
                 UnityEngine.Object.Destroy(line.gameObject);
-                pointer(__instance) = null;
+                pointer(item) = null;
+                return;
             }
+            worldTransform(line) = target;
+        }
+
+        /// <summary>
+        /// What the button's line points to: KSP's building if it is near the camera and on screen, otherwise the
+        /// nearest static on screen with the building's role
+        /// </summary>
+        internal static Transform Target(SpaceCenterBuilding stock, out SpaceCenterRoleBuilding roleStatic)
+        {
+            roleStatic = null;
+            Camera camera = FlightCamera.fetch?.mainCamera;
+            if (stock == null || camera == null)
+            {
+                return null;
+            }
+            Vector3 eye = camera.transform.position;
+            Transform stockTransform = stock.BuildingTransform;
+            if (stock.gameObject.activeInHierarchy && stockTransform != null && Vector3.Distance(stockTransform.position, eye) < shownRange && OnScreen(camera, stockTransform.position))
+            {
+                return stockTransform;
+            }
+            float nearest = float.MaxValue;
+            foreach (SpaceCenterRoleBuilding candidate in SpaceCenterRoleBuilding.all)
+            {
+                if (candidate == null || !candidate.isActiveAndEnabled || candidate.role == null || !candidate.role.Matches(stock))
+                {
+                    continue;
+                }
+                Transform point = candidate.anchor != null ? candidate.anchor : candidate.transform;
+                float distance = Vector3.Distance(point.position, eye);
+                if (distance < shownRange && distance < nearest && OnScreen(camera, point.position))
+                {
+                    nearest = distance;
+                    roleStatic = candidate;
+                }
+            }
+            if (roleStatic == null)
+            {
+                return null;
+            }
+            return roleStatic.anchor != null ? roleStatic.anchor : roleStatic.transform;
+        }
+
+        private static bool OnScreen(Camera camera, Vector3 position)
+        {
+            Vector3 onScreen = camera.WorldToViewportPoint(position);
+            return onScreen.z > 0f && onScreen.x >= 0f && onScreen.x <= 1f && onScreen.y >= 0f && onScreen.y <= 1f;
+        }
+    }
+
+
+    /// <summary>
+    /// KSP also makes the button's line when its building comes into view while the button is hovered
+    /// </summary>
+    [HarmonyPatch(typeof(BuildingPickerItem), "CreatePointer")]
+    internal static class BuildingPickerPointerPatch
+    {
+        private static void Postfix(BuildingPickerItem __instance)
+        {
+            BuildingPickerHoverPatch.AimPointer(__instance);
+        }
+    }
+
+
+    [HarmonyPatch(typeof(BuildingPickerItem), nameof(BuildingPickerItem.OnPointerExit))]
+    internal static class BuildingPickerExitPatch
+    {
+        private static void Postfix()
+        {
+            if (BuildingPickerHoverPatch.highlighted != null)
+            {
+                BuildingPickerHoverPatch.highlighted.PickerHighlight(false);
+            }
+            BuildingPickerHoverPatch.highlighted = null;
         }
     }
 

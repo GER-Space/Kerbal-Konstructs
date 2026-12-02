@@ -9,6 +9,10 @@ using UnityEngine;
 namespace KerbalKonstructs.Core
 {
 
+    /// <summary>
+    /// Clicks on a facility's static in flight. In the Space Center scene statics enter KSC buildings by their role
+    /// (see SpaceCenterRole; a barracks, business, research facility or ground station has one by default).
+    /// </summary>
     internal class KKFacilitySelector : MonoBehaviour
     {
         // we get this passed through the facility module
@@ -19,7 +23,6 @@ namespace KerbalKonstructs.Core
 
         internal bool initialized = false;
 
-        private List<KKFacilityType> spaceCenterBlackList = new List<KKFacilityType> { KKFacilityType.Hangar, KKFacilityType.FuelTanks, KKFacilityType.LandingGuide, KKFacilityType.Merchant, KKFacilityType.Storage, KKFacilityType.TouchdownGuideL, KKFacilityType.TouchdownGuideR, KKFacilityType.TrackingStation };
 
 
         internal void Initialize()
@@ -44,35 +47,6 @@ namespace KerbalKonstructs.Core
         }
 
 
-        internal void SpaceCenterAction()
-        {
-            switch (facType)
-            {
-                case KKFacilityType.Barracks:
-                    var acPrefab = FindObjectOfType<ACSceneSpawner>();
-                    UIMasterController.Instance.AddCanvas(acPrefab.ACScreenPrefab, true);
-                    break;
-                case KKFacilityType.Business:
-                    if (HighLogic.CurrentGame.Mode == Game.Modes.CAREER)
-                    {
-                        var adminPrefab = FindObjectOfType<AdministrationSceneSpawner>();
-                        UIMasterController.Instance.AddCanvas(adminPrefab.AdministrationScreenPrefab, true);
-                    }
-                    break;
-                case KKFacilityType.Research:
-                    if (HighLogic.CurrentGame.Mode == Game.Modes.CAREER || HighLogic.CurrentGame.Mode == Game.Modes.SCIENCE_SANDBOX)
-                    {
-                        var researchPrefab = FindObjectOfType<RDSceneSpawner>();
-                        UIMasterController.Instance.AddCanvas(researchPrefab.RDScreenPrefab, true);
-                    }
-                    break;
-                case KKFacilityType.GroundStation:
-                    HighLogic.LoadScene(GameScenes.TRACKSTATION);
-                    break;
-            }
-        }
-
-
         #region Unity mouse extension
 
         void OnMouseDown()
@@ -88,11 +62,6 @@ namespace KerbalKonstructs.Core
                 FacilityManager.instance.Open();
             }
 
-            if (HighLogic.LoadedScene == GameScenes.SPACECENTER && !InputLockManager.IsLocked(ControlTypes.KSC_FACILITIES) && !(InputLockManager.GetControlLock("KK_KSC") == ControlTypes.UI))
-            {
-                staticInstance.HighlightObject(Color.clear);
-                SpaceCenterAction();
-            }
 
 
         }
@@ -126,23 +95,6 @@ namespace KerbalKonstructs.Core
                     Destroy(this);
                 }
             }
-
-            if (HighLogic.LoadedScene == GameScenes.SPACECENTER && !(InputLockManager.GetControlLock("KK_KSC") == ControlTypes.UI))
-            {
-                if (spaceCenterBlackList.Contains(facType))
-                {
-                    return;
-                }
-
-                try
-                {
-                    staticInstance.HighlightObject(new Color(0.7f, 0.7f, 0.7f));
-                }
-                catch
-                {
-                    Destroy(this);
-                }
-            }
         }
 
         void OnMouseExit()
@@ -151,7 +103,7 @@ namespace KerbalKonstructs.Core
             {
                 Initialize();
             }
-            if ((HighLogic.LoadedScene == GameScenes.FLIGHT) || (HighLogic.LoadedScene == GameScenes.SPACECENTER))
+            if (HighLogic.LoadedScene == GameScenes.FLIGHT)
             {
                 staticInstance.HighlightObject(Color.clear);
             }
