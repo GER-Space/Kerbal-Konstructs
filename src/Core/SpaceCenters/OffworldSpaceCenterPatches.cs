@@ -177,7 +177,7 @@ namespace KerbalKonstructs.Core
         /// facility's other levels are switched off. The KSC switches its own children off with the planet, so the
         /// objects right under it don't count.
         /// </summary>
-        private static bool IsCurrent(Transform transform)
+        internal static bool IsCurrent(Transform transform)
         {
             for (Transform child = transform; child != null; child = child.parent)
             {

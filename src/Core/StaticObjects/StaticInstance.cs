@@ -61,6 +61,9 @@ namespace KerbalKonstructs.Core
 
         [CFGSetting]
         public string VariantName;
+        // the KSC building this static stands in for in the Space Center scene (see SpaceCenterRole); null: from its facility, "None": none
+        [CFGSetting]
+        public string KSCRole;
 
         public GameObject gameObject;
         private GameObject _mesh = null;
@@ -630,6 +633,8 @@ namespace KerbalKonstructs.Core
 
 
             gameObject.BroadcastMessage("StaticObjectUpdate");
+
+            SpaceCenterRole.Apply(this);
         }
 
 

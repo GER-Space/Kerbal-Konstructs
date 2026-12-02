@@ -200,6 +200,9 @@
 		<Compile Include="Facilities\FuelTanks\FuelTanks.cs" />
 		<Compile Include="Facilities\GroundStation\GroundStation.cs" />
 		<Compile Include="Facilities\KKFacilitySelector.cs" />
+		<Compile Include="Core\SpaceCenters\SpaceCenterRole.cs" />
+		<Compile Include="Core\SpaceCenters\SpaceCenterRoleBuilding.cs" />
+		<Compile Include="UI2\Editor\Instance\SpaceCenterRoleSelector.cs" />
 		<Compile Include="Facilities\LandingGuide\LandingGuideClasses.cs" />
 		<Compile Include="Facilities\RecoveryBase\RecoveryBase.cs" />
 		<Compile Include="Facilities\Storage\Storage.cs" />

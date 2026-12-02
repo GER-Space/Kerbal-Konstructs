@@ -194,6 +194,7 @@ namespace KerbalKonstructs.UI2
             FacilityEditor.instance.Close();
             LaunchSiteEditor.instance.Close();
             VariantSelector.CloseWindow();
+            SpaceCenterRoleSelector.CloseWindow();
         }
 
         #endregion
@@ -290,6 +291,12 @@ namespace KerbalKonstructs.UI2
                 185f, itemHeight, false);
             facilityButton.tooltipText = "Edit the facility of this static";
             content.Add(new DialogGUIHorizontalLayout(Label("Facility type:"), new DialogGUIFlexibleSpace(), facilityButton));
+
+            DialogGUIButton roleButton = new DialogGUIButton(delegate { return SpaceCenterRoleSelector.RoleText(selectedInstance); },
+                delegate { SpaceCenterRoleSelector.staticInstance = selectedInstance; SpaceCenterRoleSelector.Open(); },
+                185f, itemHeight, false);
+            roleButton.tooltipText = "The KSC building this static stands in for in the Space Center: it is highlighted like KSP's buildings and clicking it enters that building";
+            content.Add(new DialogGUIHorizontalLayout(Label("KSC building:"), new DialogGUIFlexibleSpace(), roleButton));
 
             DialogGUIButton grassEditButton = new DialogGUIButton("Edit", OpenGrassEditor, GrassButtonsEnabled, 90f, itemHeight, false);
             grassEditButton.tooltipText = "Open the grass editor";
