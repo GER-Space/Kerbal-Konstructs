@@ -122,7 +122,7 @@ namespace KerbalKonstructs
         {
             if (StaticDatabase.instancedByUUID.TryGetValue(uuid ?? "", out StaticInstance instance))
             {
-                return instance.ModelName;
+                return instance.model?.name;
             }
             Log.UserWarning("API:GetModelName: Can´t find a static with the UUID: " + uuid);
             return null;
