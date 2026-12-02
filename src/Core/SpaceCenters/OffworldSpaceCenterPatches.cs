@@ -465,14 +465,19 @@ namespace KerbalKonstructs.Core
                 {
                     continue;
                 }
-                float distance = Vector3.Distance(candidate.transform.position, eye);
-                if (distance < shownRange && distance < nearest && OnScreen(camera, candidate.transform.position))
+                Transform point = candidate.anchor != null ? candidate.anchor : candidate.transform;
+                float distance = Vector3.Distance(point.position, eye);
+                if (distance < shownRange && distance < nearest && OnScreen(camera, point.position))
                 {
                     nearest = distance;
                     roleStatic = candidate;
                 }
             }
-            return roleStatic != null ? roleStatic.transform : null;
+            if (roleStatic == null)
+            {
+                return null;
+            }
+            return roleStatic.anchor != null ? roleStatic.anchor : roleStatic.transform;
         }
 
         private static bool OnScreen(Camera camera, Vector3 position)

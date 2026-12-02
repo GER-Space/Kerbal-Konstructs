@@ -36,6 +36,8 @@ namespace KerbalKonstructs.Core
         internal SpaceCenterRole.Role role;
 
         private Renderer[] renderers = new Renderer[0];
+        // the middle of the model: the facility buttons' lines point at it (the static's origin can be at its edge)
+        internal Transform anchor;
         private MaterialPropertyBlock block;
         private bool hover;
         // highlighted for a hovered facility button
@@ -52,6 +54,7 @@ namespace KerbalKonstructs.Core
             staticInstance = instance;
             role = buildingRole;
             renderers = GetComponentsInChildren<Renderer>(true);
+            PlaceAnchor();
             foreach (Collider collider in GetComponentsInChildren<Collider>(true))
             {
                 if (collider.isTrigger)
@@ -70,6 +73,35 @@ namespace KerbalKonstructs.Core
             {
                 all.Add(this);
             }
+        }
+
+
+        private void PlaceAnchor()
+        {
+            if (anchor == null)
+            {
+                anchor = new GameObject("KK_KSCRoleAnchor").transform;
+                anchor.SetParent(transform, false);
+            }
+            Bounds bounds = new Bounds();
+            bool any = false;
+            foreach (Renderer renderer in renderers)
+            {
+                if (renderer == null || renderer is ParticleSystemRenderer)
+                {
+                    continue;
+                }
+                if (!any)
+                {
+                    bounds = renderer.bounds;
+                    any = true;
+                }
+                else
+                {
+                    bounds.Encapsulate(renderer.bounds);
+                }
+            }
+            anchor.position = any ? bounds.center : transform.position;
         }
 
 
