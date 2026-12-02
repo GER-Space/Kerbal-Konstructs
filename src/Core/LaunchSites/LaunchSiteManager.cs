@@ -811,16 +811,14 @@ namespace KerbalKonstructs.Core
         /// <summary>
         /// Sets the limits of vessels launched from a site; null leaves a limit as it is, 0 means no limit.
         /// The pre-launch checks read them at every launch, so nothing has to be registered again.
-        /// lockLimits: the editors show the limits but don't change them (the mod keeps them up to date).
         /// </summary>
-        internal static void SetLaunchSiteLimits(KKLaunchSite site, float? maxMass, int? maxParts, float? maxLength, float? maxWidth, float? maxHeight, bool lockLimits)
+        internal static void SetLaunchSiteLimits(KKLaunchSite site, float? maxMass, int? maxParts, float? maxLength, float? maxWidth, float? maxHeight)
         {
             if (maxMass.HasValue) site.MaxCraftMass = Mathf.Max(0f, maxMass.Value);
             if (maxParts.HasValue) site.MaxCraftParts = Mathf.Max(0, maxParts.Value);
             if (maxLength.HasValue) site.LaunchSiteLength = Mathf.Max(0f, maxLength.Value);
             if (maxWidth.HasValue) site.LaunchSiteWidth = Mathf.Max(0f, maxWidth.Value);
             if (maxHeight.HasValue) site.LaunchSiteHeight = Mathf.Max(0f, maxHeight.Value);
-            site.LimitsLocked = lockLimits;
         }
 
 

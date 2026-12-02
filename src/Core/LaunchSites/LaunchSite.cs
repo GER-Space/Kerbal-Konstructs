@@ -70,10 +70,6 @@ namespace KerbalKonstructs.Core
         public float MaxCraftMass = 0f;
         [CFGSetting]
         public int MaxCraftParts = 0;
-        // the size, mass and part limits above were set by a mod (API.SetLaunchSiteLimits): the editors show them
-        // but don't change them
-        [CFGSetting]
-        public bool LimitsLocked = false;
         [CFGSetting]
         public float InitialCameraRotation = 90f;
         // the Space Center camera's view, relative to the site's static (saved in the launch site editor; zero: none,
