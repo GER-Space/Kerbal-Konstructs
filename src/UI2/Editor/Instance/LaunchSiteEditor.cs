@@ -244,6 +244,15 @@ namespace KerbalKonstructs.UI2
             bool newHidden = siteHidden;
             bool newILSActive = ILSActive;
 
+            // a launch site's name is its key (KSP's facility list, career state, vessels' landedAt): it must be unique
+            bool rename = selectedObject.hasLauchSites && siteName != selectedObject.launchSite.LaunchSiteName;
+            if ((rename || !selectedObject.hasLauchSites) && LaunchSiteManager.checkLaunchSiteExists(siteName))
+            {
+                Log.UserError("LaunchSite not saved: a launch site named " + siteName + " already exists");
+                MiscUtils.HUDMessage("LaunchSite not saved: the name " + siteName + " is taken", 10, 3);
+                return;
+            }
+
             bool addToDB = false;
             if (!selectedObject.hasLauchSites)
             {
@@ -256,21 +265,15 @@ namespace KerbalKonstructs.UI2
                 selectedObject.launchSite.body = selectedObject.CelestialBody;
                 addToDB = true;
             }
-            else
-            {
-                // delete old LaunchSite on name change and add the new one.
-                if (siteName != selectedObject.launchSite.LaunchSiteName)
-                {
-                    Log.Normal("Renaming of a LaunchSite triggered 1");
-                    LaunchSiteManager.DeleteLaunchSite(selectedObject.launchSite);
-                }
-            }
 
-            string oldName = selectedObject.launchSite.LaunchSiteName;
             LaunchSiteCategory oldCategory = selectedObject.launchSite.sitecategory;
             bool oldState = selectedObject.launchSite.ILSIsActive;
 
-            selectedObject.launchSite.LaunchSiteName = siteName;
+            if (addToDB)
+            {
+                selectedObject.launchSite.LaunchSiteName = siteName;
+            }
+            // a renamed site keeps its old name until LaunchSiteManager.RenameLaunchSite below
             selectedObject.launchSite.LaunchSiteLength = newLength;
             selectedObject.launchSite.LaunchSiteWidth = newWidth;
             selectedObject.launchSite.LaunchSiteHeight = newHeight;
@@ -296,16 +299,20 @@ namespace KerbalKonstructs.UI2
 
             selectedObject.launchSite.ToggleLaunchPositioning = togglePositioning;
 
+            // re-registers under the new name with the settings above, keeps the open state, moves the ILS entry and
+            // what else refers to the site by its name (shared with API.RenameLaunchSite)
+            if (rename)
+            {
+                Log.Normal("Renaming of a LaunchSite triggered");
+                LaunchSiteManager.RenameLaunchSite(selectedObject.launchSite, siteName);
+            }
+
             if (ILSConfig.DetectNavUtils())
             {
                 Log.Normal("NavUtils detected");
 
-                bool regenerateILSConfig = false;
-                if (oldName != null && !oldName.Equals(siteName))
-                {
-                    ILSConfig.RenameSite(oldName, siteName);
-                    regenerateILSConfig = true;
-                }
+                // a renamed site's ILS entry was renamed by RenameLaunchSite: generate it again
+                bool regenerateILSConfig = rename;
 
                 // (the old editor compared the category with itself, so a change was never noticed)
                 if (!addToDB && oldCategory != category)
@@ -332,14 +339,9 @@ namespace KerbalKonstructs.UI2
                 InstanceEditor.instance.enableColliders = true;
                 selectedObject.ToggleAllColliders(true);
                 LaunchSiteManager.RegisterLaunchSite(selectedObject.launchSite);
-            }
-            else
-            {
-                // register with the new name.
-                if (siteName != oldName)
+                if (LaunchSiteManager.checkLaunchSiteExists(siteName))
                 {
-                    Log.Normal("Renaming of a LaunchSite triggered 2");
-                    LaunchSiteManager.RegisterLaunchSite(selectedObject.launchSite);
+                    API.OnLaunchSiteAdded.Invoke(selectedObject.launchSite);
                 }
             }
 

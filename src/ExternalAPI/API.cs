@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace KerbalKonstructs
 {
-    public static class API
+    public static partial class API
     {
 
         public static Action<GameObject> OnBuildingSpawned = delegate { };
