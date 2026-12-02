@@ -25,13 +25,19 @@ namespace KerbalKonstructs.Core
         private static readonly int rimColorID = Shader.PropertyToID("_RimColor");
         private static readonly int rimFalloffID = Shader.PropertyToID("_RimFalloff");
 
+        // the statics with a role in the scene (for the facility buttons' lines, BuildingPickerHoverPatch)
+        internal static readonly System.Collections.Generic.List<SpaceCenterRoleBuilding> all = new System.Collections.Generic.List<SpaceCenterRoleBuilding>();
+
         internal StaticInstance staticInstance;
         internal SpaceCenterRole.Role role;
 
         private Renderer[] renderers = new Renderer[0];
         private MaterialPropertyBlock block;
         private bool hover;
+        // highlighted for a hovered facility button
+        private bool pickerHover;
         private bool highlighted;
+        private bool tooltipWarned;
         private bool tapping;
         private bool tapped;
 
@@ -55,6 +61,20 @@ namespace KerbalKonstructs.Core
                 hoverCollider.building = this;
             }
             enabled = true;
+            if (!all.Contains(this))
+            {
+                all.Add(this);
+            }
+        }
+
+
+        /// <summary>
+        /// Highlighted while the facility button of its role is hovered (the button shows the tooltip)
+        /// </summary>
+        internal void PickerHighlight(bool on)
+        {
+            pickerHover = on;
+            Highlight(on, false);
         }
 
 
@@ -94,7 +114,7 @@ namespace KerbalKonstructs.Core
             }
             if (!hover)
             {
-                if (highlighted)
+                if (highlighted && !pickerHover)
                 {
                     Highlight(false);
                 }
@@ -102,7 +122,7 @@ namespace KerbalKonstructs.Core
             }
             if (!highlighted)
             {
-                Highlight(true);
+                Highlight(true, true);
             }
             if (Mouse.Left.GetButtonDown() && !tapping)
             {
@@ -146,11 +166,12 @@ namespace KerbalKonstructs.Core
             }
             Highlight(false);
             Log.Normal("Entering " + role.title + " from " + staticInstance?.model?.name + " (" + staticInstance?.Group + ")");
-            building.EnterBuilding();
+            // like a click on KSP's building (at a site on another body BuildingLeftClickPatch sets it up first)
+            building.OnLeftClick();
         }
 
 
-        private void Highlight(bool on)
+        private void Highlight(bool on, bool withTooltip = false)
         {
             highlighted = on;
             if (block == null)
@@ -181,7 +202,7 @@ namespace KerbalKonstructs.Core
             {
                 UISpaceCenter.Instance.SetBuildingText(on ? Title() : "");
             }
-            if (on)
+            if (on && withTooltip)
             {
                 SpawnTooltip();
             }
@@ -195,6 +216,7 @@ namespace KerbalKonstructs.Core
         private void OnDisable()
         {
             hover = false;
+            pickerHover = false;
             tapping = false;
             if (highlighted)
             {
@@ -206,6 +228,7 @@ namespace KerbalKonstructs.Core
         private void OnDestroy()
         {
             DespawnTooltip();
+            all.Remove(this);
         }
 
 
@@ -219,8 +242,22 @@ namespace KerbalKonstructs.Core
 
         private void SpawnTooltip()
         {
-            if (!InputLockManager.IsUnlocked(tooltipLock) || UIMasterController.Instance == null || TooltipPrefabType == null)
+            if (!InputLockManager.IsUnlocked(tooltipLock) || UIMasterController.Instance == null)
             {
+                if (!tooltipWarned)
+                {
+                    tooltipWarned = true;
+                    Log.Normal("No tooltip for " + role.name + ": " + (UIMasterController.Instance == null ? "no UI master controller" : "KSC input locked"));
+                }
+                return;
+            }
+            if (TooltipPrefabType == null)
+            {
+                if (!tooltipWarned)
+                {
+                    tooltipWarned = true;
+                    Log.UserWarning("No tooltip prefab for the KSC building role " + role.name);
+                }
                 return;
             }
             UIMasterController.Instance.SpawnTooltip(this);
@@ -242,12 +279,38 @@ namespace KerbalKonstructs.Core
             {
                 if (prefab == null)
                 {
-                    SpaceCenterBuilding building = SpaceCenterRole.StockBuilding(role);
-                    prefab = building != null ? building.tooltipPrefab : null;
+                    prefab = FindTooltipPrefab(role);
                 }
                 return prefab;
             }
             set { prefab = value; }
+        }
+
+        /// <summary>
+        /// KSP's building tooltip: the one of the role's building, otherwise any building's or any title and text tooltip
+        /// </summary>
+        private static Tooltip FindTooltipPrefab(SpaceCenterRole.Role role)
+        {
+            SpaceCenterBuilding stock = SpaceCenterRole.StockBuilding(role);
+            if (stock != null && stock.tooltipPrefab != null)
+            {
+                return stock.tooltipPrefab;
+            }
+            foreach (SpaceCenterBuilding building in Resources.FindObjectsOfTypeAll<SpaceCenterBuilding>())
+            {
+                if (building != null && building.tooltipPrefab != null)
+                {
+                    return building.tooltipPrefab;
+                }
+            }
+            foreach (TooltipController_TitleAndText controller in Resources.FindObjectsOfTypeAll<TooltipController_TitleAndText>())
+            {
+                if (controller != null && controller.prefab != null)
+                {
+                    return controller.prefab;
+                }
+            }
+            return null;
         }
 
         public Tooltip TooltipPrefabInstance { get; set; }
