@@ -669,6 +669,277 @@ namespace KerbalKonstructs.Core
         }
 
 
+        /// <summary>
+        /// The name itself when no launch site has it yet, otherwise the name with the first free number added
+        /// ("Pad (Base)", "Pad (Base) 2", ...). A launch site's name is its key in KSP's facility list, the career
+        /// state, the destructibles and in the landedAt of vessels, so it has to be unique across all bodies.
+        /// </summary>
+        public static string GetUniqueLaunchSiteName(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                name = "Launch Site";
+            }
+            if (!checkLaunchSiteExists(name))
+            {
+                return name;
+            }
+            int number = 2;
+            while (checkLaunchSiteExists(name + " " + number))
+            {
+                number++;
+            }
+            return name + " " + number;
+        }
+
+
+        #region adding, copying, renaming and removing launch sites on statics
+        // Shared by the API (src/ExternalAPI/LaunchSiteAPI.cs), the launch site editor and CopyGroup.
+        // Saving is left to the caller: statics from config files with StaticInstance.SaveConfig,
+        // save-game statics with the game.
+
+        /// <summary>
+        /// Sets up the LaunchSite node of a copied launch site: a unique name, visible, open, free to open and worth
+        /// nothing when closed, whatever the original is (a template may be hidden; the mod that copies handles any
+        /// cost). Used by CopyGroup and API.CopyLaunchSite.
+        /// </summary>
+        internal static void PrepareCopiedSite(ConfigNode siteNode, string name)
+        {
+            siteNode.SetValue("LaunchSiteName", GetUniqueLaunchSiteName(name), true);
+            siteNode.SetValue("LaunchSiteIsHidden", "False", true);
+            siteNode.SetValue("OpenCloseState", "Open", true);
+            siteNode.SetValue("OpenCost", "0", true);
+            siteNode.SetValue("CloseValue", "0", true);
+        }
+
+
+        /// <summary>
+        /// Adds a launch site to a static and registers it. Returns the new site, or null.
+        /// name: a number is added when it's taken. settings: optional values of a LaunchSite node; what it leaves out
+        /// comes from the model (DefaultLaunchPadTransform, DefaultLaunchSiteLength, ...) or KK's defaults.
+        /// Unless the settings say otherwise, the site is visible, open, free to open and worth nothing when closed.
+        /// Undone (null) when the site can't be registered, e.g. when the launch pad transform isn't in the model.
+        /// </summary>
+        internal static KKLaunchSite AddLaunchSiteToStatic(StaticInstance instance, string name, ConfigNode settings = null)
+        {
+            if (instance.hasLauchSites && instance.launchSite != null)
+            {
+                Log.UserWarning("The static " + instance.UUID + " already has the launch site " + instance.launchSite.LaunchSiteName);
+                return null;
+            }
+
+            ConfigNode node = (settings != null) ? settings.CreateCopy() : new ConfigNode("LaunchSite");
+            StaticModel model = instance.model;
+
+            SetIfMissing(node, "LaunchPadTransform", model.DefaultLaunchPadTransform);
+            SetIfMissing(node, "LaunchSiteLength", model.DefaultLaunchSiteLength.ToString());
+            SetIfMissing(node, "LaunchSiteWidth", model.DefaultLaunchSiteWidth.ToString());
+            SetIfMissing(node, "LaunchSiteHeight", model.DefaultLaunchSiteHeight.ToString());
+            SetIfMissing(node, "MaxCraftMass", model.DefaultLaunchSiteMaxMass.ToString());
+            SetIfMissing(node, "MaxCraftParts", model.DefaultLaunchSiteMaxParts.ToString());
+            SetIfMissing(node, "LaunchSiteIsHidden", "False");
+            SetIfMissing(node, "OpenCloseState", "Open");
+            SetIfMissing(node, "OpenCost", "0");
+            SetIfMissing(node, "CloseValue", "0");
+
+            if (string.IsNullOrEmpty(node.GetValue("LaunchPadTransform")))
+            {
+                Log.UserError("No launch pad transform for " + model.name + ": set LaunchPadTransform in the settings or DefaultLaunchPadTransform in the model");
+                return null;
+            }
+
+            string siteName = GetUniqueLaunchSiteName(string.IsNullOrEmpty(name) ? model.title : name.Trim());
+            node.SetValue("LaunchSiteName", siteName, true);
+
+            CreateLaunchSite(instance, node);
+
+            // RegisterLaunchSite refuses a site whose transform is missing in the model: undo then
+            if (!checkLaunchSiteExists(siteName))
+            {
+                Log.UserError("The launch site " + siteName + " could not be registered (is the launch pad transform \"" + node.GetValue("LaunchPadTransform") + "\" in the model?)");
+                DetachLaunchSite(instance);
+                return null;
+            }
+
+            KKLaunchSite site = instance.launchSite;
+            if (site.ILSIsActive && ILSConfig.DetectNavUtils())
+            {
+                ILSConfig.GenerateFullILSConfig(instance);
+            }
+
+            API.OnLaunchSiteAdded.Invoke(site);
+            return site;
+        }
+
+
+        /// <summary>
+        /// Renames a registered launch site. Returns false when the new name is empty or taken (no number is added).
+        /// Re-registers the site under the new name and keeps its open state, and carries over what is keyed by the
+        /// name: NavUtils' ILS entry, the default and last used launch sites and the landedAt of vessels on the site.
+        /// Set the site's other settings before calling this: registering reads them (e.g. the site type).
+        /// </summary>
+        internal static bool RenameLaunchSite(KKLaunchSite site, string newName)
+        {
+            newName = newName?.Trim();
+            string oldName = site.LaunchSiteName;
+            if (string.IsNullOrEmpty(newName))
+            {
+                return false;
+            }
+            if (newName == oldName)
+            {
+                return true;
+            }
+            if (checkLaunchSiteExists(newName))
+            {
+                Log.UserWarning("A launch site named " + newName + " already exists");
+                return false;
+            }
+
+            ReRegisterLaunchSite(site, newName);
+
+            if (ILSConfig.DetectNavUtils())
+            {
+                ILSConfig.RenameSite(oldName, newName);
+            }
+
+            UpdateSiteNameReferences(oldName, newName);
+            return true;
+        }
+
+
+        /// <summary>
+        /// Sets the limits of vessels launched from a site; null leaves a limit as it is, 0 means no limit.
+        /// The pre-launch checks read them at every launch, so nothing has to be registered again.
+        /// </summary>
+        internal static void SetLaunchSiteLimits(KKLaunchSite site, float? maxMass, int? maxParts, float? maxLength, float? maxWidth, float? maxHeight)
+        {
+            if (maxMass.HasValue) site.MaxCraftMass = Mathf.Max(0f, maxMass.Value);
+            if (maxParts.HasValue) site.MaxCraftParts = Mathf.Max(0, maxParts.Value);
+            if (maxLength.HasValue) site.LaunchSiteLength = Mathf.Max(0f, maxLength.Value);
+            if (maxWidth.HasValue) site.LaunchSiteWidth = Mathf.Max(0f, maxWidth.Value);
+            if (maxHeight.HasValue) site.LaunchSiteHeight = Mathf.Max(0f, maxHeight.Value);
+        }
+
+
+        /// <summary>
+        /// Registers a launch site again, e.g. after its type changed (KSP's facility list keeps the VAB or SPH it was
+        /// registered with), optionally under a new name; keeps its open state (unregistering closes the site).
+        /// Renaming: use RenameLaunchSite, which also carries over what refers to the old name.
+        /// </summary>
+        internal static void ReRegisterLaunchSite(KKLaunchSite site, string newName = null)
+        {
+            bool wasOpen = site.isOpen;
+            DeleteLaunchSite(site);
+            if (!string.IsNullOrEmpty(newName))
+            {
+                site.LaunchSiteName = newName;
+            }
+            RegisterLaunchSite(site);
+            if (wasOpen)
+            {
+                OpenLaunchSite(site);
+            }
+        }
+
+
+        /// <summary>
+        /// Removes the launch site of a static; the static stays. Drops its ILS entry; default and last used launch
+        /// sites that pointed to it fall back to the KSC's launch pad or runway.
+        /// </summary>
+        internal static void RemoveLaunchSiteFromStatic(KKLaunchSite site)
+        {
+            string name = site.LaunchSiteName;
+            if (site.ILSIsActive && ILSConfig.DetectNavUtils())
+            {
+                ILSConfig.DropILSConfig(name, true);
+            }
+
+            DeleteLaunchSite(site);
+            DetachLaunchSite(site.staticInstance);
+
+            UpdateSiteNameReferences(name, (site.LaunchSiteType == SiteType.SPH) ? "Runway" : "LaunchPad", true);
+
+            API.OnLaunchSiteRemoved.Invoke(site);
+        }
+
+
+        /// <summary>
+        /// Takes the launch site off its static and the static's group (after DeleteLaunchSite, or when it was never
+        /// registered).
+        /// </summary>
+        internal static void DetachLaunchSite(StaticInstance instance)
+        {
+            if (instance == null)
+            {
+                return;
+            }
+            if (instance.groupCenter != null && instance.launchSite != null)
+            {
+                instance.groupCenter.launchsites.Remove(instance.launchSite);
+            }
+            instance.launchSite = null;
+            instance.hasLauchSites = false;
+        }
+
+
+        /// <summary>
+        /// Points what refers to a launch site by its name to another name: the default launch sites of KK and of the
+        /// game, the last used one, and, when the site was renamed (not removed), the landedAt of vessels on it.
+        /// </summary>
+        internal static void UpdateSiteNameReferences(string oldName, string newName, bool siteRemoved = false)
+        {
+            KerbalKonstructs kk = KerbalKonstructs.instance;
+            if (kk.defaultVABlaunchsite == oldName) kk.defaultVABlaunchsite = siteRemoved ? "LaunchPad" : newName;
+            if (kk.defaultSPHlaunchsite == oldName) kk.defaultSPHlaunchsite = siteRemoved ? "Runway" : newName;
+            if (currentLaunchSite == oldName) currentLaunchSite = newName;
+
+            Game game = HighLogic.CurrentGame;
+            if (game == null)
+            {
+                return;
+            }
+            if (game.defaultVABLaunchSite == oldName) game.defaultVABLaunchSite = siteRemoved ? "LaunchPad" : newName;
+            if (game.defaultSPHLaunchSite == oldName) game.defaultSPHLaunchSite = siteRemoved ? "Runway" : newName;
+
+            if (siteRemoved)
+            {
+                return;
+            }
+            if (game.flightState != null)
+            {
+                foreach (ProtoVessel protoVessel in game.flightState.protoVessels)
+                {
+                    if (protoVessel != null && protoVessel.landedAt == oldName)
+                    {
+                        protoVessel.landedAt = newName;
+                    }
+                }
+            }
+            if (FlightGlobals.fetch != null)
+            {
+                foreach (Vessel vessel in FlightGlobals.Vessels)
+                {
+                    if (vessel != null && vessel.landedAt == oldName)
+                    {
+                        vessel.landedAt = newName;
+                    }
+                }
+            }
+        }
+
+
+        private static void SetIfMissing(ConfigNode node, string key, string value)
+        {
+            if (!node.HasValue(key) && value != null)
+            {
+                node.AddValue(key, value);
+            }
+        }
+
+        #endregion
+
+
         // Returns a specific Launchsite, keyed by site.name
         public static KKLaunchSite GetLaunchSiteByName(string siteName)
         {

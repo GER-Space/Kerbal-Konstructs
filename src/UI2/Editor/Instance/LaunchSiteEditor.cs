@@ -94,7 +94,7 @@ namespace KerbalKonstructs.UI2
         /// <summary>
         /// "RocketPad at KSC2 on Kerbin"
         /// </summary>
-        private static string AutoDescription(LaunchSiteCategory siteCategory, string group, CelestialBody body)
+        internal static string AutoDescription(LaunchSiteCategory siteCategory, string group, CelestialBody body)
         {
             string bodyName = (body != null) ? body.bodyDisplayName.LocalizeRemoveGender() : "";
             return siteCategory.ToString() + " at " + group + " on " + bodyName;
@@ -128,36 +128,6 @@ namespace KerbalKonstructs.UI2
         }
 
 
-        // the category buttons: the map icons, white for the selected category, grey for the others (like the map icon toolbar)
-        private const float categoryButtonSize = 30f;
-        private static readonly Color categoryOffColor = new Color(0.45f, 0.45f, 0.45f, 0.6f);
-        private static readonly LaunchSiteCategory[] categories =
-        {
-            LaunchSiteCategory.RocketPad,
-            LaunchSiteCategory.Runway,
-            LaunchSiteCategory.Helipad,
-            LaunchSiteCategory.Waterlaunch,
-            LaunchSiteCategory.Other
-        };
-
-
-        /// <summary>
-        /// "Category:", the name of the selected category, then one map icon button per category
-        /// </summary>
-        private DialogGUIBase CategoryRow()
-        {
-            List<DialogGUIBase> row = new List<DialogGUIBase> { Label("Category:"), new DialogGUIFlexibleSpace(), GoldLabel(delegate { return category.ToString(); }), new DialogGUISpace(6f) };
-            foreach (LaunchSiteCategory thisCategory in categories)
-            {
-                LaunchSiteCategory value = thisCategory;
-                DialogGUIButton button = KKControls.IconToggle(Modules.MapIconTextures.ForCategory(value) as Texture2D, delegate { return category == value; }, delegate (bool on) { category = value; }, categoryButtonSize, Color.white, categoryOffColor);
-                button.tooltipText = value.ToString();
-                row.Add(button);
-            }
-            return new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft, row.ToArray());
-        }
-
-
         protected override void CreateContent()
         {
             content.Add(new DialogGUIHorizontalLayout(new DialogGUIFlexibleSpace(), GoldLabel(delegate { return selectedObject.model.title; }), new DialogGUIFlexibleSpace()));
@@ -167,13 +137,8 @@ namespace KerbalKonstructs.UI2
             content.Add(TextRow("Author:", delegate { return siteAuthor; }, delegate (string s) { siteAuthor = s; }, 60, fieldWidth));
 
             Separator();
-            content.Add(CategoryRow());
-            content.Add(ChoiceRow("Site type:", new List<KeyValuePair<string, SiteType>>
-                {
-                    new KeyValuePair<string, SiteType>("VAB", SiteType.VAB),
-                    new KeyValuePair<string, SiteType>("SPH", SiteType.SPH),
-                    new KeyValuePair<string, SiteType>("Any", SiteType.Any)
-                }, delegate { return siteType; }, delegate (SiteType t) { siteType = t; }, 50f));
+            content.Add(CategoryRow(delegate { return category; }, delegate (LaunchSiteCategory value) { category = value; }));
+            content.Add(SiteTypeRow(delegate { return siteType; }, delegate (SiteType t) { siteType = t; }));
 
             Separator();
             content.Add(TextRow("Max vessel length:", delegate { return stLength; }, delegate (string s) { stLength = s; }, 10, numberWidth, "m"));
@@ -244,6 +209,15 @@ namespace KerbalKonstructs.UI2
             bool newHidden = siteHidden;
             bool newILSActive = ILSActive;
 
+            // a launch site's name is its key (KSP's facility list, career state, vessels' landedAt): it must be unique
+            bool rename = selectedObject.hasLauchSites && siteName != selectedObject.launchSite.LaunchSiteName;
+            if ((rename || !selectedObject.hasLauchSites) && LaunchSiteManager.checkLaunchSiteExists(siteName))
+            {
+                Log.UserError("LaunchSite not saved: a launch site named " + siteName + " already exists");
+                MiscUtils.HUDMessage("LaunchSite not saved: the name " + siteName + " is taken", 10, 3);
+                return;
+            }
+
             bool addToDB = false;
             if (!selectedObject.hasLauchSites)
             {
@@ -256,21 +230,15 @@ namespace KerbalKonstructs.UI2
                 selectedObject.launchSite.body = selectedObject.CelestialBody;
                 addToDB = true;
             }
-            else
-            {
-                // delete old LaunchSite on name change and add the new one.
-                if (siteName != selectedObject.launchSite.LaunchSiteName)
-                {
-                    Log.Normal("Renaming of a LaunchSite triggered 1");
-                    LaunchSiteManager.DeleteLaunchSite(selectedObject.launchSite);
-                }
-            }
 
-            string oldName = selectedObject.launchSite.LaunchSiteName;
             LaunchSiteCategory oldCategory = selectedObject.launchSite.sitecategory;
             bool oldState = selectedObject.launchSite.ILSIsActive;
 
-            selectedObject.launchSite.LaunchSiteName = siteName;
+            if (addToDB)
+            {
+                selectedObject.launchSite.LaunchSiteName = siteName;
+            }
+            // a renamed site keeps its old name until LaunchSiteManager.RenameLaunchSite below
             selectedObject.launchSite.LaunchSiteLength = newLength;
             selectedObject.launchSite.LaunchSiteWidth = newWidth;
             selectedObject.launchSite.LaunchSiteHeight = newHeight;
@@ -296,16 +264,20 @@ namespace KerbalKonstructs.UI2
 
             selectedObject.launchSite.ToggleLaunchPositioning = togglePositioning;
 
+            // re-registers under the new name with the settings above, keeps the open state, moves the ILS entry and
+            // what else refers to the site by its name (shared with API.RenameLaunchSite)
+            if (rename)
+            {
+                Log.Normal("Renaming of a LaunchSite triggered");
+                LaunchSiteManager.RenameLaunchSite(selectedObject.launchSite, siteName);
+            }
+
             if (ILSConfig.DetectNavUtils())
             {
                 Log.Normal("NavUtils detected");
 
-                bool regenerateILSConfig = false;
-                if (oldName != null && !oldName.Equals(siteName))
-                {
-                    ILSConfig.RenameSite(oldName, siteName);
-                    regenerateILSConfig = true;
-                }
+                // a renamed site's ILS entry was renamed by RenameLaunchSite: generate it again
+                bool regenerateILSConfig = rename;
 
                 // (the old editor compared the category with itself, so a change was never noticed)
                 if (!addToDB && oldCategory != category)
@@ -332,14 +304,9 @@ namespace KerbalKonstructs.UI2
                 InstanceEditor.instance.enableColliders = true;
                 selectedObject.ToggleAllColliders(true);
                 LaunchSiteManager.RegisterLaunchSite(selectedObject.launchSite);
-            }
-            else
-            {
-                // register with the new name.
-                if (siteName != oldName)
+                if (LaunchSiteManager.checkLaunchSiteExists(siteName))
                 {
-                    Log.Normal("Renaming of a LaunchSite triggered 2");
-                    LaunchSiteManager.RegisterLaunchSite(selectedObject.launchSite);
+                    API.OnLaunchSiteAdded.Invoke(selectedObject.launchSite);
                 }
             }
 

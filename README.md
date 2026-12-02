@@ -11,9 +11,11 @@ Kerbal Konstructs is a reimplementation of the popular KerbTown mod by Razchek. 
 
 Dependencies
 ---
-[Custom Prelaunch Checks](https://github.com/KSP-RO/CustomPreLaunchChecks/)
-
 [Harmony for KSP](https://github.com/KSPModdingLibs/HarmonyKSP/) (Harmony 2, installed as GameData/000_Harmony)
+
+Custom Pre-Launch Checks is part of Kerbal Konstructs now: the separate [CustomPreLaunchChecks](https://github.com/KSP-RO/CustomPreLaunchChecks/) mod is not needed anymore.
+KK ships a small `GameData/CustomPreLaunchChecks/CustomPreLaunchChecks.dll` in its place, so mods built against it keep working.
+New mods register their checks with `KerbalKonstructs.API.RegisterPreLaunchCheck`.
 
 
 FAQ

@@ -392,6 +392,34 @@ namespace KerbalKonstructs.Core
 
 
 
+        /// <summary>
+        /// Takes a deleted decal out of its config file now (after MapDecalUtils.DeleteDecal): the file is written again
+        /// with the decals left in it, or removed when none is left. Save-game decals are saved with the game.
+        /// </summary>
+        internal static void RemoveMapDecalFromFile(MapDecalInstance deleted)
+        {
+            if (deleted == null || deleted.isInSavegame || string.IsNullOrEmpty(deleted.configPath))
+            {
+                return;
+            }
+            MapDecalInstance remaining = DecalsDatabase.allMapDecalInstances.FirstOrDefault(d => !d.isInSavegame && d.configPath == deleted.configPath);
+            if (remaining != null)
+            {
+                // writes every decal of that file
+                SaveMapDecalInstance(remaining);
+            }
+            else
+            {
+                string file = KSPUtil.ApplicationRootPath + "GameData/" + deleted.configPath;
+                if (File.Exists(file))
+                {
+                    File.Delete(file);
+                }
+            }
+            DecalsDatabase.deletedMapDecals.Remove(deleted);
+        }
+
+
         internal static void LoadAllMapDecalMaps()
         {
             UrlDir.UrlConfig[] configs = GameDatabase.Instance.GetConfigs("KK_DecalsMap");

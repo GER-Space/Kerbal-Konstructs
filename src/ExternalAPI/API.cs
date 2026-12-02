@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace KerbalKonstructs
 {
-    public static class API
+    public static partial class API
     {
 
         public static Action<GameObject> OnBuildingSpawned = delegate { };
@@ -16,6 +16,18 @@ namespace KerbalKonstructs
         public static Action<StaticInstance> OnStaticMouseEnter = delegate { };
         public static Action<StaticInstance> OnStaticMouseExit = delegate { };
         public static Action<GroupCenter> OnGroupSaved = delegate { };
+
+        /// <summary>
+        /// A static was placed: created by PlaceStatic or CopyGroup, spawned in the instance editor, or its placement
+        /// confirmed in the career placement editor ("Save & Close"; statics from SpawnObject). Not called when
+        /// statics are loaded from configs or a save game.
+        /// </summary>
+        public static Action<StaticInstance> OnStaticPlaced = delegate { };
+        /// <summary>
+        /// A static is about to be removed by the player (editors, also with its group) or a mod (RemoveStatic,
+        /// RemoveGroup); called while it still exists. Not called when statics are unloaded with a save game or scene.
+        /// </summary>
+        public static Action<StaticInstance> OnStaticRemoved = delegate { };
 
         public static string SpawnObject(string modelName)
         {
@@ -82,7 +94,8 @@ namespace KerbalKonstructs
         {
             if (StaticDatabase.instancedByUUID.ContainsKey(uuid))
             {
-                StaticDatabase.instancedByUUID[uuid].Destroy();
+                // like the editors: OnStaticRemoved, and a static from a config file leaves its file at the next save
+                KerbalKonstructs.instance.RemoveInstance(StaticDatabase.instancedByUUID[uuid]);
             }
             else
             {
@@ -184,6 +197,7 @@ namespace KerbalKonstructs
                 // new statics: terrain shader with the terrain color
                 KKTerrain.SetupNewStatic(instance);
 
+                OnStaticPlaced.Invoke(instance);
                 return instance.UUID;
             }
 
@@ -277,9 +291,25 @@ namespace KerbalKonstructs
         }
 
         /// <summary>
-        /// Copies all statics from a group to another group
+        /// Copies the statics of a group into another group, with their facilities and launch sites
+        /// (see the overload with launchSiteName for how copied launch sites are named and set up).
         /// </summary>
         public static bool CopyGroup(string toGroupName, string fromGroupName, string toBodyName = null, string fromBodyName = null)
+        {
+            return CopyGroup(toGroupName, fromGroupName, toBodyName, fromBodyName, GroupCenter.DefaultLaunchSiteNamePattern, false);
+        }
+
+        /// <summary>
+        /// Copies the statics of a group into another group, with their facilities and launch sites.
+        /// launchSiteName: the name of each copied launch site; {site} is the template site's name, {group} the target
+        /// group, {body} its body (default "{site} ({group})"). A number is added when the name is taken.
+        /// Copied launch sites start visible and open, free to open and worth nothing when closed, whatever the
+        /// template's settings: a template may stay hidden, and the calling mod handles any cost.
+        /// inSavegame: the target group and the copies are stored in the save game instead of config files. Only for a
+        /// target group that is in the save game already, or a new, empty one that has no config file yet (e.g. from
+        /// CreateGroup): a group from config files can't move into the save game (its file would load it a second time).
+        /// </summary>
+        public static bool CopyGroup(string toGroupName, string fromGroupName, string toBodyName, string fromBodyName, string launchSiteName, bool inSavegame)
         {
             if (toBodyName == null) { toBodyName = StaticDatabase.lastActiveBody.name; }
             if (fromBodyName == null) { fromBodyName = StaticDatabase.lastActiveBody.name; }
@@ -287,8 +317,18 @@ namespace KerbalKonstructs
             string fromGroupNameB = $"{fromBodyName}_{fromGroupName}";
             if (StaticDatabase.HasGroupCenter(toGroupNameB) && StaticDatabase.HasGroupCenter(fromGroupNameB))
             {
-                StaticsEditorGUI.SetActiveGroup(StaticDatabase.GetGroupCenter(toGroupNameB));
-                StaticsEditorGUI.GetActiveGroup().CopyGroup(StaticDatabase.GetGroupCenter(fromGroupNameB));
+                GroupCenter target = StaticDatabase.GetGroupCenter(toGroupNameB);
+                if (inSavegame && !target.isInSavegame)
+                {
+                    if (target.isBuiltIn || target.configPath != null || target.childInstances.Count > 0)
+                    {
+                        Log.UserWarning($"API:CopyGroup: the group {toGroupName} is stored in config files and can't move into the save game; copy into a new group or one in the save game");
+                        return false;
+                    }
+                    target.isInSavegame = true;
+                }
+                StaticsEditorGUI.SetActiveGroup(target);
+                target.CopyGroup(StaticDatabase.GetGroupCenter(fromGroupNameB), launchSiteName);
                 return true;
             }
             Log.UserWarning($"API:CopyGroup: at least one of the groups does not exists.");
@@ -415,6 +455,16 @@ namespace KerbalKonstructs
         public static void Save()
         {
             KerbalKonstructs.instance.SaveObjects();
+        }
+
+        /// <summary>
+        /// Adds a check to the tests KSP runs before a launch from the VAB or SPH. The function is called with the
+        /// name of the launch site for every launch and returns the test to add (or null for none).
+        /// Same as CustomPreLaunchChecks.CPLC.RegisterCheck, which stays for mods built against the old DLL.
+        /// </summary>
+        public static void RegisterPreLaunchCheck(Func<string, PreFlightTests.IPreFlightTest> check)
+        {
+            CustomPreLaunchChecks.CPLC.RegisterCheck(check);
         }
 
         public static void RegisterOnBuildingSpawned(Action<GameObject> action)

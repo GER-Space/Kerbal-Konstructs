@@ -1,4 +1,4 @@
-using KerbalKonstructs.Core;
+﻿using KerbalKonstructs.Core;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -272,6 +272,49 @@ namespace KerbalKonstructs.UI2
                 row.Add(button);
             }
             return new DialogGUIHorizontalLayout(row.ToArray());
+        }
+
+
+        // the category buttons: the map icons, white for the selected category, grey for the others (like the map icon toolbar)
+        protected const float categoryButtonSize = 30f;
+        protected static readonly Color categoryOffColor = new Color(0.45f, 0.45f, 0.45f, 0.6f);
+        protected static readonly LaunchSiteCategory[] launchSiteCategories =
+        {
+            LaunchSiteCategory.RocketPad,
+            LaunchSiteCategory.Runway,
+            LaunchSiteCategory.Helipad,
+            LaunchSiteCategory.Waterlaunch,
+            LaunchSiteCategory.Other
+        };
+
+        /// <summary>
+        /// "Category:", the name of the selected category, then one map icon button per category
+        /// (launch site editor and career launch site editor)
+        /// </summary>
+        protected static DialogGUIBase CategoryRow(Func<LaunchSiteCategory> getValue, Action<LaunchSiteCategory> setValue)
+        {
+            List<DialogGUIBase> row = new List<DialogGUIBase> { Label("Category:"), new DialogGUIFlexibleSpace(), GoldLabel(delegate { return getValue().ToString(); }), new DialogGUISpace(6f) };
+            foreach (LaunchSiteCategory thisCategory in launchSiteCategories)
+            {
+                LaunchSiteCategory value = thisCategory;
+                DialogGUIButton button = KKControls.IconToggle(Modules.MapIconTextures.ForCategory(value) as Texture2D, delegate { return getValue() == value; }, delegate (bool on) { setValue(value); }, categoryButtonSize, Color.white, categoryOffColor);
+                button.tooltipText = value.ToString();
+                row.Add(button);
+            }
+            return new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft, row.ToArray());
+        }
+
+        /// <summary>
+        /// "Site type:" [VAB] [SPH] [Any] (launch site editor and career launch site editor)
+        /// </summary>
+        protected static DialogGUIBase SiteTypeRow(Func<SiteType> getValue, Action<SiteType> setValue)
+        {
+            return ChoiceRow("Site type:", new List<KeyValuePair<string, SiteType>>
+                {
+                    new KeyValuePair<string, SiteType>("VAB", SiteType.VAB),
+                    new KeyValuePair<string, SiteType>("SPH", SiteType.SPH),
+                    new KeyValuePair<string, SiteType>("Any", SiteType.Any)
+                }, getValue, setValue, 50f);
         }
 
 

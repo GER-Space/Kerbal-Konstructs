@@ -146,6 +146,7 @@ namespace KerbalKonstructs.UI2
         {
             FacilityEditor.instance.Close();
             LaunchSiteEditor.instance.Close();
+            CareerLaunchSiteEditor.instance.Close();
         }
 
         #endregion
@@ -198,6 +199,16 @@ namespace KerbalKonstructs.UI2
 
             Separator();
 
+            // launch site of the static: add one (when the model knows where vessels spawn), rename or remove it
+            DialogGUIButton siteButton = new DialogGUIButton(delegate { return (selectedInstance != null && selectedInstance.hasLauchSites) ? "Launch site: " + selectedInstance.launchSite.LaunchSiteName : "Add a launch site"; },
+                delegate { CareerLaunchSiteEditor.instance.Open(selectedInstance); },
+                delegate { return CareerLaunchSiteEditor.CanEdit(selectedInstance) && !CareerLaunchSiteEditor.instance.IsOpen(); },
+                WindowWidth - 30f, itemHeight, false);
+            siteButton.tooltipText = "Vessels can be launched from this building: name, category and type of its launch site";
+            content.Add(new DialogGUIHorizontalLayout(siteButton));
+
+            Separator();
+
             DialogGUIButton saveButton = new DialogGUIButton("Save & Close", SaveAndClose, delegate { return selectedInstance != null && isInRange; }, 140f, itemHeight, false);
             saveButton.tooltipText = "Place the static here (only within " + maxEditorRange + " m of where it was spawned)";
             DialogGUIButton destroyButton = new DialogGUIButton("Destroy", DeleteInstance, 140f, itemHeight, false);
@@ -229,6 +240,8 @@ namespace KerbalKonstructs.UI2
             KerbalKonstructs.DeselectObject(true, true);
             instance.HighlightObject(Color.clear);
             Close();
+            // the placement of the static (from API.SpawnObject) is final
+            API.OnStaticPlaced.Invoke(instance);
         }
 
         #endregion
@@ -246,12 +259,8 @@ namespace KerbalKonstructs.UI2
                 selectedObjectPrevious = null;
             }
 
-            if (selectedInstance.hasLauchSites)
-            {
-                LaunchSiteManager.DeleteLaunchSite(selectedInstance.launchSite);
-            }
-
-            KerbalKonstructs.instance.DeleteInstance(selectedInstance);
+            // OnStaticRemoved, then deleted with its launch site (StaticInstance.Destroy)
+            KerbalKonstructs.instance.RemoveInstance(selectedInstance);
             selectedInstance = null;
             Close();
         }
