@@ -240,6 +240,8 @@ namespace KerbalKonstructs.UI2
             KerbalKonstructs.DeselectObject(true, true);
             instance.HighlightObject(Color.clear);
             Close();
+            // the placement of the static (from API.SpawnObject) is final
+            API.OnStaticPlaced.Invoke(instance);
         }
 
         #endregion
@@ -257,12 +259,8 @@ namespace KerbalKonstructs.UI2
                 selectedObjectPrevious = null;
             }
 
-            if (selectedInstance.hasLauchSites)
-            {
-                LaunchSiteManager.DeleteLaunchSite(selectedInstance.launchSite);
-            }
-
-            KerbalKonstructs.instance.DeleteInstance(selectedInstance);
+            // OnStaticRemoved, then deleted with its launch site (StaticInstance.Destroy)
+            KerbalKonstructs.instance.RemoveInstance(selectedInstance);
             selectedInstance = null;
             Close();
         }

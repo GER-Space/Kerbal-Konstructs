@@ -1372,6 +1372,27 @@ namespace KerbalKonstructs
 
 
 
+        /// <summary>
+        /// Removes a static on behalf of the player or a mod: tells API.OnStaticRemoved first (while the static still
+        /// exists), removes its launch site like API.RemoveLaunchSite (OnLaunchSiteRemoved, ILS entry, default and last
+        /// used launch sites fall back to the KSC), then deletes it. Unloading statics (save game, scene) uses
+        /// DeleteInstance or StaticInstance.Destroy, without the events.
+        /// </summary>
+        public void RemoveInstance(StaticInstance instance)
+        {
+            if (instance == null)
+            {
+                return;
+            }
+            API.OnStaticRemoved.Invoke(instance);
+            if (instance.hasLauchSites && instance.launchSite != null)
+            {
+                LaunchSiteManager.RemoveLaunchSiteFromStatic(instance.launchSite);
+            }
+            DeleteInstance(instance);
+        }
+
+
         public void DeleteInstance(StaticInstance Instance)
         {
             if (selectedInstance == Instance)

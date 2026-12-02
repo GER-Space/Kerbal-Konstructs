@@ -577,12 +577,8 @@ namespace KerbalKonstructs.UI2
             if (selectedObjectPrevious == selectedInstance)
                 selectedObjectPrevious = null;
 
-            if (selectedInstance.hasLauchSites)
-            {
-                LaunchSiteManager.DeleteLaunchSite(selectedInstance.launchSite);
-            }
-
-            KerbalKonstructs.instance.DeleteInstance(selectedInstance);
+            // OnStaticRemoved, then deleted with its launch site (StaticInstance.Destroy)
+            KerbalKonstructs.instance.RemoveInstance(selectedInstance);
             selectedInstance = null;
 
             StaticsEditorGUI.ResetInstancesList();
@@ -617,6 +613,7 @@ namespace KerbalKonstructs.UI2
             instance.Activate();
             // new statics: terrain shader with the terrain color
             KKTerrain.SetupNewStatic(instance);
+            API.OnStaticPlaced.Invoke(instance);
 
             KerbalKonstructs.SelectInstance(instance, true);
         }
