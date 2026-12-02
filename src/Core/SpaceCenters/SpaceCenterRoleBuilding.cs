@@ -13,7 +13,7 @@ namespace KerbalKonstructs.Core
     /// - hovering it lights its rim like KSP's buildings, shows the building's name in the scene's top bar and KSP's
     ///   tooltip with the building's name and description,
     /// - a short click (a tap, not a drag of the camera) enters the building: KSP's building of the role handles it.
-    /// - a launch pad or runway of a closed launch site lights red, a click opens the base manager to open it.
+    /// - a closed facility or launch site lights red; a closed launch site's click opens the base manager to open it.
     /// The rim light is set with a property block, the static's materials are not changed.
     /// </summary>
     internal class SpaceCenterRoleBuilding : MonoBehaviour, ITooltipController
@@ -23,7 +23,7 @@ namespace KerbalKonstructs.Core
         private const ControlTypes facilityLock = ControlTypes.KSC_FACILITIES;
         private const ControlTypes tooltipLock = ControlTypes.KSC_FACILITIES | ControlTypes.KSC_UI;
 
-        // a closed launch site
+        // a closed facility or launch site
         private static readonly Color closedColor = new Color(0.9f, 0.4f, 0.4f);
 
         private static readonly int rimColorID = Shader.PropertyToID("_RimColor");
@@ -198,7 +198,7 @@ namespace KerbalKonstructs.Core
         private void Highlight(bool on, bool withTooltip = false)
         {
             highlighted = on;
-            Color color = IsClosedSite() ? closedColor : SpaceCenterBuilding.highlightColor;
+            Color color = IsClosed() ? closedColor : SpaceCenterBuilding.highlightColor;
             if (block == null)
             {
                 block = new MaterialPropertyBlock();
@@ -244,16 +244,30 @@ namespace KerbalKonstructs.Core
 
 
         /// <summary>
-        /// A launch pad or runway whose launch site is closed (career: not bought yet)
+        /// The static's facility is closed (career: not bought yet): its launch site (a launch pad or runway) or one of
+        /// its facilities
         /// </summary>
-        private bool IsClosedSite()
+        private bool IsClosed()
         {
-            if (role == null || !role.IsLaunchSite)
+            if (role != null && role.IsLaunchSite)
             {
-                return false;
+                KKLaunchSite site = SpaceCenterRole.LaunchSiteOf(staticInstance, role);
+                if (site != null && !site.isOpen)
+                {
+                    return true;
+                }
             }
-            KKLaunchSite site = SpaceCenterRole.LaunchSiteOf(staticInstance, role);
-            return site != null && !site.isOpen;
+            if (staticInstance != null && staticInstance.hasFacilities)
+            {
+                foreach (Modules.KKFacility facility in staticInstance.myFacilities)
+                {
+                    if (facility != null && !facility.isOpen)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
 
