@@ -71,17 +71,26 @@ namespace KerbalKonstructs.Core
             {
                 owner.StartCoroutine(ShowLater());
                 // the timer ends with the scene: they are on again for the next one
-                GameEvents.onGameSceneLoadRequested.Remove(OnSceneLoadRequested);
-                GameEvents.onGameSceneLoadRequested.Add(OnSceneLoadRequested);
+                GameEvents.onGameSceneLoadRequested.Remove(sceneListener.OnSceneLoadRequested);
+                GameEvents.onGameSceneLoadRequested.Add(sceneListener.OnSceneLoadRequested);
             }
         }
 
 
-        private static void OnSceneLoadRequested(GameScenes scene)
+        /// <summary>
+        /// The scene load handler on an object: KSP's EventData can't take static methods (EvtDelegate reads the
+        /// delegate's Target.GetType(), a NullReferenceException for a static method)
+        /// </summary>
+        private sealed class SceneListener
         {
-            GameEvents.onGameSceneLoadRequested.Remove(OnSceneLoadRequested);
-            ShowWorld();
+            internal void OnSceneLoadRequested(GameScenes scene)
+            {
+                GameEvents.onGameSceneLoadRequested.Remove(OnSceneLoadRequested);
+                ShowWorld();
+            }
         }
+
+        private static readonly SceneListener sceneListener = new SceneListener();
 
 
         private static System.Collections.IEnumerator ShowLater()
