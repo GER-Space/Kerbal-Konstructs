@@ -114,55 +114,37 @@ namespace KerbalKonstructs
 
 
         /// <summary>
-        /// Field names of the legacy GrasColor module that KKTerrain has under another name
-        /// </summary>
-        private static readonly Dictionary<string, string> legacyFieldNames = new Dictionary<string, string>
-        {
-            { "GrasMeshName", "GrassMeshName" }
-        };
-
-
-        /// <summary>
-        /// For KerbalKonstructs.LoadModels: makes a GrasColor or GrassColor2 module description a KKTerrain one. The fields
-        /// keep their values under KKTerrain's names (GrasColor's GrasMeshName becomes GrassMeshName); fields KKTerrain
-        /// doesn't have are dropped (GrasColor's texture, normal map and PQS color settings).
+        /// For KerbalKonstructs.LoadModels: makes a GrasColor or GrassColor2 module description a KKTerrain one. A GrasColor
+        /// module keeps only its grass mesh name (its color and texture settings are not converted).
         /// </summary>
         internal static bool ReplaceGrassModule(StaticModule module, string modelName)
         {
-            if (ReferenceEquals(module, null) || (!string.IsNullOrEmpty(module.moduleNamespace) && module.moduleNamespace != "KerbalKonstructs")
-                || (module.moduleClassname != "GrasColor" && module.moduleClassname != "GrassColor2"))
+            if (ReferenceEquals(module, null) || (!string.IsNullOrEmpty(module.moduleNamespace) && module.moduleNamespace != "KerbalKonstructs"))
             {
                 return false;
             }
-            Dictionary<string, string> fields = new Dictionary<string, string>();
-            List<string> dropped = new List<string>();
-            foreach (KeyValuePair<string, string> field in module.moduleFields)
+            if (module.moduleClassname == "GrassColor2")
             {
-                string name;
-                if (!legacyFieldNames.TryGetValue(field.Key, out name))
-                {
-                    name = field.Key;
-                }
-                if (typeof(KKTerrain).GetField(name) == null)
-                {
-                    dropped.Add(field.Key);
-                    continue;
-                }
-                fields[name] = field.Value;
+                module.moduleNamespace = "KerbalKonstructs";
+                module.moduleClassname = "KKTerrain";
+                return true;
+            }
+            if (module.moduleClassname != "GrasColor")
+            {
+                return false;
             }
             string meshName;
-            if (!fields.TryGetValue("GrassMeshName", out meshName) || string.IsNullOrEmpty(meshName))
+            if (!module.moduleFields.TryGetValue("GrasMeshName", out meshName) || string.IsNullOrEmpty(meshName))
             {
-                Log.UserWarning(module.moduleClassname + " module of " + modelName + " has no grass mesh name, not replaced by KKTerrain");
+                Log.UserWarning("GrasColor module of " + modelName + " has no GrasMeshName, not replaced by KKTerrain");
                 return false;
-            }
-            if (dropped.Count > 0)
-            {
-                Log.Normal(module.moduleClassname + " module of " + modelName + " replaced by KKTerrain without: " + string.Join(", ", dropped.ToArray()));
             }
             module.moduleNamespace = "KerbalKonstructs";
             module.moduleClassname = "KKTerrain";
-            module.moduleFields = fields;
+            module.moduleFields = new Dictionary<string, string>
+            {
+                { "GrassMeshName", meshName }
+            };
             return true;
         }
 
