@@ -127,6 +127,11 @@ namespace KerbalKonstructs.Core
         private static readonly int pqsLowEndID = Shader.PropertyToID("_lowEnd");
         private static readonly int pqsHighStartID = Shader.PropertyToID("_highStart");
         private static readonly int pqsHighEndID = Shader.PropertyToID("_highEnd");
+        // the texture array shaders of the highest terrain quality ("PQS Triplanar Zoom Rotation Texture Array")
+        private static readonly int pqsAtlasTexID = Shader.PropertyToID("_AtlasTex");
+        private static readonly int pqsAtlasNormalID = Shader.PropertyToID("_NormalTex");
+        private static readonly int pqsAtlasTilingID = Shader.PropertyToID("_AtlasTiling");
+        private static readonly int pqsColorLerpID = Shader.PropertyToID("_ColorLerpModifier");
 
         private static bool? scattererLoaded = null;
 
@@ -327,6 +332,11 @@ namespace KerbalKonstructs.Core
             {
                 return;
             }
+            if (surfaceMaterial.HasProperty(pqsAtlasTexID))
+            {
+                SetAtlasLayers(material, body, position, surfaceMaterial);
+                return;
+            }
             bool zoom = IsZoomShader(surfaceMaterial);
             // the zoom rotation shaders multiply the color by the textures; the others blend by the near power P:
             // C + P * (C * tex - C) with tex = P * (the layers' textures by their weights), so the near power scales
@@ -347,6 +357,154 @@ namespace KerbalKonstructs.Core
             {
                 SetLayer(material, layerSlots[slot], surfaceMaterial, layerNames[order[slot]], weights[order[slot]], zoom);
             }
+        }
+
+
+        /// <summary>
+        /// The texture array shaders (highest terrain quality) have no low/mid/high textures: their layers are slices of
+        /// _AtlasTex (normal maps: _NormalTex), chosen per terrain quad by PQSMod_TextureAtlas from the planet's texture atlas
+        /// map at the vertices' latitude and longitude, with up to four strengths per vertex. The color is
+        /// C + _ColorLerpModifier * (C * tex - C), tex = the slices by their strengths; the zoom levels and the tiling
+        /// (_AtlasTiling) work like the zoom rotation shader's. The quads use the mod's materials (material1Blend to
+        /// material4Blend, by the number of slices), which hold the texture arrays; the PQS surface material has none.
+        /// KK/Terrain samples 2D textures: the two strongest slices at the renderer are copied into 2D textures (once per
+        /// slice) and drawn as layer A and B.
+        /// </summary>
+        private static void SetAtlasLayers(Material material, CelestialBody body, Vector3d position, Material surfaceMaterial)
+        {
+            PQSMod_TextureAtlas atlasMod = AtlasMod(body);
+            Material atlasMaterial = surfaceMaterial;
+            if (atlasMod != null)
+            {
+                foreach (Material blendMaterial in new Material[] { atlasMod.material4Blend, atlasMod.material1Blend, atlasMod.material2Blend, atlasMod.material3Blend })
+                {
+                    if (blendMaterial != null && blendMaterial.HasProperty(pqsAtlasTexID) && blendMaterial.GetTexture(pqsAtlasTexID) != null)
+                    {
+                        atlasMaterial = blendMaterial;
+                        break;
+                    }
+                }
+            }
+            material.SetFloat(textureStrengthID, GetFloat(atlasMaterial, pqsColorLerpID, 1f));
+            Texture2DArray atlas = atlasMaterial.GetTexture(pqsAtlasTexID) as Texture2DArray;
+            Texture2DArray normals = atlasMaterial.HasProperty(pqsAtlasNormalID) ? atlasMaterial.GetTexture(pqsAtlasNormalID) as Texture2DArray : null;
+            List<KeyValuePair<int, float>> layers = AtlasLayers(body, atlasMod, position, atlas != null ? atlas.depth : 0);
+            float tiling = (float)(GetFloat(atlasMaterial, pqsAtlasTilingID, 100000f) * pqsCoordinateScale);
+            for (int slot = 0; slot < layerSlots.Length; slot++)
+            {
+                LayerSlot layerSlot = layerSlots[slot];
+                Texture texture = slot < layers.Count ? AtlasSlice(atlas, layers[slot].Key, false) : null;
+                if (texture == null)
+                {
+                    material.SetFloat(layerSlot.weight, 0f);
+                    continue;
+                }
+                Texture bump = normals != null && layers[slot].Key < normals.depth ? AtlasSlice(normals, layers[slot].Key, true) : null;
+                material.SetTexture(layerSlot.tex, texture);
+                material.SetTexture(layerSlot.bump, bump != null ? bump : FlatNormalMap);
+                material.SetFloat(layerSlot.weight, layers[slot].Value);
+                material.SetVector(layerSlot.tilings, new Vector4(tiling, tiling, 0f, 0f));
+            }
+        }
+
+
+        private static readonly Dictionary<CelestialBody, PQSMod_TextureAtlas> atlasMods = new Dictionary<CelestialBody, PQSMod_TextureAtlas>();
+
+        private static PQSMod_TextureAtlas AtlasMod(CelestialBody body)
+        {
+            PQSMod_TextureAtlas atlasMod;
+            if (!atlasMods.TryGetValue(body, out atlasMod) || atlasMod == null)
+            {
+                atlasMod = body.pqsController.GetComponentsInChildren<PQSMod_TextureAtlas>(true).FirstOrDefault();
+                atlasMods[body] = atlasMod;
+            }
+            return atlasMod;
+        }
+
+        /// <summary>
+        /// The two strongest texture atlas slices at a planet frame position (slice index, strength; the strengths add up
+        /// to 1), from the planet's texture atlas map like PQSMod_TextureAtlas.OnQuadBuilt reads it: the map's indices are
+        /// ten times the slice (OnQuadBuilt packs index / 10 into the vertices). Slice 0 when the planet has no texture
+        /// atlas mod.
+        /// </summary>
+        private static List<KeyValuePair<int, float>> AtlasLayers(CelestialBody body, PQSMod_TextureAtlas atlasMod, Vector3d position, int sliceCount)
+        {
+            List<KeyValuePair<int, float>> layers = new List<KeyValuePair<int, float>>();
+            if (sliceCount < 1)
+            {
+                return layers;
+            }
+            Dictionary<int, float> strengths = new Dictionary<int, float>();
+            if (atlasMod != null && atlasMod.textureAtlasMap != null)
+            {
+                Vector3d world = body.pqsController.transform.TransformPoint((Vector3)position);
+                CBTextureAtlasSO.CBTextureAtlasPoint point = atlasMod.textureAtlasMap.GetCBTextureAtlasPoint(body.GetLatitude(world) * Mathf.Deg2Rad, body.GetLongitude(world) * Mathf.Deg2Rad);
+                if (point != null && point.TextureAtlasIndices != null && point.TextureAtlasStrengths != null)
+                {
+                    for (int i = 0; i < point.TextureAtlasIndices.Count && i < point.TextureAtlasStrengths.Count; i++)
+                    {
+                        int index = Mathf.FloorToInt(point.TextureAtlasIndices[i] / 10f);
+                        if (index < 0 || index >= sliceCount || point.TextureAtlasStrengths[i] <= 0f)
+                        {
+                            continue;
+                        }
+                        float strength;
+                        strengths.TryGetValue(index, out strength);
+                        strengths[index] = strength + point.TextureAtlasStrengths[i];
+                    }
+                }
+            }
+            if (strengths.Count == 0)
+            {
+                layers.Add(new KeyValuePair<int, float>(0, 1f));
+                return layers;
+            }
+            layers.AddRange(strengths.OrderByDescending(pair => pair.Value).Take(2));
+            float total = layers.Sum(pair => pair.Value);
+            for (int i = 0; i < layers.Count; i++)
+            {
+                layers[i] = new KeyValuePair<int, float>(layers[i].Key, layers[i].Value / total);
+            }
+            return layers;
+        }
+
+
+        private static readonly Dictionary<string, Texture2D> atlasSlices = new Dictionary<string, Texture2D>();
+
+        /// <summary>
+        /// One slice of a texture array as a 2D texture with all its mip levels, copied on the GPU (once per slice)
+        /// </summary>
+        private static Texture2D AtlasSlice(Texture2DArray array, int slice, bool linear)
+        {
+            if (array == null || slice < 0 || slice >= array.depth || SystemInfo.copyTextureSupport == UnityEngine.Rendering.CopyTextureSupport.None)
+            {
+                return null;
+            }
+            string key = array.GetInstanceID() + "/" + slice;
+            Texture2D texture;
+            if (atlasSlices.TryGetValue(key, out texture) && texture != null)
+            {
+                return texture;
+            }
+            try
+            {
+                texture = new Texture2D(array.width, array.height, array.format, array.mipmapCount, linear);
+                texture.name = array.name + "[" + slice + "]";
+                texture.wrapMode = TextureWrapMode.Repeat;
+                texture.filterMode = array.filterMode;
+                texture.anisoLevel = array.anisoLevel;
+                for (int mip = 0; mip < array.mipmapCount; mip++)
+                {
+                    Graphics.CopyTexture(array, slice, mip, texture, 0, mip);
+                }
+            }
+            catch (Exception e)
+            {
+                Log.UserWarning("Texture atlas slice " + slice + " of " + array.name + " could not be copied: " + e.Message);
+                texture = null;
+            }
+            atlasSlices[key] = texture;
+            return texture;
         }
 
 
