@@ -183,11 +183,6 @@ namespace KerbalKonstructs
 
                             module.moduleFields.Add("GrassMeshName",renderer.transform.name);
 
-                            // KSP's KSC ground follows the terrain around it: the terrain color under the static, unless an
-                            // instance chose its own grass color in the grass editor (saved as its overwrite_color). The squad
-                            // models are made here, not read from files, so KKTerrain.ReplaceGrassModule never sets it for them.
-                            module.moduleFields.Add("overwrite_color", "false");
-
                             module.moduleFields.Add("MaterialOffset", materialcount.ToString());
 
                             model.modules.Add(module);

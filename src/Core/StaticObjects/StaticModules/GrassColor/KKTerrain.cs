@@ -9,11 +9,11 @@ namespace KerbalKonstructs
     /// Ground meshes drawn like the terrain underneath (shader KK/Terrain). It replaces the GrasColor and GrassColor2
     /// modules (KerbalKonstructs.LoadModels, SquadStatics) and keeps GrassColor2's settings and config: tarmac, blend mask,
     /// third and fourth texture.
-    /// The grass is the planet's own low/mid/high, steep and bump textures with a terrain color:
-    ///  - models converted from GrasColor: the terrain color at the static's position (the PQS vertex color)
-    ///  - the other models: their grass color setting (GrassColor of the instance config)
-    /// overwrite_color decides it: empty (default) chooses as above, true uses the grass color, false the terrain color.
-    /// The grass editor sets it per instance.
+    /// The grass is the planet's own low/mid/high, steep and bump textures with a terrain color: the terrain color at the
+    /// static's position (the PQS vertex color), or the grass color (GrassColor of the instance config) when
+    /// overwrite_color is true. The grass editor sets it per instance when the color is changed there. Grass colors
+    /// saved for the old shaders (GrasColor, GrassColor2, often set by patches for whole groups) are not used by default:
+    /// they were made to tint a grass texture and come out much too bright as a terrain color.
     /// The PQS is sampled once per instance at the static's position (its alpha also chooses the low/mid/high textures):
     /// the sample is kept in the instance's GrassColor2 config node (TerrainSample, TerrainSamplePosition), saved with
     /// the instance, and only taken again when the static was moved. A scene switch (Activate) doesn't apply the settings
@@ -23,15 +23,9 @@ namespace KerbalKonstructs
     public class KKTerrain : GrassColor2
     {
         /// <summary>
-        /// Model setting (and saved per instance): "true" uses the grass color, "false" the terrain color, empty chooses
-        /// by the model (converted from GrasColor: terrain color, else the grass color)
+        /// Model setting (and saved per instance): "true" uses the grass color, "false" or empty the terrain color
         /// </summary>
         public string overwrite_color = "";
-
-        /// <summary>
-        /// Model setting, set by ReplaceGrassModule: this module replaces a GrasColor module
-        /// </summary>
-        public bool ConvertedFromGrasColor = false;
 
         /// <summary>
         /// The terrain color at the static (shown in the grass editor while the terrain color is used)
@@ -69,7 +63,7 @@ namespace KerbalKonstructs
                 {
                     return value;
                 }
-                return !ConvertedFromGrasColor;
+                return false;
             }
         }
 
@@ -149,8 +143,7 @@ namespace KerbalKonstructs
             module.moduleClassname = "KKTerrain";
             module.moduleFields = new Dictionary<string, string>
             {
-                { "GrassMeshName", meshName },
-                { "ConvertedFromGrasColor", "True" }
+                { "GrassMeshName", meshName }
             };
             return true;
         }
