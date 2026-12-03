@@ -161,6 +161,14 @@ namespace KerbalKonstructs.Core
             return surfaceMaterial != null && surfaceMaterial.HasProperty(pqsFactorID);
         }
 
+        /// <summary>
+        /// True: the PQS shader applies the material's saturation, contrast and tint to the vertex color
+        /// </summary>
+        private static bool AdjustsVertexColor(Material surfaceMaterial)
+        {
+            return surfaceMaterial != null && surfaceMaterial.HasProperty(pqsContrastID) && !surfaceMaterial.shader.name.EndsWith("Extras");
+        }
+
 
         #region globals
 
@@ -266,14 +274,15 @@ namespace KerbalKonstructs.Core
         #region per renderer
 
         /// <summary>
-        /// The terrain color as the stock zoom rotation vertex shader adjusts the PQS vertex color:
+        /// The terrain color as the stock PQS vertex shaders adjust the PQS vertex color:
         /// contrast * (lerp(gray, color, saturation) - tint) + tint, with tint = _tintColor.rgb * _tintColor.a.
-        /// The other PQS shaders use the vertex color as it is.
+        /// All PQS main shaders do it (the zoom rotation ones, PQS Main Shader, Optimised, Fast Blend, read from their
+        /// GLSL in KSP 1.12), except "PQS Main - Extras", which uses the vertex color as it is.
         /// </summary>
         internal static Color AdjustTerrainColor(CelestialBody body, Color color)
         {
             Material surfaceMaterial = (body != null && body.pqsController != null) ? body.pqsController.surfaceMaterial : null;
-            if (!IsZoomShader(surfaceMaterial))
+            if (!AdjustsVertexColor(surfaceMaterial))
             {
                 return new Color(color.r, color.g, color.b, 1f);
             }
@@ -319,14 +328,17 @@ namespace KerbalKonstructs.Core
                 return;
             }
             bool zoom = IsZoomShader(surfaceMaterial);
-            // the zoom rotation shaders multiply the color by the textures; the others blend by the near power
-            material.SetFloat(textureStrengthID, zoom ? 1f : GetFloat(surfaceMaterial, pqsPowerNearID, 0.5f));
+            // the zoom rotation shaders multiply the color by the textures; the others blend by the near power P:
+            // C + P * (C * tex - C) with tex = P * (the layers' textures by their weights), so the near power scales
+            // the layer weights too (and so their bump maps, as in the stock shaders)
+            float powerNear = zoom ? 1f : GetFloat(surfaceMaterial, pqsPowerNearID, 0.5f);
+            material.SetFloat(textureStrengthID, powerNear);
 
             // low / mid / high weights by the altitude value of the vertex color, as in the PQS shaders
             float height = terrainSample.a;
             float lowBlend = SmoothStep(GetFloat(surfaceMaterial, pqsLowStartID, 0f), GetFloat(surfaceMaterial, pqsLowEndID, 0.3f), height);
             float highBlend = SmoothStep(GetFloat(surfaceMaterial, pqsHighStartID, 0.8f), GetFloat(surfaceMaterial, pqsHighEndID, 1f), height);
-            float[] weights = new float[] { 1f - lowBlend, lowBlend - highBlend, highBlend };
+            float[] weights = new float[] { (1f - lowBlend) * powerNear, (lowBlend - highBlend) * powerNear, highBlend * powerNear };
 
             // the two strongest layers (a third one only has weight where the low and high transitions overlap)
             int[] order = new int[] { 0, 1, 2 };
@@ -335,41 +347,6 @@ namespace KerbalKonstructs.Core
             {
                 SetLayer(material, layerSlots[slot], surfaceMaterial, layerNames[order[slot]], weights[order[slot]], zoom);
             }
-            LogTerrainProperties(material, surfaceMaterial, terrainSample, color);
-        }
-
-
-        // DEBUG (low terrain shader quality comes out dark): the values of the first renderers
-        private static int debugLogCount = 0;
-
-        private static void LogTerrainProperties(Material material, Material surfaceMaterial, Color terrainSample, Color color)
-        {
-            if (debugLogCount >= 6)
-            {
-                return;
-            }
-            debugLogCount++;
-            System.Text.StringBuilder text = new System.Text.StringBuilder();
-            text.Append("KKTerrain debug: shader " + surfaceMaterial.shader.name + ", sample " + terrainSample + ", color " + color);
-            foreach (string name in new string[] { "_powerNear", "_powerFar", "_groundTexStart", "_groundTexEnd", "_lowStart", "_lowEnd", "_highStart", "_highEnd",
-                "_lowNearTiling", "_midNearTiling", "_highNearTiling", "_lowBumpNearTiling", "_globalDensity", "_steepPower", "_steepTexStart", "_steepTexEnd", "_steepNearTiling", "_factor" })
-            {
-                text.Append(", " + name + "=" + (surfaceMaterial.HasProperty(name) ? surfaceMaterial.GetFloat(name).ToString("R") : "-"));
-            }
-            foreach (string name in new string[] { "_lowTex", "_midTex", "_highTex", "_lowBumpMap", "_steepTex" })
-            {
-                Texture texture = surfaceMaterial.HasProperty(name) ? surfaceMaterial.GetTexture(name) : null;
-                text.Append(", " + name + "=" + (texture != null ? texture.name + " " + texture.width + "x" + texture.height : "null"));
-            }
-            text.Append(" | KK: strength " + material.GetFloat(textureStrengthID) + ", terrain color " + material.GetColor(terrainColorID));
-            foreach (LayerSlot slot in layerSlots)
-            {
-                Texture texture = material.GetTexture(slot.tex);
-                text.Append(", layer " + (texture != null ? texture.name : "null") + " weight " + material.GetFloat(slot.weight) + " tilings " + material.GetVector(slot.tilings).ToString("G6"));
-            }
-            text.Append(", globals: aerial " + Shader.GetGlobalFloat(aerialEnabledID) + ", density " + Shader.GetGlobalFloat(densityID) + ", heightDensityAtViewer " + Shader.GetGlobalFloat("_heightDensityAtViewer")
-                + ", steep " + Shader.GetGlobalFloat(steepEnabledID) + ", albedo " + Shader.GetGlobalFloat(albedoBrightnessID) + ", floatingOriginOffset " + Shader.GetGlobalVector("_floatingOriginOffset").ToString("G6"));
-            Log.Normal(text.ToString());
         }
 
 
