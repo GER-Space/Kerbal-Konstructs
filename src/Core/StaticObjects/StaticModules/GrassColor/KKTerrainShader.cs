@@ -161,6 +161,14 @@ namespace KerbalKonstructs.Core
             return surfaceMaterial != null && surfaceMaterial.HasProperty(pqsFactorID);
         }
 
+        /// <summary>
+        /// True: the PQS shader applies the material's saturation, contrast and tint to the vertex color
+        /// </summary>
+        private static bool AdjustsVertexColor(Material surfaceMaterial)
+        {
+            return surfaceMaterial != null && surfaceMaterial.HasProperty(pqsContrastID) && !surfaceMaterial.shader.name.EndsWith("Extras");
+        }
+
 
         #region globals
 
@@ -266,14 +274,15 @@ namespace KerbalKonstructs.Core
         #region per renderer
 
         /// <summary>
-        /// The terrain color as the stock zoom rotation vertex shader adjusts the PQS vertex color:
+        /// The terrain color as the stock PQS vertex shaders adjust the PQS vertex color:
         /// contrast * (lerp(gray, color, saturation) - tint) + tint, with tint = _tintColor.rgb * _tintColor.a.
-        /// The other PQS shaders use the vertex color as it is.
+        /// All PQS main shaders do it (the zoom rotation ones, PQS Main Shader, Optimised, Fast Blend, read from their
+        /// GLSL in KSP 1.12), except "PQS Main - Extras", which uses the vertex color as it is.
         /// </summary>
         internal static Color AdjustTerrainColor(CelestialBody body, Color color)
         {
             Material surfaceMaterial = (body != null && body.pqsController != null) ? body.pqsController.surfaceMaterial : null;
-            if (!IsZoomShader(surfaceMaterial))
+            if (!AdjustsVertexColor(surfaceMaterial))
             {
                 return new Color(color.r, color.g, color.b, 1f);
             }
@@ -319,14 +328,17 @@ namespace KerbalKonstructs.Core
                 return;
             }
             bool zoom = IsZoomShader(surfaceMaterial);
-            // the zoom rotation shaders multiply the color by the textures; the others blend by the near power
-            material.SetFloat(textureStrengthID, zoom ? 1f : GetFloat(surfaceMaterial, pqsPowerNearID, 0.5f));
+            // the zoom rotation shaders multiply the color by the textures; the others blend by the near power P:
+            // C + P * (C * tex - C) with tex = P * (the layers' textures by their weights), so the near power scales
+            // the layer weights too (and so their bump maps, as in the stock shaders)
+            float powerNear = zoom ? 1f : GetFloat(surfaceMaterial, pqsPowerNearID, 0.5f);
+            material.SetFloat(textureStrengthID, powerNear);
 
             // low / mid / high weights by the altitude value of the vertex color, as in the PQS shaders
             float height = terrainSample.a;
             float lowBlend = SmoothStep(GetFloat(surfaceMaterial, pqsLowStartID, 0f), GetFloat(surfaceMaterial, pqsLowEndID, 0.3f), height);
             float highBlend = SmoothStep(GetFloat(surfaceMaterial, pqsHighStartID, 0.8f), GetFloat(surfaceMaterial, pqsHighEndID, 1f), height);
-            float[] weights = new float[] { 1f - lowBlend, lowBlend - highBlend, highBlend };
+            float[] weights = new float[] { (1f - lowBlend) * powerNear, (lowBlend - highBlend) * powerNear, highBlend * powerNear };
 
             // the two strongest layers (a third one only has weight where the low and high transitions overlap)
             int[] order = new int[] { 0, 1, 2 };

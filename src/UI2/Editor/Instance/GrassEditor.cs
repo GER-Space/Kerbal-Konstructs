@@ -399,7 +399,8 @@ namespace KerbalKonstructs.UI2
             {
                 selectedMod = mods[0];
             }
-            staticInstance.HighlightObject(XKCDColors.Green_Yellow);
+            // like Open(): no highlight while the grass editor is open, it would hide the new shader's colors
+            staticInstance.HighlightObject(Color.clear);
             Build();
         }
 
