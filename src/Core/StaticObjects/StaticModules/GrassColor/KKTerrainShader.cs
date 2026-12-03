@@ -335,6 +335,41 @@ namespace KerbalKonstructs.Core
             {
                 SetLayer(material, layerSlots[slot], surfaceMaterial, layerNames[order[slot]], weights[order[slot]], zoom);
             }
+            LogTerrainProperties(material, surfaceMaterial, terrainSample, color);
+        }
+
+
+        // DEBUG (low terrain shader quality comes out dark): the values of the first renderers
+        private static int debugLogCount = 0;
+
+        private static void LogTerrainProperties(Material material, Material surfaceMaterial, Color terrainSample, Color color)
+        {
+            if (debugLogCount >= 6)
+            {
+                return;
+            }
+            debugLogCount++;
+            System.Text.StringBuilder text = new System.Text.StringBuilder();
+            text.Append("KKTerrain debug: shader " + surfaceMaterial.shader.name + ", sample " + terrainSample + ", color " + color);
+            foreach (string name in new string[] { "_powerNear", "_powerFar", "_groundTexStart", "_groundTexEnd", "_lowStart", "_lowEnd", "_highStart", "_highEnd",
+                "_lowNearTiling", "_midNearTiling", "_highNearTiling", "_lowBumpNearTiling", "_globalDensity", "_steepPower", "_steepTexStart", "_steepTexEnd", "_steepNearTiling", "_factor" })
+            {
+                text.Append(", " + name + "=" + (surfaceMaterial.HasProperty(name) ? surfaceMaterial.GetFloat(name).ToString("R") : "-"));
+            }
+            foreach (string name in new string[] { "_lowTex", "_midTex", "_highTex", "_lowBumpMap", "_steepTex" })
+            {
+                Texture texture = surfaceMaterial.HasProperty(name) ? surfaceMaterial.GetTexture(name) : null;
+                text.Append(", " + name + "=" + (texture != null ? texture.name + " " + texture.width + "x" + texture.height : "null"));
+            }
+            text.Append(" | KK: strength " + material.GetFloat(textureStrengthID) + ", terrain color " + material.GetColor(terrainColorID));
+            foreach (LayerSlot slot in layerSlots)
+            {
+                Texture texture = material.GetTexture(slot.tex);
+                text.Append(", layer " + (texture != null ? texture.name : "null") + " weight " + material.GetFloat(slot.weight) + " tilings " + material.GetVector(slot.tilings).ToString("G6"));
+            }
+            text.Append(", globals: aerial " + Shader.GetGlobalFloat(aerialEnabledID) + ", density " + Shader.GetGlobalFloat(densityID) + ", heightDensityAtViewer " + Shader.GetGlobalFloat("_heightDensityAtViewer")
+                + ", steep " + Shader.GetGlobalFloat(steepEnabledID) + ", albedo " + Shader.GetGlobalFloat(albedoBrightnessID) + ", floatingOriginOffset " + Shader.GetGlobalVector("_floatingOriginOffset").ToString("G6"));
+            Log.Normal(text.ToString());
         }
 
 
