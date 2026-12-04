@@ -53,6 +53,9 @@ Shader "KK/Terrain"
 		// (_KKPowerFar); P = (1 - far) * _KKPowerNear + far * _KKPowerFar scales both the layers and S. The zoom rotation
 		// and texture array shaders: near 1, far 0, start and end beyond any view depth.
 		[HideInInspector] _KKPowerNear("_KKPowerNear", Float) = 1
+		// how the planet's normal maps are read: 1 = like the PQS main shaders (x from alpha, y from green), 0 = Unity's
+		// UnpackNormal (x from red * alpha; the texture array shaders)
+		[HideInInspector] _KKBumpAlphaGreen("_KKBumpAlphaGreen", Float) = 1
 		[HideInInspector] _KKPowerFar("_KKPowerFar", Float) = 0
 		[HideInInspector] _KKGroundTexStart("_KKGroundTexStart", Float) = 1000000000
 		[HideInInspector] _KKGroundTexEnd("_KKGroundTexEnd", Float) = 2000000000
@@ -157,6 +160,7 @@ Shader "KK/Terrain"
 		float4 _KKAnchorUp;
 		float _KKTextureStrength;
 		float _KKPowerNear;
+		float _KKBumpAlphaGreen;
 		float _KKPowerFar;
 		float _KKGroundTexStart;
 		float _KKGroundTexEnd;
@@ -282,7 +286,18 @@ Shader "KK/Terrain"
 		// tangent normal of one projection, turned back by the zoom level's angle
 		float3 TurnedNormal(float4 packed, float cs, float sn)
 		{
-			float3 n = UnpackNormal(packed);
+			// the PQS main shaders read x from alpha and y from green (UnpackNormal's x = red * alpha is off where the
+			// red channel isn't 1)
+			float3 n;
+			if (_KKBumpAlphaGreen > 0.5)
+			{
+				n.xy = packed.wy * 2 - 1;
+				n.z = sqrt(1 - saturate(dot(n.xy, n.xy)));
+			}
+			else
+			{
+				n = UnpackNormal(packed);
+			}
 			n.xy = Turn(n.xy, cs, -sn);
 			return n;
 		}

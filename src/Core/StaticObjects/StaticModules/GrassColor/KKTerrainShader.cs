@@ -80,6 +80,7 @@ namespace KerbalKonstructs.Core
         private static readonly int anchorUpID = Shader.PropertyToID("_KKAnchorUp");
         private static readonly int textureStrengthID = Shader.PropertyToID("_KKTextureStrength");
         private static readonly int powerNearID = Shader.PropertyToID("_KKPowerNear");
+        private static readonly int bumpAlphaGreenID = Shader.PropertyToID("_KKBumpAlphaGreen");
         private static readonly int powerFarID = Shader.PropertyToID("_KKPowerFar");
         private static readonly int groundTexStartID = Shader.PropertyToID("_KKGroundTexStart");
         private static readonly int groundTexEndID = Shader.PropertyToID("_KKGroundTexEnd");
@@ -340,6 +341,9 @@ namespace KerbalKonstructs.Core
                 return;
             }
             SetNearFar(material, surfaceMaterial);
+            // the PQS main shaders read their normal maps' x from alpha and y from green, the texture array shaders like
+            // Unity's UnpackNormal (x from red * alpha)
+            material.SetFloat(bumpAlphaGreenID, surfaceMaterial.HasProperty(pqsAtlasTexID) ? 0f : 1f);
             if (surfaceMaterial.HasProperty(pqsAtlasTexID))
             {
                 SetAtlasLayers(material, body, position, surfaceMaterial);
@@ -772,8 +776,8 @@ namespace KerbalKonstructs.Core
                 {
                     flatNormalMap = new Texture2D(1, 1, TextureFormat.RGBA32, false, true);
                     flatNormalMap.name = "KKFlatNormalMap";
-                    // UnpackNormal reads x as r * a, y as g: (0.5, 0.5) is flat
-                    flatNormalMap.SetPixels32(new Color32[] { new Color32(128, 128, 255, 255) });
+                    // flat for both ways of reading: x from r * a (UnpackNormal) or from a (the PQS main shaders), y from g
+                    flatNormalMap.SetPixels32(new Color32[] { new Color32(255, 128, 255, 128) });
                     flatNormalMap.Apply(false, true);
                 }
                 return flatNormalMap;
