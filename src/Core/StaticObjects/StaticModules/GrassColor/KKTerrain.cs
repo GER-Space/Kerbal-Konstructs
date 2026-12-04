@@ -296,6 +296,9 @@ namespace KerbalKonstructs
                     continue;
                 }
                 KKTerrainShader.SetTerrainProperties(grassMaterials[i], body, position, sample, color, thirdTextureTiling, fourthTextureTiling);
+                // the terrain per vertex (color and layers), kept per instance and renderer
+                string key = (string.IsNullOrEmpty(staticInstance.UUID) ? staticInstance.GetHashCode().ToString() : staticInstance.UUID) + "/" + i + "/" + renderer.name;
+                KKTerrainShader.SetVertexTerrain(renderer, grassMaterials[i], body, key, sample, OverwriteColor ? (Color?)grassColor : null);
             }
             applied = true;
             appliedPosition = staticPosition;

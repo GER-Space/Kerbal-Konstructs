@@ -2,9 +2,11 @@
 // It follows "Terrain/PQS/PQS Main Shader - Triplanar Zoom Rotation" (KSP 1.12, read from its GLSL), the terrain
 // shader of the higher terrain qualities; planets with the other PQS shaders get matching parameters from
 // KKTerrainShader.cs (no zoom, no specular, brightness 1, their near tiling and texture strength).
-//  - color: C' * T. C' is the terrain color at the renderer (the PQS vertex color, from KKTerrainShader.cs, with the
-//    material's saturation / contrast / tint applied there, or the color set in the grass editor), T the planet's
-//    low/mid/high textures (the two that matter at the renderer's altitude, chosen in C#)
+//  - color: C' * T. C' is the terrain color (the PQS vertex color, from KKTerrainShader.cs, with the material's
+//    saturation / contrast / tint applied there, or the color set in the grass editor), T the planet's layer textures
+//    (low/mid/high or texture atlas slices: the two that matter at the static, chosen in C#). With _KKVertexTerrain = 1
+//    C' and the two layers' strengths come per vertex (mesh color rgb, uv3 xy, sampled in KKTerrainVertices.cs), so the
+//    ground follows the terrain's transitions; else from the material (the values at the renderer)
 //  - texture coordinates: (world position + KSP's _floatingOriginOffset) * 0.00001 * tiling, like the terrain, so the
 //    textures continue the terrain's. Two zoom levels by view depth (scale _factor^n), each turned by n * _factorRotation
 //  - triplanar weights from the world normal: |n|^10, normalized; normal maps blended per projection (reoriented normal
@@ -58,6 +60,8 @@ Shader "KK/Terrain"
 		// KK's third and fourth texture: frac(planet frame position of the renderer * tiling)
 		[HideInInspector] _KKThirdOffset("_KKThirdOffset", Vector) = (0,0,0,0)
 		[HideInInspector] _KKFourthOffset("_KKFourthOffset", Vector) = (0,0,0,0)
+		// 1: terrain color (mesh color rgb) and layer strengths (uv3: x layer A, y layer B) per vertex
+		[HideInInspector] _KKVertexTerrain("_KKVertexTerrain", Float) = 0
 
 		_Opacity("_Opacity ", Range(0, 1)) = 1
 		_RimFalloff("_RimFalloff ", Range(0.01, 5)) = 0.1
@@ -157,6 +161,7 @@ Shader "KK/Terrain"
 
 		float4 _KKThirdOffset;
 		float4 _KKFourthOffset;
+		float _KKVertexTerrain;
 
 		// --- globals of the current planet, set by KK (KKTerrainShader.UpdateGlobals) ---
 		float4x4 _KKWorldToPlanet;      // rotation world -> planet frame (the PQS transform)
@@ -193,13 +198,14 @@ Shader "KK/Terrain"
 		{
 			float2 uv2_BlendMaskTexture;
 			float2 uv_TarmacTexture;
-			float3 viewDir;
+			// target 3.0 allows 10 interpolators: the view direction, the planet frame position and the view depth are
+			// computed from worldPos in surf (worldPos and the normals share the three tangent space interpolators)
 			float3 worldPos;
 			float3 worldNormal;
-			// pixel position relative to the renderer's origin, in the planet frame (meters)
-			float3 planetDelta;
-			// view space depth, like the PQS shaders use it for their zoom levels and the haze
-			float viewDepth;
+			// per vertex terrain (_KKVertexTerrain): rgb terrain color, a strength of layer A
+			float4 vertexTerrain;
+			// per vertex terrain: strength of layer B
+			float vertexLayerB;
 			INTERNAL_DATA
 		};
 
@@ -207,10 +213,8 @@ Shader "KK/Terrain"
 		void vert(inout appdata_full v, out Input o)
 		{
 			UNITY_INITIALIZE_OUTPUT(Input, o);
-			float3 worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
-			float3 rendererOrigin = unity_ObjectToWorld._m03_m13_m23;
-			o.planetDelta = mul((float3x3)_KKWorldToPlanet, worldPos - rendererOrigin);
-			o.viewDepth = -UnityObjectToViewPos(v.vertex).z;
+			o.vertexTerrain = float4(v.color.rgb, v.texcoord2.x);
+			o.vertexLayerB = v.texcoord2.y;
 		}
 
 
@@ -398,6 +402,10 @@ Shader "KK/Terrain"
 
 		void surf(Input IN, inout SurfaceOutputStandardSpecular o)
 		{
+			// pixel position relative to the renderer's origin, in the planet frame (meters), and the view space depth,
+			// like the PQS shaders use it for their zoom levels and the haze
+			float3 planetDelta = mul((float3x3)_KKWorldToPlanet, IN.worldPos - unity_ObjectToWorld._m03_m13_m23);
+			float viewDepth = -mul(UNITY_MATRIX_V, float4(IN.worldPos, 1.0)).z;
 			float3 worldNormal = WorldNormalVector(IN, float3(0,0,1));
 			float3 planetNormal = normalize(mul((float3x3)_KKWorldToPlanet, worldNormal));
 			float3 planetUp = normalize(_KKAnchorUp.xyz);
@@ -414,22 +422,29 @@ Shader "KK/Terrain"
 			float3 basePos = IN.worldPos + _floatingOriginOffset.xyz;
 			float3 ddxPos = ddx(IN.worldPos);
 			float3 ddyPos = ddy(IN.worldPos);
-			Zoom z = GetZoom(IN.viewDepth);
+			Zoom z = GetZoom(viewDepth);
 
 			// --- the planet's layers ---
 			float4 terrainTexture = 0;
 			float3 nX = 0;
 			float3 nY = 0;
 			float3 nZ = 0;
-			AddLayer(KK_TEXTURE_ARGS(_KKLayerATex, _KKLayerATex), KK_TEXTURE_ARGS(_KKLayerABump, _KKLayerATex), _KKLayerAWeight, _KKLayerATilings,
-				basePos, ddxPos, ddyPos, z, w, terrainTexture, nX, nY, nZ);
+			bool perVertex = _KKVertexTerrain > 0.5;
+			float layerAWeight = perVertex ? IN.vertexTerrain.a : _KKLayerAWeight;
+			float layerBWeight = perVertex ? IN.vertexLayerB : _KKLayerBWeight;
 			UNITY_BRANCH
-			if (_KKLayerBWeight > 0.0001)
+			if (layerAWeight > 0.0001)
 			{
-				AddLayer(KK_TEXTURE_ARGS(_KKLayerBTex, _KKLayerATex), KK_TEXTURE_ARGS(_KKLayerBBump, _KKLayerATex), _KKLayerBWeight, _KKLayerBTilings,
+				AddLayer(KK_TEXTURE_ARGS(_KKLayerATex, _KKLayerATex), KK_TEXTURE_ARGS(_KKLayerABump, _KKLayerATex), layerAWeight, _KKLayerATilings,
 					basePos, ddxPos, ddyPos, z, w, terrainTexture, nX, nY, nZ);
 			}
-			float3 terrainColor = _KKTerrainColor.rgb;
+			UNITY_BRANCH
+			if (layerBWeight > 0.0001)
+			{
+				AddLayer(KK_TEXTURE_ARGS(_KKLayerBTex, _KKLayerATex), KK_TEXTURE_ARGS(_KKLayerBBump, _KKLayerATex), layerBWeight, _KKLayerBTilings,
+					basePos, ddxPos, ddyPos, z, w, terrainTexture, nX, nY, nZ);
+			}
+			float3 terrainColor = perVertex ? IN.vertexTerrain.rgb : _KKTerrainColor.rgb;
 			float3 groundColor = terrainColor + _KKTextureStrength * (terrainColor * terrainTexture.rgb - terrainColor);
 			float smoothness = terrainTexture.a * _KKSmoothnessScale;
 
@@ -438,7 +453,7 @@ Shader "KK/Terrain"
 			if (_KKSteepEnabled > 0.5)
 			{
 				float slope = 1.0 - dot(planetUp, planetNormal);
-				float steep = saturate(slope * _KKSteepPower) * (1.0 - smoothstep(_KKSteepTexStart, _KKSteepTexEnd, IN.viewDepth));
+				float steep = saturate(slope * _KKSteepPower) * (1.0 - smoothstep(_KKSteepTexStart, _KKSteepTexEnd, viewDepth));
 				UNITY_BRANCH
 				if (steep > 0.0001)
 				{
@@ -499,14 +514,14 @@ Shader "KK/Terrain"
 			// KK's third and fourth texture: planet frame coordinates and normalized weights from the planet normal
 			float3 wPlanet = abs(planetNormal);
 			wPlanet /= max(dot(wPlanet, float3(1, 1, 1)), 0.0001);
-			float3 ddxDelta = ddx(IN.planetDelta);
-			float3 ddyDelta = ddy(IN.planetDelta);
+			float3 ddxDelta = ddx(planetDelta);
+			float3 ddyDelta = ddy(planetDelta);
 
 			float thirdMask = blendmask.g * _ThirdTextureColor.a;
 			UNITY_BRANCH
 			if (thirdMask > 0.0001)
 			{
-				float3 coord = _KKThirdOffset.xyz + IN.planetDelta * _ThirdTextureTiling;
+				float3 coord = _KKThirdOffset.xyz + planetDelta * _ThirdTextureTiling;
 				float3 dx = ddxDelta * _ThirdTextureTiling;
 				float3 dy = ddyDelta * _ThirdTextureTiling;
 				float4 thirdPixel = TriPlanet(KK_TEXTURE_ARGS(_ThirdTexture, _ThirdTexture), coord, dx, dy, wPlanet);
@@ -526,7 +541,7 @@ Shader "KK/Terrain"
 			UNITY_BRANCH
 			if (fourthMask > 0.0001)
 			{
-				float3 coord = _KKFourthOffset.xyz + IN.planetDelta * _FourthTextureTiling;
+				float3 coord = _KKFourthOffset.xyz + planetDelta * _FourthTextureTiling;
 				float3 dx = ddxDelta * _FourthTextureTiling;
 				float3 dy = ddyDelta * _FourthTextureTiling;
 				float4 fourthPixel = TriPlanet(KK_TEXTURE_ARGS(_FourthTexture, _ThirdTexture), coord, dx, dy, wPlanet);
@@ -549,12 +564,14 @@ Shader "KK/Terrain"
 			UNITY_BRANCH
 			if (_KKAerialEnabled > 0.5)
 			{
-				float aerialFog = max(0.0, 1.0 - exp(IN.viewDepth * _KKGlobalDensity * _heightDensityAtViewer));
+				float aerialFog = max(0.0, 1.0 - exp(viewDepth * _KKGlobalDensity * _heightDensityAtViewer));
 				float3 fogColor = tex2Dlod(_KKFogColorRamp, float4(dot(_KKSunDirection, worldUp), _KKFogRampV, 0, 0)).rgb;
 				outputColor = lerp(outputColor, fogColor * _KKAlbedoBrightness, aerialFog);
 			}
 
-			o.Emission = stockEmit(IN.viewDir, normal, _RimColor, _RimFalloff, _TemperatureColor) * _Opacity;
+			// the rim light needs the view direction in the same (tangent) space as the normal
+			float3 viewDir = WorldToTangentNormalVector(IN, normalize(UnityWorldSpaceViewDir(IN.worldPos)));
+			o.Emission = stockEmit(viewDir, normal, _RimColor, _RimFalloff, _TemperatureColor) * _Opacity;
 
 			fixed4 fog = UnderwaterFog(IN.worldPos, outputColor);
 			o.Normal = normal;
