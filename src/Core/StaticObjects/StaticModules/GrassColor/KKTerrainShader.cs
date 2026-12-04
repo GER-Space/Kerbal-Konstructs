@@ -32,7 +32,7 @@ namespace KerbalKonstructs.Core
     /// With Scatterer installed the haze stays off: Scatterer replaces the stock terrain haze with its own atmosphere,
     /// which it also applies to the statics, so a stock-like haze on top of it would be doubled.
     /// </summary>
-    internal static class KKTerrainShader
+    internal static partial class KKTerrainShader
     {
         /// <summary>
         /// The PQS shaders scale their world coordinates by this before the tiling
@@ -341,14 +341,10 @@ namespace KerbalKonstructs.Core
             // the zoom rotation shaders multiply the color by the textures; the others blend by the near power P:
             // C + P * (C * tex - C) with tex = P * (the layers' textures by their weights), so the near power scales
             // the layer weights too (and so their bump maps, as in the stock shaders)
-            float powerNear = zoom ? 1f : GetFloat(surfaceMaterial, pqsPowerNearID, 0.5f);
+            float powerNear = PowerNear(surfaceMaterial);
             material.SetFloat(textureStrengthID, powerNear);
 
-            // low / mid / high weights by the altitude value of the vertex color, as in the PQS shaders
-            float height = terrainSample.a;
-            float lowBlend = SmoothStep(GetFloat(surfaceMaterial, pqsLowStartID, 0f), GetFloat(surfaceMaterial, pqsLowEndID, 0.3f), height);
-            float highBlend = SmoothStep(GetFloat(surfaceMaterial, pqsHighStartID, 0.8f), GetFloat(surfaceMaterial, pqsHighEndID, 1f), height);
-            float[] weights = new float[] { (1f - lowBlend) * powerNear, (lowBlend - highBlend) * powerNear, highBlend * powerNear };
+            float[] weights = HeightWeights(surfaceMaterial, terrainSample.a, powerNear);
 
             // the two strongest layers (a third one only has weight where the low and high transitions overlap)
             int[] order = new int[] { 0, 1, 2 };
@@ -357,6 +353,26 @@ namespace KerbalKonstructs.Core
             {
                 SetLayer(material, layerSlots[slot], surfaceMaterial, layerNames[order[slot]], weights[order[slot]], zoom);
             }
+        }
+
+
+        /// <summary>
+        /// The low / mid / high layer weights by the altitude value of the vertex color (its alpha), as in the PQS shaders,
+        /// times the near power of the non-zoom shaders (1 for the zoom rotation shaders)
+        /// </summary>
+        private static float[] HeightWeights(Material surfaceMaterial, float height, float powerNear)
+        {
+            float lowBlend = SmoothStep(GetFloat(surfaceMaterial, pqsLowStartID, 0f), GetFloat(surfaceMaterial, pqsLowEndID, 0.3f), height);
+            float highBlend = SmoothStep(GetFloat(surfaceMaterial, pqsHighStartID, 0.8f), GetFloat(surfaceMaterial, pqsHighEndID, 1f), height);
+            return new float[] { (1f - lowBlend) * powerNear, (lowBlend - highBlend) * powerNear, highBlend * powerNear };
+        }
+
+        /// <summary>
+        /// The near power that the non-zoom PQS shaders blend the textures by (1: the zoom rotation shaders multiply)
+        /// </summary>
+        private static float PowerNear(Material surfaceMaterial)
+        {
+            return IsZoomShader(surfaceMaterial) ? 1f : GetFloat(surfaceMaterial, pqsPowerNearID, 0.5f);
         }
 
 
@@ -373,38 +389,56 @@ namespace KerbalKonstructs.Core
         private static void SetAtlasLayers(Material material, CelestialBody body, Vector3d position, Material surfaceMaterial)
         {
             PQSMod_TextureAtlas atlasMod = AtlasMod(body);
-            Material atlasMaterial = surfaceMaterial;
+            Material atlasMaterial = AtlasMaterial(atlasMod, surfaceMaterial);
+            material.SetFloat(textureStrengthID, GetFloat(atlasMaterial, pqsColorLerpID, 1f));
+            Texture2DArray atlas = atlasMaterial.GetTexture(pqsAtlasTexID) as Texture2DArray;
+            List<KeyValuePair<int, float>> layers = AtlasLayers(AtlasStrengths(body, atlasMod, position, atlas != null ? atlas.depth : 0));
+            for (int slot = 0; slot < layerSlots.Length; slot++)
+            {
+                SetAtlasSlot(material, layerSlots[slot], atlasMaterial, slot < layers.Count ? layers[slot].Key : -1, slot < layers.Count ? layers[slot].Value : 0f);
+            }
+        }
+
+
+        /// <summary>
+        /// One of KK/Terrain's layer slots drawn with a texture atlas slice (-1 or a slice that can't be copied: no layer)
+        /// </summary>
+        private static void SetAtlasSlot(Material material, LayerSlot layerSlot, Material atlasMaterial, int slice, float weight)
+        {
+            Texture2DArray atlas = atlasMaterial.GetTexture(pqsAtlasTexID) as Texture2DArray;
+            Texture2DArray normals = atlasMaterial.HasProperty(pqsAtlasNormalID) ? atlasMaterial.GetTexture(pqsAtlasNormalID) as Texture2DArray : null;
+            Texture texture = slice >= 0 ? AtlasSlice(atlas, slice, false) : null;
+            if (texture == null)
+            {
+                material.SetFloat(layerSlot.weight, 0f);
+                return;
+            }
+            float tiling = (float)(GetFloat(atlasMaterial, pqsAtlasTilingID, 100000f) * pqsCoordinateScale);
+            Texture bump = normals != null && slice < normals.depth ? AtlasSlice(normals, slice, true) : null;
+            material.SetTexture(layerSlot.tex, texture);
+            material.SetTexture(layerSlot.bump, bump != null ? bump : FlatNormalMap);
+            material.SetFloat(layerSlot.weight, weight);
+            material.SetVector(layerSlot.tilings, new Vector4(tiling, tiling, 0f, 0f));
+        }
+
+
+        /// <summary>
+        /// The material that holds the texture arrays: one of the texture atlas mod's blend materials (the quads use
+        /// them), else the PQS surface material
+        /// </summary>
+        private static Material AtlasMaterial(PQSMod_TextureAtlas atlasMod, Material surfaceMaterial)
+        {
             if (atlasMod != null)
             {
                 foreach (Material blendMaterial in new Material[] { atlasMod.material4Blend, atlasMod.material1Blend, atlasMod.material2Blend, atlasMod.material3Blend })
                 {
                     if (blendMaterial != null && blendMaterial.HasProperty(pqsAtlasTexID) && blendMaterial.GetTexture(pqsAtlasTexID) != null)
                     {
-                        atlasMaterial = blendMaterial;
-                        break;
+                        return blendMaterial;
                     }
                 }
             }
-            material.SetFloat(textureStrengthID, GetFloat(atlasMaterial, pqsColorLerpID, 1f));
-            Texture2DArray atlas = atlasMaterial.GetTexture(pqsAtlasTexID) as Texture2DArray;
-            Texture2DArray normals = atlasMaterial.HasProperty(pqsAtlasNormalID) ? atlasMaterial.GetTexture(pqsAtlasNormalID) as Texture2DArray : null;
-            List<KeyValuePair<int, float>> layers = AtlasLayers(body, atlasMod, position, atlas != null ? atlas.depth : 0);
-            float tiling = (float)(GetFloat(atlasMaterial, pqsAtlasTilingID, 100000f) * pqsCoordinateScale);
-            for (int slot = 0; slot < layerSlots.Length; slot++)
-            {
-                LayerSlot layerSlot = layerSlots[slot];
-                Texture texture = slot < layers.Count ? AtlasSlice(atlas, layers[slot].Key, false) : null;
-                if (texture == null)
-                {
-                    material.SetFloat(layerSlot.weight, 0f);
-                    continue;
-                }
-                Texture bump = normals != null && layers[slot].Key < normals.depth ? AtlasSlice(normals, layers[slot].Key, true) : null;
-                material.SetTexture(layerSlot.tex, texture);
-                material.SetTexture(layerSlot.bump, bump != null ? bump : FlatNormalMap);
-                material.SetFloat(layerSlot.weight, layers[slot].Value);
-                material.SetVector(layerSlot.tilings, new Vector4(tiling, tiling, 0f, 0f));
-            }
+            return surfaceMaterial;
         }
 
 
@@ -422,19 +456,17 @@ namespace KerbalKonstructs.Core
         }
 
         /// <summary>
-        /// The two strongest texture atlas slices at a planet frame position (slice index, strength; the strengths add up
-        /// to 1), from the planet's texture atlas map like PQSMod_TextureAtlas.OnQuadBuilt reads it: the map's indices are
-        /// ten times the slice (OnQuadBuilt packs index / 10 into the vertices). Slice 0 when the planet has no texture
-        /// atlas mod.
+        /// The texture atlas slices at a planet frame position with their strengths (adding up to 1), from the planet's
+        /// texture atlas map like PQSMod_TextureAtlas.OnQuadBuilt reads it: the map's indices are ten times the slice
+        /// (OnQuadBuilt packs index / 10 into the vertices). Slice 0 when the planet has no texture atlas mod.
         /// </summary>
-        private static List<KeyValuePair<int, float>> AtlasLayers(CelestialBody body, PQSMod_TextureAtlas atlasMod, Vector3d position, int sliceCount)
+        private static Dictionary<int, float> AtlasStrengths(CelestialBody body, PQSMod_TextureAtlas atlasMod, Vector3d position, int sliceCount)
         {
-            List<KeyValuePair<int, float>> layers = new List<KeyValuePair<int, float>>();
+            Dictionary<int, float> strengths = new Dictionary<int, float>();
             if (sliceCount < 1)
             {
-                return layers;
+                return strengths;
             }
-            Dictionary<int, float> strengths = new Dictionary<int, float>();
             if (atlasMod != null && atlasMod.textureAtlasMap != null)
             {
                 Vector3d world = body.pqsController.transform.TransformPoint((Vector3)position);
@@ -456,17 +488,31 @@ namespace KerbalKonstructs.Core
             }
             if (strengths.Count == 0)
             {
-                layers.Add(new KeyValuePair<int, float>(0, 1f));
-                return layers;
+                strengths[0] = 1f;
+                return strengths;
             }
-            layers.AddRange(strengths.OrderByDescending(pair => pair.Value).Take(2));
+            float total = strengths.Values.Sum();
+            foreach (int index in strengths.Keys.ToList())
+            {
+                strengths[index] /= total;
+            }
+            return strengths;
+        }
+
+        /// <summary>
+        /// The two strongest slices (slice index, strength), their strengths scaled to add up to 1
+        /// </summary>
+        private static List<KeyValuePair<int, float>> AtlasLayers(Dictionary<int, float> strengths)
+        {
+            List<KeyValuePair<int, float>> layers = strengths.OrderByDescending(pair => pair.Value).Take(2).ToList();
             float total = layers.Sum(pair => pair.Value);
-            for (int i = 0; i < layers.Count; i++)
+            for (int i = 0; i < layers.Count && total > 0f; i++)
             {
                 layers[i] = new KeyValuePair<int, float>(layers[i].Key, layers[i].Value / total);
             }
             return layers;
         }
+
 
 
         private static readonly Dictionary<string, Texture2D> atlasSlices = new Dictionary<string, Texture2D>();
