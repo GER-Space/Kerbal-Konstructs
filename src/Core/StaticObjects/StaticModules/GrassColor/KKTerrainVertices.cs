@@ -12,7 +12,8 @@ namespace KerbalKonstructs.Core
     /// its origin.
     ///
     /// The terrain is sampled at up to maxSamples vertices of the mesh, spread over it (farthest point sampling, no closer
-    /// than minSampleSpacing); every other vertex takes the sample nearest to it. From the samples: the terrain color per
+    /// than minSampleSpacing); every vertex blends its nearest samples (inverse distance weighting, up to blendSamples of
+    /// them), so the values change smoothly between the samples. From the samples: the terrain color per
     /// vertex (mesh colors, rgb; adjusted like the stock vertex shader) and the strengths of KK/Terrain's two layers per
     /// vertex (uv3: x layer A, y layer B). The two layers are the strongest over the whole mesh. _KKVertexTerrain = 1 makes
     /// KK/Terrain read them; the material's uniform color and weights stay as the fallback (the mesh averages).
@@ -26,12 +27,17 @@ namespace KerbalKonstructs.Core
         /// <summary>
         /// At most this many terrain samples per ground mesh
         /// </summary>
-        private const int maxSamples = 128;
+        private const int maxSamples = 31;
 
         /// <summary>
         /// Samples are at least this far apart (meters)
         /// </summary>
-        private const double minSampleSpacing = 2d;
+        private const double minSampleSpacing = 10d;
+
+        /// <summary>
+        /// A vertex blends up to this many of its nearest samples
+        /// </summary>
+        private const int blendSamples = 4;
 
         private static readonly int vertexTerrainID = Shader.PropertyToID("_KKVertexTerrain");
 
@@ -47,7 +53,9 @@ namespace KerbalKonstructs.Core
             internal Vector3 scale;
             internal int vertexCount;
             internal Vector3d[] positions;
-            internal int[] nearest;
+            // per vertex: blendSamples sample indices (-1: none) and their weights (adding up to 1)
+            internal int[] blendIndices;
+            internal float[] blendWeights;
             internal Color[] colors;
             internal Dictionary<int, float>[] atlasStrengths;
             internal int atlasSliceCount;
@@ -118,11 +126,20 @@ namespace KerbalKonstructs.Core
             Dictionary<int, float> totals = new Dictionary<int, float>();
             for (int v = 0; v < vertexCount; v++)
             {
-                foreach (KeyValuePair<int, float> weight in sampleWeights[samples.nearest[v]])
+                for (int k = 0; k < blendSamples; k++)
                 {
-                    float total;
-                    totals.TryGetValue(weight.Key, out total);
-                    totals[weight.Key] = total + weight.Value;
+                    int sample = samples.blendIndices[v * blendSamples + k];
+                    if (sample < 0)
+                    {
+                        continue;
+                    }
+                    float blend = samples.blendWeights[v * blendSamples + k];
+                    foreach (KeyValuePair<int, float> weight in sampleWeights[sample])
+                    {
+                        float total;
+                        totals.TryGetValue(weight.Key, out total);
+                        totals[weight.Key] = total + weight.Value * blend;
+                    }
                 }
             }
             int[] layers = totals.Where(pair => pair.Value > 0f).OrderByDescending(pair => pair.Value).Take(2).Select(pair => pair.Key).ToArray();
@@ -142,15 +159,31 @@ namespace KerbalKonstructs.Core
             Vector2 sum = Vector2.zero;
             for (int v = 0; v < vertexCount; v++)
             {
-                int sample = samples.nearest[v];
-                colors[v] = sampleColors[sample];
+                // the nearest samples' colors and layer weights, blended
+                Color color = Color.clear;
                 float a = 0f;
                 float b = 0f;
-                sampleWeights[sample].TryGetValue(layers[0], out a);
-                if (layers.Length > 1)
+                for (int k = 0; k < blendSamples; k++)
                 {
-                    sampleWeights[sample].TryGetValue(layers[1], out b);
+                    int sample = samples.blendIndices[v * blendSamples + k];
+                    if (sample < 0)
+                    {
+                        continue;
+                    }
+                    float blend = samples.blendWeights[v * blendSamples + k];
+                    color += sampleColors[sample] * blend;
+                    float weight;
+                    if (sampleWeights[sample].TryGetValue(layers[0], out weight))
+                    {
+                        a += weight * blend;
+                    }
+                    if (layers.Length > 1 && sampleWeights[sample].TryGetValue(layers[1], out weight))
+                    {
+                        b += weight * blend;
+                    }
                 }
+                color.a = 1f;
+                colors[v] = color;
                 if (atlasShader)
                 {
                     // like the uniform path: the two slices' strengths scaled to add up to 1
@@ -233,8 +266,7 @@ namespace KerbalKonstructs.Core
             }
 
             // farthest point sampling: start at the vertex nearest to the mesh's center, then always the vertex farthest
-            // from all samples so far; each vertex remembers its nearest sample
-            int[] nearest = new int[vertices.Length];
+            // from all samples so far
             double[] distance = new double[vertices.Length];
             Vector3d center = Vector3d.zero;
             for (int v = 0; v < positions.Length; v++)
@@ -257,7 +289,6 @@ namespace KerbalKonstructs.Core
             List<int> chosen = new List<int>();
             while (chosen.Count < maxSamples)
             {
-                int index = chosen.Count;
                 chosen.Add(next);
                 double farthest = -1d;
                 for (int v = 0; v < positions.Length; v++)
@@ -266,7 +297,6 @@ namespace KerbalKonstructs.Core
                     if (d < distance[v])
                     {
                         distance[v] = d;
-                        nearest[v] = index;
                     }
                     if (distance[v] > farthest)
                     {
@@ -288,7 +318,6 @@ namespace KerbalKonstructs.Core
                 scale = scale,
                 vertexCount = vertices.Length,
                 positions = new Vector3d[chosen.Count],
-                nearest = nearest,
                 colors = new Color[chosen.Count]
             };
             for (int i = 0; i < chosen.Count; i++)
@@ -297,8 +326,65 @@ namespace KerbalKonstructs.Core
                 Color color;
                 samples.colors[i] = TrySampleTerrain(body, samples.positions[i], out color) ? color : terrainSample;
             }
+            SetBlendWeights(samples, positions);
             vertexSamples[key] = samples;
             return samples;
+        }
+
+
+        /// <summary>
+        /// Per vertex: its blendSamples nearest samples, weighted by inverse squared distance (a vertex on a sample takes
+        /// only that one)
+        /// </summary>
+        private static void SetBlendWeights(VertexSamples samples, Vector3d[] positions)
+        {
+            int sampleCount = samples.positions.Length;
+            samples.blendIndices = new int[positions.Length * blendSamples];
+            samples.blendWeights = new float[positions.Length * blendSamples];
+            int[] indices = new int[blendSamples];
+            double[] distances = new double[blendSamples];
+            for (int v = 0; v < positions.Length; v++)
+            {
+                // the nearest samples, sorted (insertion into a short list)
+                int found = 0;
+                for (int i = 0; i < sampleCount; i++)
+                {
+                    double d = (positions[v] - samples.positions[i]).sqrMagnitude;
+                    if (found == blendSamples && d >= distances[blendSamples - 1])
+                    {
+                        continue;
+                    }
+                    int at = found < blendSamples ? found++ : blendSamples - 1;
+                    while (at > 0 && distances[at - 1] > d)
+                    {
+                        distances[at] = distances[at - 1];
+                        indices[at] = indices[at - 1];
+                        at--;
+                    }
+                    distances[at] = d;
+                    indices[at] = i;
+                }
+                double total = 0d;
+                double[] weights = new double[blendSamples];
+                for (int k = 0; k < found; k++)
+                {
+                    if (distances[k] < 1e-6)
+                    {
+                        // on a sample
+                        Array.Clear(weights, 0, weights.Length);
+                        weights[k] = 1d;
+                        total = 1d;
+                        break;
+                    }
+                    weights[k] = 1d / distances[k];
+                    total += weights[k];
+                }
+                for (int k = 0; k < blendSamples; k++)
+                {
+                    samples.blendIndices[v * blendSamples + k] = k < found && weights[k] > 0d ? indices[k] : -1;
+                    samples.blendWeights[v * blendSamples + k] = k < found && total > 0d ? (float)(weights[k] / total) : 0f;
+                }
+            }
         }
 
 
