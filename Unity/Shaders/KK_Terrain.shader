@@ -102,8 +102,8 @@ Shader "KK/Terrain"
 		CGPROGRAM
 		#pragma exclude_renderers gles
 
-		// Lambert diffuse like the PQS shaders plus the Standard Specular highlights; no Unity fog (KSP doesn't use it),
-		// the stock aerial perspective instead
+		// the lighting of the PQS shader (Lambert or Standard Specular); no Unity fog (KSP doesn't use it), the stock aerial
+		// perspective instead
 		#pragma surface surf KKTerrain vertex:vert fullforwardshadows nofog exclude_path:prepass
 
 		#pragma target 3.0
@@ -112,12 +112,21 @@ Shader "KK/Terrain"
 		#include "LightingKSP.cginc"
 		#include "KSP-include.cginc"
 
-		// The PQS shaders light the terrain with plain Lambert: albedo * (light * N.L + ambient). Standard's Disney diffuse
-		// brightens grazing views by up to 2.5x when the sun is behind the camera (and darkens them against the sun), so the
-		// KK ground looked lighter and flatter than the terrain around it. The diffuse part is Lambert here, the specular
-		// part (reflections, highlights) stays Standard's.
+		// global: 1 = Lambert diffuse like the PQS main, fast blend and optimised shaders (low and medium quality),
+		// 0 = Standard Specular like the zoom and texture array shaders (high and ultra)
+		float _KKLambertDiffuse;
+
+		// The low and medium PQS shaders light the terrain with plain Lambert: albedo * (light * N.L + ambient).
+		// Standard's Disney diffuse brightens grazing views by up to 2.5x when the sun is behind the camera (and darkens
+		// them against the sun), so there the KK ground looked lighter and flatter than the terrain around it. With
+		// Lambert the diffuse part is Lambert, the specular part (reflections, highlights) stays Standard's.
 		inline float4 LightingKKTerrain(SurfaceOutputStandardSpecular s, float3 worldViewDir, UnityGI gi)
 		{
+			UNITY_BRANCH
+			if (_KKLambertDiffuse < 0.5)
+			{
+				return LightingStandardSpecular(s, worldViewDir, gi);
+			}
 			float3 albedo = s.Albedo;
 			s.Albedo = 0;
 			float4 c = LightingStandardSpecular(s, worldViewDir, gi);

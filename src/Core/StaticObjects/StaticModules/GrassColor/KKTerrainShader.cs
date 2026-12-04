@@ -17,7 +17,7 @@ namespace KerbalKonstructs.Core
     ///  _KKWorldToPlanet / _KKPlanetToWorld  rotation between world space and the planet frame (the PQS transform)
     ///  _KKSunDirection   world direction from the sun to the planet (the direction the light travels)
     ///  _KKZoomFactor, _KKZoomBlendWidth, _KKZoomRotation   the zoom levels (_factor, _factorBlendWidth, _factorRotation)
-    ///  _KKAlbedoBrightness, _KKSpecularColor, _KKSmoothnessScale   the lighting
+    ///  _KKAlbedoBrightness, _KKSpecularColor, _KKSmoothnessScale, _KKLambertDiffuse   the lighting
     ///  _KKAerialEnabled, _KKGlobalDensity, _KKFogColorRamp, _KKFogRampV   the haze. KSP itself sets
     ///                    _heightDensityAtViewer and _floatingOriginOffset.
     ///  _KKSteepEnabled, _KKSteepTex, _KKSteepBumpMap, _KKSteepPower, _KKSteepTiling, _KKSteepBumpTiling,
@@ -60,6 +60,7 @@ namespace KerbalKonstructs.Core
         private static readonly int zoomBlendWidthID = Shader.PropertyToID("_KKZoomBlendWidth");
         private static readonly int zoomRotationID = Shader.PropertyToID("_KKZoomRotation");
         private static readonly int albedoBrightnessID = Shader.PropertyToID("_KKAlbedoBrightness");
+        private static readonly int lambertDiffuseID = Shader.PropertyToID("_KKLambertDiffuse");
         private static readonly int specularColorID = Shader.PropertyToID("_KKSpecularColor");
         private static readonly int smoothnessScaleID = Shader.PropertyToID("_KKSmoothnessScale");
         private static readonly int aerialEnabledID = Shader.PropertyToID("_KKAerialEnabled");
@@ -227,6 +228,8 @@ namespace KerbalKonstructs.Core
             Shader.SetGlobalFloat(zoomBlendWidthID, GetFloat(surfaceMaterial, pqsFactorBlendWidthID, 0.1f));
             Shader.SetGlobalFloat(zoomRotationID, GetFloat(surfaceMaterial, pqsFactorRotationID, 0f) * Mathf.Deg2Rad);
             Shader.SetGlobalFloat(albedoBrightnessID, zoom ? GetFloat(surfaceMaterial, pqsAlbedoBrightnessID, 1f) : 1f);
+            // the zoom and texture array shaders (high, ultra) light with Standard Specular, the others with Lambert
+            Shader.SetGlobalFloat(lambertDiffuseID, zoom ? 0f : 1f);
             bool specular = zoom && surfaceMaterial.HasProperty(pqsSpecularColorID);
             Shader.SetGlobalColor(specularColorID, specular ? surfaceMaterial.GetColor(pqsSpecularColorID) : Color.black);
             Shader.SetGlobalFloat(smoothnessScaleID, specular ? 1f : 0f);
