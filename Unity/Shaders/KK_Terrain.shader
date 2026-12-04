@@ -102,14 +102,41 @@ Shader "KK/Terrain"
 		CGPROGRAM
 		#pragma exclude_renderers gles
 
-		// Standard Specular like the stock terrain; no Unity fog (KSP doesn't use it), the stock aerial perspective instead
-		#pragma surface surf StandardSpecularKSP vertex:vert fullforwardshadows nofog exclude_path:prepass
+		// Lambert diffuse like the PQS shaders plus the Standard Specular highlights; no Unity fog (KSP doesn't use it),
+		// the stock aerial perspective instead
+		#pragma surface surf KKTerrain vertex:vert fullforwardshadows nofog exclude_path:prepass
 
 		#pragma target 3.0
 
 		#include "TileRandom2-include.cginc"
 		#include "LightingKSP.cginc"
 		#include "KSP-include.cginc"
+
+		// The PQS shaders light the terrain with plain Lambert: albedo * (light * N.L + ambient). Standard's Disney diffuse
+		// brightens grazing views by up to 2.5x when the sun is behind the camera (and darkens them against the sun), so the
+		// KK ground looked lighter and flatter than the terrain around it. The diffuse part is Lambert here, the specular
+		// part (reflections, highlights) stays Standard's.
+		inline float4 LightingKKTerrain(SurfaceOutputStandardSpecular s, float3 worldViewDir, UnityGI gi)
+		{
+			float3 albedo = s.Albedo;
+			s.Albedo = 0;
+			float4 c = LightingStandardSpecular(s, worldViewDir, gi);
+			float oneMinusReflectivity = 1 - SpecularStrength(s.Specular);
+			float nl = saturate(dot(s.Normal, gi.light.dir));
+			c.rgb += albedo * oneMinusReflectivity * (gi.light.color * nl + gi.indirect.diffuse);
+			return c;
+		}
+
+		inline float4 LightingKKTerrain_Deferred(SurfaceOutputStandardSpecular s, float3 worldViewDir, UnityGI gi,
+			out float4 outDiffuseOcclusion, out float4 outSpecSmoothness, out float4 outNormal)
+		{
+			return LightingStandardSpecular_Deferred(s, worldViewDir, gi, outDiffuseOcclusion, outSpecSmoothness, outNormal);
+		}
+
+		inline void LightingKKTerrain_GI(inout SurfaceOutputStandardSpecular s, UnityGIInput gi_input, inout UnityGI gi)
+		{
+			LightingStandardSpecularKSP_GI(s, gi_input, gi);
+		}
 
 		// Separate textures and samplers (a pass may use at most 16 samplers), like Unity's UNITY_DECLARE_TEX2D macros:
 		// the surface shader analysis pass doesn't support the DX11 syntax, so it gets plain sampler2D
@@ -315,7 +342,9 @@ Shader "KK/Terrain"
 			UNITY_BRANCH
 			if (w.y > 0.001)
 			{
-				nY += TurnedNormal(KK_SAMPLE_GRAD(tex, s, Turn(c.xz, cs, sn), Turn(dx.xz, cs, sn), Turn(dy.xz, cs, sn)), cs, sn) * amount;
+				// sampled like the color (and the PQS shaders) with zx, so the bumps lie on the texture's features; the
+				// normal's x / y are along z / x, swapped into the xz frame of the y projection's RNM below
+				nY += TurnedNormal(KK_SAMPLE_GRAD(tex, s, Turn(c.zx, cs, sn), Turn(dx.zx, cs, sn), Turn(dy.zx, cs, sn)), cs, sn).yxz * amount;
 			}
 			UNITY_BRANCH
 			if (w.z > 0.001)
