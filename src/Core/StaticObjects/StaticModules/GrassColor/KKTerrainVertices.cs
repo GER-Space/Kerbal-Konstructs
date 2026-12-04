@@ -11,9 +11,11 @@ namespace KerbalKonstructs.Core
     /// longitude), so a large static on a transition (a pad between beach and grass) needs more than the one sample at
     /// its origin.
     ///
-    /// The terrain is sampled at up to maxSamples vertices of the mesh, spread over it (farthest point sampling, no closer
-    /// than minSampleSpacing); every vertex blends its nearest samples (inverse distance weighting, up to blendSamples of
-    /// them), so the values change smoothly between the samples. From the samples: the terrain color per
+    /// The terrain is sampled at seven points in a hex grid: the mesh's center and six points around it at the distance of
+    /// its farthest vertex (in the planet's tangent plane, the first one in the renderer's forward direction). The hex
+    /// splits into six triangles (center and two neighboring corners); every vertex lerps the values of the three corners
+    /// of its triangle (barycentric weights, clamped to the triangle for vertices beyond the hex's edges). Meshes smaller
+    /// than minHexRadius use the center only. From the samples: the terrain color per
     /// vertex (mesh colors, rgb; adjusted like the stock vertex shader) and the strengths of KK/Terrain's two layers per
     /// vertex (uv3: x layer A, y layer B). The two layers are the strongest over the whole mesh. _KKVertexTerrain = 1 makes
     /// KK/Terrain read them; the material's uniform color and weights stay as the fallback (the mesh averages).
@@ -25,19 +27,14 @@ namespace KerbalKonstructs.Core
     internal static partial class KKTerrainShader
     {
         /// <summary>
-        /// At most this many terrain samples per ground mesh
+        /// A mesh whose farthest vertex is closer to its center than this (meters) gets only the center sample
         /// </summary>
-        private const int maxSamples = 31;
+        private const double minHexRadius = 5d;
 
         /// <summary>
-        /// Samples are at least this far apart (meters)
+        /// A vertex blends this many samples: the corners of its hex triangle
         /// </summary>
-        private const double minSampleSpacing = 10d;
-
-        /// <summary>
-        /// A vertex blends up to this many of its nearest samples
-        /// </summary>
-        private const int blendSamples = 4;
+        private const int blendSamples = 3;
 
         private static readonly int vertexTerrainID = Shader.PropertyToID("_KKVertexTerrain");
 
@@ -265,126 +262,106 @@ namespace KerbalKonstructs.Core
                 }
             }
 
-            // farthest point sampling: start at the vertex nearest to the mesh's center, then always the vertex farthest
-            // from all samples so far
-            double[] distance = new double[vertices.Length];
+            // the hex: the center and six corners at the distance of the farthest vertex, in the tangent plane
             Vector3d center = Vector3d.zero;
             for (int v = 0; v < positions.Length; v++)
             {
                 center += positions[v];
-                distance[v] = double.MaxValue;
             }
             center /= positions.Length;
-            int next = 0;
-            double best = double.MaxValue;
+            Vector3d up = center.normalized;
+            Vector3d forward = (Vector3d)(Quaternion.Inverse(planet.rotation) * filter.transform.forward);
+            forward = forward - Vector3d.Dot(forward, up) * up;
+            if (forward.magnitude < 1e-6)
+            {
+                forward = Vector3d.Cross(up, Math.Abs(up.y) < 0.9 ? new Vector3d(0, 1, 0) : new Vector3d(1, 0, 0));
+            }
+            Vector3d axisX = forward.normalized;
+            Vector3d axisY = Vector3d.Cross(up, axisX).normalized;
+            double[] x = new double[positions.Length];
+            double[] y = new double[positions.Length];
+            double radius = 0d;
             for (int v = 0; v < positions.Length; v++)
             {
-                double d = (positions[v] - center).sqrMagnitude;
-                if (d < best)
-                {
-                    best = d;
-                    next = v;
-                }
+                Vector3d delta = positions[v] - center;
+                x[v] = Vector3d.Dot(delta, axisX);
+                y[v] = Vector3d.Dot(delta, axisY);
+                radius = Math.Max(radius, Math.Sqrt(x[v] * x[v] + y[v] * y[v]));
             }
-            List<int> chosen = new List<int>();
-            while (chosen.Count < maxSamples)
-            {
-                chosen.Add(next);
-                double farthest = -1d;
-                for (int v = 0; v < positions.Length; v++)
-                {
-                    double d = (positions[v] - positions[next]).sqrMagnitude;
-                    if (d < distance[v])
-                    {
-                        distance[v] = d;
-                    }
-                    if (distance[v] > farthest)
-                    {
-                        farthest = distance[v];
-                        next = v;
-                    }
-                }
-                if (farthest < minSampleSpacing * minSampleSpacing)
-                {
-                    break;
-                }
-            }
-
-            // the PQS vertex color at each sample (the static's sample where one fails)
+            int corners = radius < minHexRadius ? 0 : 6;
             samples = new VertexSamples
             {
                 origin = origin,
                 rotation = rotation,
                 scale = scale,
                 vertexCount = vertices.Length,
-                positions = new Vector3d[chosen.Count],
-                colors = new Color[chosen.Count]
+                positions = new Vector3d[1 + corners],
+                colors = new Color[1 + corners]
             };
-            for (int i = 0; i < chosen.Count; i++)
+            samples.positions[0] = center;
+            for (int k = 0; k < corners; k++)
             {
-                samples.positions[i] = positions[chosen[i]];
+                double angle = k * Math.PI / 3d;
+                samples.positions[1 + k] = center + radius * (Math.Cos(angle) * axisX + Math.Sin(angle) * axisY);
+            }
+
+            // the PQS vertex color at each sample (the static's sample where one fails)
+            for (int i = 0; i < samples.positions.Length; i++)
+            {
                 Color color;
                 samples.colors[i] = TrySampleTerrain(body, samples.positions[i], out color) ? color : terrainSample;
             }
-            SetBlendWeights(samples, positions);
-            vertexSamples[key] = samples;
-            return samples;
-        }
 
-
-        /// <summary>
-        /// Per vertex: its blendSamples nearest samples, weighted by inverse squared distance (a vertex on a sample takes
-        /// only that one)
-        /// </summary>
-        private static void SetBlendWeights(VertexSamples samples, Vector3d[] positions)
-        {
-            int sampleCount = samples.positions.Length;
+            // per vertex: the corners of its hex triangle with barycentric weights
             samples.blendIndices = new int[positions.Length * blendSamples];
             samples.blendWeights = new float[positions.Length * blendSamples];
-            int[] indices = new int[blendSamples];
-            double[] distances = new double[blendSamples];
             for (int v = 0; v < positions.Length; v++)
             {
-                // the nearest samples, sorted (insertion into a short list)
-                int found = 0;
-                for (int i = 0; i < sampleCount; i++)
+                int at = v * blendSamples;
+                if (corners == 0)
                 {
-                    double d = (positions[v] - samples.positions[i]).sqrMagnitude;
-                    if (found == blendSamples && d >= distances[blendSamples - 1])
-                    {
-                        continue;
-                    }
-                    int at = found < blendSamples ? found++ : blendSamples - 1;
-                    while (at > 0 && distances[at - 1] > d)
-                    {
-                        distances[at] = distances[at - 1];
-                        indices[at] = indices[at - 1];
-                        at--;
-                    }
-                    distances[at] = d;
-                    indices[at] = i;
+                    samples.blendIndices[at] = 0;
+                    samples.blendWeights[at] = 1f;
+                    samples.blendIndices[at + 1] = -1;
+                    samples.blendIndices[at + 2] = -1;
+                    continue;
                 }
-                double total = 0d;
-                double[] weights = new double[blendSamples];
-                for (int k = 0; k < found; k++)
+                double angleV = Math.Atan2(y[v], x[v]);
+                if (angleV < 0d)
                 {
-                    if (distances[k] < 1e-6)
-                    {
-                        // on a sample
-                        Array.Clear(weights, 0, weights.Length);
-                        weights[k] = 1d;
-                        total = 1d;
-                        break;
-                    }
-                    weights[k] = 1d / distances[k];
-                    total += weights[k];
+                    angleV += 2d * Math.PI;
                 }
-                for (int k = 0; k < blendSamples; k++)
+                int sector = Math.Min(5, (int)(angleV / (Math.PI / 3d)));
+                int cornerA = 1 + sector;
+                int cornerB = 1 + (sector + 1) % 6;
+                double ax = radius * Math.Cos(sector * Math.PI / 3d);
+                double ay = radius * Math.Sin(sector * Math.PI / 3d);
+                double bx = radius * Math.Cos((sector + 1) * Math.PI / 3d);
+                double by = radius * Math.Sin((sector + 1) * Math.PI / 3d);
+                // barycentric coordinates in the triangle (center, A, B): p = wA * A + wB * B + wC * center
+                double det = ax * by - bx * ay;
+                double wA = (x[v] * by - bx * y[v]) / det;
+                double wB = (ax * y[v] - x[v] * ay) / det;
+                wA = Math.Max(0d, wA);
+                wB = Math.Max(0d, wB);
+                double wCenter = 1d - wA - wB;
+                if (wCenter < 0d)
                 {
-                    samples.blendIndices[v * blendSamples + k] = k < found && weights[k] > 0d ? indices[k] : -1;
-                    samples.blendWeights[v * blendSamples + k] = k < found && total > 0d ? (float)(weights[k] / total) : 0f;
+                    // beyond the hex's edge: on the edge
+                    double edge = wA + wB;
+                    wA /= edge;
+                    wB /= edge;
+                    wCenter = 0d;
                 }
+                samples.blendIndices[at] = 0;
+                samples.blendWeights[at] = (float)wCenter;
+                samples.blendIndices[at + 1] = cornerA;
+                samples.blendWeights[at + 1] = (float)wA;
+                samples.blendIndices[at + 2] = cornerB;
+                samples.blendWeights[at + 2] = (float)wB;
             }
+            vertexSamples[key] = samples;
+            return samples;
         }
 
 
