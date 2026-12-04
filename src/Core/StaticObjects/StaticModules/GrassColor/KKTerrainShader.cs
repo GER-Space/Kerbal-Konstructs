@@ -79,6 +79,10 @@ namespace KerbalKonstructs.Core
         private static readonly int terrainColorID = Shader.PropertyToID("_KKTerrainColor");
         private static readonly int anchorUpID = Shader.PropertyToID("_KKAnchorUp");
         private static readonly int textureStrengthID = Shader.PropertyToID("_KKTextureStrength");
+        private static readonly int powerNearID = Shader.PropertyToID("_KKPowerNear");
+        private static readonly int powerFarID = Shader.PropertyToID("_KKPowerFar");
+        private static readonly int groundTexStartID = Shader.PropertyToID("_KKGroundTexStart");
+        private static readonly int groundTexEndID = Shader.PropertyToID("_KKGroundTexEnd");
         private static readonly int thirdOffsetID = Shader.PropertyToID("_KKThirdOffset");
         private static readonly int fourthOffsetID = Shader.PropertyToID("_KKFourthOffset");
 
@@ -123,6 +127,9 @@ namespace KerbalKonstructs.Core
         private static readonly int pqsSteepTilingID = Shader.PropertyToID("_steepTiling");
         private static readonly int pqsSteepBumpTilingID = Shader.PropertyToID("_steepBumpTiling");
         private static readonly int pqsPowerNearID = Shader.PropertyToID("_powerNear");
+        private static readonly int pqsPowerFarID = Shader.PropertyToID("_powerFar");
+        private static readonly int pqsGroundTexStartID = Shader.PropertyToID("_groundTexStart");
+        private static readonly int pqsGroundTexEndID = Shader.PropertyToID("_groundTexEnd");
         private static readonly int pqsLowStartID = Shader.PropertyToID("_lowStart");
         private static readonly int pqsLowEndID = Shader.PropertyToID("_lowEnd");
         private static readonly int pqsHighStartID = Shader.PropertyToID("_highStart");
@@ -332,19 +339,18 @@ namespace KerbalKonstructs.Core
             {
                 return;
             }
+            SetNearFar(material, surfaceMaterial);
             if (surfaceMaterial.HasProperty(pqsAtlasTexID))
             {
                 SetAtlasLayers(material, body, position, surfaceMaterial);
                 return;
             }
             bool zoom = IsZoomShader(surfaceMaterial);
-            // the zoom rotation shaders multiply the color by the textures; the others blend by the near power P:
-            // C + P * (C * tex - C) with tex = P * (the layers' textures by their weights), so the near power scales
-            // the layer weights too (and so their bump maps, as in the stock shaders)
-            float powerNear = PowerNear(surfaceMaterial);
-            material.SetFloat(textureStrengthID, powerNear);
+            // the zoom rotation shaders multiply the color by the textures; the others blend by their near / far power P
+            // (SetNearFar): C + P * (C * tex - C), tex = P * (the layers' textures by their weights)
+            material.SetFloat(textureStrengthID, 1f);
 
-            float[] weights = HeightWeights(surfaceMaterial, terrainSample.a, powerNear);
+            float[] weights = HeightWeights(surfaceMaterial, terrainSample.a);
 
             // the two strongest layers (a third one only has weight where the low and high transitions overlap)
             int[] order = new int[] { 0, 1, 2 };
@@ -357,22 +363,39 @@ namespace KerbalKonstructs.Core
 
 
         /// <summary>
-        /// The low / mid / high layer weights by the altitude value of the vertex color (its alpha), as in the PQS shaders,
-        /// times the near power of the non-zoom shaders (1 for the zoom rotation shaders)
+        /// The low / mid / high layer weights by the altitude value of the vertex color (its alpha), as in the PQS shaders
         /// </summary>
-        private static float[] HeightWeights(Material surfaceMaterial, float height, float powerNear)
+        private static float[] HeightWeights(Material surfaceMaterial, float height)
         {
             float lowBlend = SmoothStep(GetFloat(surfaceMaterial, pqsLowStartID, 0f), GetFloat(surfaceMaterial, pqsLowEndID, 0.3f), height);
             float highBlend = SmoothStep(GetFloat(surfaceMaterial, pqsHighStartID, 0.8f), GetFloat(surfaceMaterial, pqsHighEndID, 1f), height);
-            return new float[] { (1f - lowBlend) * powerNear, (lowBlend - highBlend) * powerNear, highBlend * powerNear };
+            return new float[] { 1f - lowBlend, lowBlend - highBlend, highBlend };
         }
 
         /// <summary>
-        /// The near power that the non-zoom PQS shaders blend the textures by (1: the zoom rotation shaders multiply)
+        /// The near / far blend of the non-zoom PQS shaders (PQS Main Shader, Fast Blend, Optimised; read from their GLSL):
+        /// by the view depth from _groundTexStart to _groundTexEnd (smoothstep) the layers go from their near tilings,
+        /// weighted by _powerNear, to their far ones (_lowMultiFactor, _lowBumpFarTiling, ...), weighted by _powerFar. The
+        /// sum of both powers is also the strength of the textures. The zoom rotation and texture array shaders have only
+        /// the near layers at power 1.
         /// </summary>
-        private static float PowerNear(Material surfaceMaterial)
+        private static void SetNearFar(Material material, Material surfaceMaterial)
         {
-            return IsZoomShader(surfaceMaterial) ? 1f : GetFloat(surfaceMaterial, pqsPowerNearID, 0.5f);
+            if (IsZoomShader(surfaceMaterial) || surfaceMaterial.HasProperty(pqsAtlasTexID))
+            {
+                material.SetFloat(powerNearID, 1f);
+                material.SetFloat(powerFarID, 0f);
+                material.SetFloat(groundTexStartID, 1e9f);
+                material.SetFloat(groundTexEndID, 2e9f);
+                return;
+            }
+            float start = GetFloat(surfaceMaterial, pqsGroundTexStartID, 0f);
+            float end = GetFloat(surfaceMaterial, pqsGroundTexEndID, 0f);
+            material.SetFloat(powerNearID, GetFloat(surfaceMaterial, pqsPowerNearID, 0.5f));
+            material.SetFloat(powerFarID, GetFloat(surfaceMaterial, pqsPowerFarID, 0.5f));
+            material.SetFloat(groundTexStartID, start);
+            // smoothstep needs an end beyond the start
+            material.SetFloat(groundTexEndID, Math.Max(end, start + 0.001f));
         }
 
 
@@ -568,11 +591,15 @@ namespace KerbalKonstructs.Core
                 : GetFloat(surfaceMaterial, "_" + layer + "NearTiling", 1000f);
             double bumpTiling = zoom ? GetFloat(surfaceMaterial, "_" + layer + "BumpTiling", (float)tiling)
                 : GetFloat(surfaceMaterial, "_" + layer + "BumpNearTiling", (float)tiling);
+            // the far tilings of the non-zoom shaders (their near / far blend, SetNearFar)
+            double farTiling = zoom ? 0d : GetFloat(surfaceMaterial, "_" + layer + "MultiFactor", (float)tiling);
+            double farBumpTiling = zoom ? 0d : GetFloat(surfaceMaterial, "_" + layer + "BumpFarTiling", (float)farTiling);
 
             material.SetTexture(slot.tex, texture);
             material.SetTexture(slot.bump, GetBumpMap(surfaceMaterial, Shader.PropertyToID("_" + layer + "BumpMap")));
             material.SetFloat(slot.weight, weight);
-            material.SetVector(slot.tilings, new Vector4((float)(tiling * pqsCoordinateScale), (float)(bumpTiling * pqsCoordinateScale), 0f, 0f));
+            material.SetVector(slot.tilings, new Vector4((float)(tiling * pqsCoordinateScale), (float)(bumpTiling * pqsCoordinateScale),
+                (float)(farTiling * pqsCoordinateScale), (float)(farBumpTiling * pqsCoordinateScale)));
         }
 
         #endregion

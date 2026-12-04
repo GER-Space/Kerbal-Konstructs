@@ -45,10 +45,19 @@ Shader "KK/Terrain"
 		_KKTerrainColor("Terrain color (adjusted PQS vertex color or the grass editor's)", Color) = (0.5,0.5,0.5,1)
 		// the planet's up direction at the renderer (planet frame)
 		[HideInInspector] _KKAnchorUp("_KKAnchorUp", Vector) = (0,1,0,0)
-		// how much the textures change the color: 1 = C * T (zoom rotation shader), else C + P * (C * T - C)
+		// how much the textures change the color: C + S * (C * T - C), S = _KKTextureStrength * P (zoom rotation shader:
+		// 1 = C * T; texture array: _ColorLerpModifier)
 		[HideInInspector] _KKTextureStrength("_KKTextureStrength", Float) = 1
+		// the near / far blend of the non-zoom PQS shaders (PQS Main Shader, Fast Blend, Optimised): by the view depth from
+		// _KKGroundTexStart to _KKGroundTexEnd the layers go from their near tiling (weight _KKPowerNear) to their far one
+		// (_KKPowerFar); P = (1 - far) * _KKPowerNear + far * _KKPowerFar scales both the layers and S. The zoom rotation
+		// and texture array shaders: near 1, far 0, start and end beyond any view depth.
+		[HideInInspector] _KKPowerNear("_KKPowerNear", Float) = 1
+		[HideInInspector] _KKPowerFar("_KKPowerFar", Float) = 0
+		[HideInInspector] _KKGroundTexStart("_KKGroundTexStart", Float) = 1000000000
+		[HideInInspector] _KKGroundTexEnd("_KKGroundTexEnd", Float) = 2000000000
 		// two of the planet's low / mid / high layers, with their altitude weights and tilings (per meter: x texture,
-		// y bump map)
+		// y bump map, z far texture, w far bump map)
 		[NoScaleOffset] _KKLayerATex("_KKLayerATex", 2D) = "white" {}
 		[NoScaleOffset] _KKLayerABump("_KKLayerABump", 2D) = "bump" {}
 		[HideInInspector] _KKLayerAWeight("_KKLayerAWeight", Float) = 1
@@ -147,6 +156,10 @@ Shader "KK/Terrain"
 		float4 _KKTerrainColor;
 		float4 _KKAnchorUp;
 		float _KKTextureStrength;
+		float _KKPowerNear;
+		float _KKPowerFar;
+		float _KKGroundTexStart;
+		float _KKGroundTexEnd;
 
 		KK_TEXTURE(_KKLayerATex);
 		KK_SAMPLER(_KKLayerATex)
@@ -367,13 +380,23 @@ Shader "KK/Terrain"
 		}
 
 
-		// one of the planet's low / mid / high layers, both zoom levels
+		// one of the planet's low / mid / high layers: both zoom levels of its near tiling (times nearPower), and its far
+		// tiling (times farPower, the non-zoom shaders only: no zoom levels there)
 		void AddLayer(KK_TEXTURE_PARAMS(tex, texSampler), KK_TEXTURE_PARAMS(bump, bumpSampler), float layerWeight, float4 tilings,
-			float3 basePos, float3 ddxPos, float3 ddyPos, Zoom z, float3 w,
+			float nearPower, float farPower, float3 basePos, float3 ddxPos, float3 ddyPos, Zoom z, float3 w,
 			inout float4 color, inout float3 nX, inout float3 nY, inout float3 nZ)
 		{
-			float amount1 = layerWeight * (1 - z.blend);
-			float amount2 = layerWeight * z.blend;
+			float amount1 = layerWeight * nearPower * (1 - z.blend);
+			float amount2 = layerWeight * nearPower * z.blend;
+			float amount3 = layerWeight * farPower;
+			UNITY_BRANCH
+			if (amount3 > 0.0001)
+			{
+				float k = tilings.z;
+				color += TriColor(KK_PASS_TEXTURE(tex, texSampler), basePos * k, ddxPos * k, ddyPos * k, 1, 0, w) * amount3;
+				float kb = tilings.w;
+				TriBump(KK_PASS_TEXTURE(bump, bumpSampler), basePos * kb, ddxPos * kb, ddyPos * kb, 1, 0, w, amount3, nX, nY, nZ);
+			}
 			UNITY_BRANCH
 			if (amount1 > 0.0001)
 			{
@@ -423,6 +446,10 @@ Shader "KK/Terrain"
 			float3 ddxPos = ddx(IN.worldPos);
 			float3 ddyPos = ddy(IN.worldPos);
 			Zoom z = GetZoom(viewDepth);
+			// the non-zoom shaders' near / far blend
+			float groundFar = smoothstep(_KKGroundTexStart, _KKGroundTexEnd, viewDepth);
+			float nearPower = (1.0 - groundFar) * _KKPowerNear;
+			float farPower = groundFar * _KKPowerFar;
 
 			// --- the planet's layers ---
 			float4 terrainTexture = 0;
@@ -435,17 +462,17 @@ Shader "KK/Terrain"
 			UNITY_BRANCH
 			if (layerAWeight > 0.0001)
 			{
-				AddLayer(KK_TEXTURE_ARGS(_KKLayerATex, _KKLayerATex), KK_TEXTURE_ARGS(_KKLayerABump, _KKLayerATex), layerAWeight, _KKLayerATilings,
+				AddLayer(KK_TEXTURE_ARGS(_KKLayerATex, _KKLayerATex), KK_TEXTURE_ARGS(_KKLayerABump, _KKLayerATex), layerAWeight, _KKLayerATilings, nearPower, farPower,
 					basePos, ddxPos, ddyPos, z, w, terrainTexture, nX, nY, nZ);
 			}
 			UNITY_BRANCH
 			if (layerBWeight > 0.0001)
 			{
-				AddLayer(KK_TEXTURE_ARGS(_KKLayerBTex, _KKLayerATex), KK_TEXTURE_ARGS(_KKLayerBBump, _KKLayerATex), layerBWeight, _KKLayerBTilings,
+				AddLayer(KK_TEXTURE_ARGS(_KKLayerBTex, _KKLayerATex), KK_TEXTURE_ARGS(_KKLayerBBump, _KKLayerATex), layerBWeight, _KKLayerBTilings, nearPower, farPower,
 					basePos, ddxPos, ddyPos, z, w, terrainTexture, nX, nY, nZ);
 			}
 			float3 terrainColor = perVertex ? IN.vertexTerrain.rgb : _KKTerrainColor.rgb;
-			float3 groundColor = terrainColor + _KKTextureStrength * (terrainColor * terrainTexture.rgb - terrainColor);
+			float3 groundColor = terrainColor + _KKTextureStrength * (nearPower + farPower) * (terrainColor * terrainTexture.rgb - terrainColor);
 			float smoothness = terrainTexture.a * _KKSmoothnessScale;
 
 			// --- the planet's steep texture: it replaces the color on slopes ---
@@ -462,7 +489,7 @@ Shader "KK/Terrain"
 					float3 sY = 0;
 					float3 sZ = 0;
 					AddLayer(KK_TEXTURE_ARGS(_KKSteepTex, _KKLayerATex), KK_TEXTURE_ARGS(_KKSteepBumpMap, _KKLayerATex), 1,
-						float4(_KKSteepTiling, _KKSteepBumpTiling, 0, 0), basePos, ddxPos, ddyPos, z, w, steepTexture, sX, sY, sZ);
+						float4(_KKSteepTiling, _KKSteepBumpTiling, 0, 0), 1, 0, basePos, ddxPos, ddyPos, z, w, steepTexture, sX, sY, sZ);
 					groundColor = lerp(groundColor, steepTexture.rgb, steep);
 					nX = lerp(nX, sX, steep);
 					nY = lerp(nY, sY, steep);
