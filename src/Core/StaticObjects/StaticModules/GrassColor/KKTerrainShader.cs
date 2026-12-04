@@ -18,6 +18,7 @@ namespace KerbalKonstructs.Core
     ///  _KKSunDirection   world direction from the sun to the planet (the direction the light travels)
     ///  _KKZoomFactor, _KKZoomBlendWidth, _KKZoomRotation   the zoom levels (_factor, _factorBlendWidth, _factorRotation)
     ///  _KKAlbedoBrightness, _KKSpecularColor, _KKSmoothnessScale, _KKLambertDiffuse   the lighting
+    ///  _KKRawTriplanar   the triplanar weights (|normal| or |normal|^10 normalized)
     ///  _KKAerialEnabled, _KKGlobalDensity, _KKFogColorRamp, _KKFogRampV   the haze. KSP itself sets
     ///                    _heightDensityAtViewer and _floatingOriginOffset.
     ///  _KKSteepEnabled, _KKSteepTex, _KKSteepBumpMap, _KKSteepPower, _KKSteepTiling, _KKSteepBumpTiling,
@@ -61,6 +62,7 @@ namespace KerbalKonstructs.Core
         private static readonly int zoomRotationID = Shader.PropertyToID("_KKZoomRotation");
         private static readonly int albedoBrightnessID = Shader.PropertyToID("_KKAlbedoBrightness");
         private static readonly int lambertDiffuseID = Shader.PropertyToID("_KKLambertDiffuse");
+        private static readonly int rawTriplanarID = Shader.PropertyToID("_KKRawTriplanar");
         private static readonly int specularColorID = Shader.PropertyToID("_KKSpecularColor");
         private static readonly int smoothnessScaleID = Shader.PropertyToID("_KKSmoothnessScale");
         private static readonly int aerialEnabledID = Shader.PropertyToID("_KKAerialEnabled");
@@ -230,11 +232,15 @@ namespace KerbalKonstructs.Core
             Shader.SetGlobalFloat(albedoBrightnessID, zoom ? GetFloat(surfaceMaterial, pqsAlbedoBrightnessID, 1f) : 1f);
             // the zoom and texture array shaders (high, ultra) light with Standard Specular, the others with Lambert
             Shader.SetGlobalFloat(lambertDiffuseID, zoom ? 0f : 1f);
+            // the triplanar weights: PQS Main Shader and Optimised (low) take |normal| as it is (the weights add up to
+            // more than 1, up to 1.73), the fast blend and zoom shaders |normal|^10 normalized
+            string shaderName = surfaceMaterial != null ? surfaceMaterial.shader.name : "";
+            Shader.SetGlobalFloat(rawTriplanarID, !zoom && !shaderName.Contains("Fast Blend") ? 1f : 0f);
             bool specular = zoom && surfaceMaterial.HasProperty(pqsSpecularColorID);
             Shader.SetGlobalColor(specularColorID, specular ? surfaceMaterial.GetColor(pqsSpecularColorID) : Color.black);
             Shader.SetGlobalFloat(smoothnessScaleID, specular ? 1f : 0f);
 
-            // aerial perspective (the zoom rotation shaders read the fog color ramp in the row 0.5, the others in 0.75)
+            // aerial perspective
             bool hasHaze = false;
             if (!ScattererLoaded && body.atmosphere && surfaceMaterial != null && surfaceMaterial.HasProperty(pqsRampID)
                 && AerialKeywordOn(surfaceMaterial))
@@ -250,7 +256,8 @@ namespace KerbalKonstructs.Core
                 }
             }
             Shader.SetGlobalFloat(aerialEnabledID, hasHaze ? 1f : 0f);
-            Shader.SetGlobalFloat(rampVID, zoom ? 0.5f : 0.75f);
+            // the fog color ramp row: 0.75 in the Optimised shaders, 0.5 in the others
+            Shader.SetGlobalFloat(rampVID, !zoom && shaderName.Contains("Optimised") ? 0.75f : 0.5f);
 
             // steep texture: the zoom rotation shaders map it by world position (like the layers) and don't fade it,
             // the others by the direction from the planet's center times the tiling (per meter: tiling / radius)

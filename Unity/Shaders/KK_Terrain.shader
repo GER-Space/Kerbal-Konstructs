@@ -115,6 +115,9 @@ Shader "KK/Terrain"
 		// global: 1 = Lambert diffuse like the PQS main, fast blend and optimised shaders (low and medium quality),
 		// 0 = Standard Specular like the zoom and texture array shaders (high and ultra)
 		float _KKLambertDiffuse;
+		// global: 1 = triplanar weights |normal| as they are, like PQS Main Shader and Optimised (low quality; they add up
+		// to more than 1, which brightens the textures), 0 = |normal|^10 normalized like the fast blend and zoom shaders
+		float _KKRawTriplanar;
 
 		// The low and medium PQS shaders light the terrain with plain Lambert: albedo * (light * N.L + ambient).
 		// Standard's Disney diffuse brightens grazing views by up to 2.5x when the sun is behind the camera (and darkens
@@ -487,12 +490,16 @@ Shader "KK/Terrain"
 			float3 planetUp = normalize(_KKAnchorUp.xyz);
 			float3 worldUp = normalize(mul((float3x3)_KKPlanetToWorld, planetUp));
 
-			// the stock triplanar weights: |n|^10 of the world normal, normalized
+			// the stock triplanar weights: |n| of the world normal (PQS Main Shader, Optimised), or |n|^10 normalized
 			float3 w = abs(worldNormal);
-			w = w * w;
-			float3 w4 = w * w;
-			w = max(w * w4 * w4, 0.00001);
-			w /= dot(w, float3(1, 1, 1));
+			UNITY_BRANCH
+			if (_KKRawTriplanar < 0.5)
+			{
+				w = w * w;
+				float3 w4 = w * w;
+				w = max(w * w4 * w4, 0.00001);
+				w /= dot(w, float3(1, 1, 1));
+			}
 
 			// the terrain's texture coordinates (meters); KSP's floating origin offset makes them absolute
 			float3 basePos = IN.worldPos + _floatingOriginOffset.xyz;
