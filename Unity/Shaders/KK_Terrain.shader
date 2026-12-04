@@ -198,7 +198,7 @@ Shader "KK/Terrain"
 		{
 			float2 uv2_BlendMaskTexture;
 			float2 uv_TarmacTexture;
-			float3 viewDir;
+			// (no viewDir: computed from worldPos in surf, to stay within target 3.0's 10 interpolators)
 			float3 worldPos;
 			float3 worldNormal;
 			// xyz: pixel position relative to the renderer's origin, in the planet frame (meters); w: view space depth, like
@@ -571,7 +571,9 @@ Shader "KK/Terrain"
 				outputColor = lerp(outputColor, fogColor * _KKAlbedoBrightness, aerialFog);
 			}
 
-			o.Emission = stockEmit(IN.viewDir, normal, _RimColor, _RimFalloff, _TemperatureColor) * _Opacity;
+			// the rim light needs the view direction in the same (tangent) space as the normal
+			float3 viewDir = WorldToTangentNormalVector(IN, normalize(UnityWorldSpaceViewDir(IN.worldPos)));
+			o.Emission = stockEmit(viewDir, normal, _RimColor, _RimFalloff, _TemperatureColor) * _Opacity;
 
 			fixed4 fog = UnderwaterFog(IN.worldPos, outputColor);
 			o.Normal = normal;
