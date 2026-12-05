@@ -17,7 +17,8 @@ namespace KerbalKonstructs.Core
     ///  _KKWorldToPlanet / _KKPlanetToWorld  rotation between world space and the planet frame (the PQS transform)
     ///  _KKSunDirection   world direction from the sun to the planet (the direction the light travels)
     ///  _KKZoomFactor, _KKZoomBlendWidth, _KKZoomRotation   the zoom levels (_factor, _factorBlendWidth, _factorRotation)
-    ///  _KKAlbedoBrightness, _KKSpecularColor, _KKSmoothnessScale   the lighting
+    ///  _KKAlbedoBrightness, _KKSpecularColor, _KKSmoothnessScale, _KKLambertDiffuse   the lighting
+    ///  _KKRawTriplanar   the triplanar weights (|normal| or |normal|^10 normalized)
     ///  _KKAerialEnabled, _KKGlobalDensity, _KKFogColorRamp, _KKFogRampV   the haze. KSP itself sets
     ///                    _heightDensityAtViewer and _floatingOriginOffset.
     ///  _KKSteepEnabled, _KKSteepTex, _KKSteepBumpMap, _KKSteepPower, _KKSteepTiling, _KKSteepBumpTiling,
@@ -60,6 +61,8 @@ namespace KerbalKonstructs.Core
         private static readonly int zoomBlendWidthID = Shader.PropertyToID("_KKZoomBlendWidth");
         private static readonly int zoomRotationID = Shader.PropertyToID("_KKZoomRotation");
         private static readonly int albedoBrightnessID = Shader.PropertyToID("_KKAlbedoBrightness");
+        private static readonly int lambertDiffuseID = Shader.PropertyToID("_KKLambertDiffuse");
+        private static readonly int rawTriplanarID = Shader.PropertyToID("_KKRawTriplanar");
         private static readonly int specularColorID = Shader.PropertyToID("_KKSpecularColor");
         private static readonly int smoothnessScaleID = Shader.PropertyToID("_KKSmoothnessScale");
         private static readonly int aerialEnabledID = Shader.PropertyToID("_KKAerialEnabled");
@@ -79,6 +82,11 @@ namespace KerbalKonstructs.Core
         private static readonly int terrainColorID = Shader.PropertyToID("_KKTerrainColor");
         private static readonly int anchorUpID = Shader.PropertyToID("_KKAnchorUp");
         private static readonly int textureStrengthID = Shader.PropertyToID("_KKTextureStrength");
+        private static readonly int powerNearID = Shader.PropertyToID("_KKPowerNear");
+        private static readonly int bumpAlphaGreenID = Shader.PropertyToID("_KKBumpAlphaGreen");
+        private static readonly int powerFarID = Shader.PropertyToID("_KKPowerFar");
+        private static readonly int groundTexStartID = Shader.PropertyToID("_KKGroundTexStart");
+        private static readonly int groundTexEndID = Shader.PropertyToID("_KKGroundTexEnd");
         private static readonly int thirdOffsetID = Shader.PropertyToID("_KKThirdOffset");
         private static readonly int fourthOffsetID = Shader.PropertyToID("_KKFourthOffset");
 
@@ -123,6 +131,9 @@ namespace KerbalKonstructs.Core
         private static readonly int pqsSteepTilingID = Shader.PropertyToID("_steepTiling");
         private static readonly int pqsSteepBumpTilingID = Shader.PropertyToID("_steepBumpTiling");
         private static readonly int pqsPowerNearID = Shader.PropertyToID("_powerNear");
+        private static readonly int pqsPowerFarID = Shader.PropertyToID("_powerFar");
+        private static readonly int pqsGroundTexStartID = Shader.PropertyToID("_groundTexStart");
+        private static readonly int pqsGroundTexEndID = Shader.PropertyToID("_groundTexEnd");
         private static readonly int pqsLowStartID = Shader.PropertyToID("_lowStart");
         private static readonly int pqsLowEndID = Shader.PropertyToID("_lowEnd");
         private static readonly int pqsHighStartID = Shader.PropertyToID("_highStart");
@@ -219,11 +230,17 @@ namespace KerbalKonstructs.Core
             Shader.SetGlobalFloat(zoomBlendWidthID, GetFloat(surfaceMaterial, pqsFactorBlendWidthID, 0.1f));
             Shader.SetGlobalFloat(zoomRotationID, GetFloat(surfaceMaterial, pqsFactorRotationID, 0f) * Mathf.Deg2Rad);
             Shader.SetGlobalFloat(albedoBrightnessID, zoom ? GetFloat(surfaceMaterial, pqsAlbedoBrightnessID, 1f) : 1f);
+            // the zoom and texture array shaders (high, ultra) light with Standard Specular, the others with Lambert
+            Shader.SetGlobalFloat(lambertDiffuseID, zoom ? 0f : 1f);
+            // the triplanar weights: PQS Main Shader and Optimised (low) take |normal| as it is (the weights add up to
+            // more than 1, up to 1.73), the fast blend and zoom shaders |normal|^10 normalized
+            string shaderName = surfaceMaterial != null ? surfaceMaterial.shader.name : "";
+            Shader.SetGlobalFloat(rawTriplanarID, !zoom && !shaderName.Contains("Fast Blend") ? 1f : 0f);
             bool specular = zoom && surfaceMaterial.HasProperty(pqsSpecularColorID);
             Shader.SetGlobalColor(specularColorID, specular ? surfaceMaterial.GetColor(pqsSpecularColorID) : Color.black);
             Shader.SetGlobalFloat(smoothnessScaleID, specular ? 1f : 0f);
 
-            // aerial perspective (the zoom rotation shaders read the fog color ramp in the row 0.5, the others in 0.75)
+            // aerial perspective
             bool hasHaze = false;
             if (!ScattererLoaded && body.atmosphere && surfaceMaterial != null && surfaceMaterial.HasProperty(pqsRampID)
                 && AerialKeywordOn(surfaceMaterial))
@@ -239,7 +256,8 @@ namespace KerbalKonstructs.Core
                 }
             }
             Shader.SetGlobalFloat(aerialEnabledID, hasHaze ? 1f : 0f);
-            Shader.SetGlobalFloat(rampVID, zoom ? 0.5f : 0.75f);
+            // the fog color ramp row: 0.75 in the Optimised shaders, 0.5 in the others
+            Shader.SetGlobalFloat(rampVID, !zoom && shaderName.Contains("Optimised") ? 0.75f : 0.5f);
 
             // steep texture: the zoom rotation shaders map it by world position (like the layers) and don't fade it,
             // the others by the direction from the planet's center times the tiling (per meter: tiling / radius)
@@ -332,19 +350,21 @@ namespace KerbalKonstructs.Core
             {
                 return;
             }
+            SetNearFar(material, surfaceMaterial);
+            // the PQS main shaders read their normal maps' x from alpha and y from green, the texture array shaders like
+            // Unity's UnpackNormal (x from red * alpha)
+            material.SetFloat(bumpAlphaGreenID, surfaceMaterial.HasProperty(pqsAtlasTexID) ? 0f : 1f);
             if (surfaceMaterial.HasProperty(pqsAtlasTexID))
             {
                 SetAtlasLayers(material, body, position, surfaceMaterial);
                 return;
             }
             bool zoom = IsZoomShader(surfaceMaterial);
-            // the zoom rotation shaders multiply the color by the textures; the others blend by the near power P:
-            // C + P * (C * tex - C) with tex = P * (the layers' textures by their weights), so the near power scales
-            // the layer weights too (and so their bump maps, as in the stock shaders)
-            float powerNear = PowerNear(surfaceMaterial);
-            material.SetFloat(textureStrengthID, powerNear);
+            // the zoom rotation shaders multiply the color by the textures; the others blend by their near / far power P
+            // (SetNearFar): C + P * (C * tex - C), tex = P * (the layers' textures by their weights)
+            material.SetFloat(textureStrengthID, 1f);
 
-            float[] weights = HeightWeights(surfaceMaterial, terrainSample.a, powerNear);
+            float[] weights = HeightWeights(surfaceMaterial, terrainSample.a);
 
             // the two strongest layers (a third one only has weight where the low and high transitions overlap)
             int[] order = new int[] { 0, 1, 2 };
@@ -357,22 +377,39 @@ namespace KerbalKonstructs.Core
 
 
         /// <summary>
-        /// The low / mid / high layer weights by the altitude value of the vertex color (its alpha), as in the PQS shaders,
-        /// times the near power of the non-zoom shaders (1 for the zoom rotation shaders)
+        /// The low / mid / high layer weights by the altitude value of the vertex color (its alpha), as in the PQS shaders
         /// </summary>
-        private static float[] HeightWeights(Material surfaceMaterial, float height, float powerNear)
+        private static float[] HeightWeights(Material surfaceMaterial, float height)
         {
             float lowBlend = SmoothStep(GetFloat(surfaceMaterial, pqsLowStartID, 0f), GetFloat(surfaceMaterial, pqsLowEndID, 0.3f), height);
             float highBlend = SmoothStep(GetFloat(surfaceMaterial, pqsHighStartID, 0.8f), GetFloat(surfaceMaterial, pqsHighEndID, 1f), height);
-            return new float[] { (1f - lowBlend) * powerNear, (lowBlend - highBlend) * powerNear, highBlend * powerNear };
+            return new float[] { 1f - lowBlend, lowBlend - highBlend, highBlend };
         }
 
         /// <summary>
-        /// The near power that the non-zoom PQS shaders blend the textures by (1: the zoom rotation shaders multiply)
+        /// The near / far blend of the non-zoom PQS shaders (PQS Main Shader, Fast Blend, Optimised; read from their GLSL):
+        /// by the view depth from _groundTexStart to _groundTexEnd (smoothstep) the layers go from their near tilings,
+        /// weighted by _powerNear, to their far ones (_lowMultiFactor, _lowBumpFarTiling, ...), weighted by _powerFar. The
+        /// sum of both powers is also the strength of the textures. The zoom rotation and texture array shaders have only
+        /// the near layers at power 1.
         /// </summary>
-        private static float PowerNear(Material surfaceMaterial)
+        private static void SetNearFar(Material material, Material surfaceMaterial)
         {
-            return IsZoomShader(surfaceMaterial) ? 1f : GetFloat(surfaceMaterial, pqsPowerNearID, 0.5f);
+            if (IsZoomShader(surfaceMaterial) || surfaceMaterial.HasProperty(pqsAtlasTexID))
+            {
+                material.SetFloat(powerNearID, 1f);
+                material.SetFloat(powerFarID, 0f);
+                material.SetFloat(groundTexStartID, 1e9f);
+                material.SetFloat(groundTexEndID, 2e9f);
+                return;
+            }
+            float start = GetFloat(surfaceMaterial, pqsGroundTexStartID, 0f);
+            float end = GetFloat(surfaceMaterial, pqsGroundTexEndID, 0f);
+            material.SetFloat(powerNearID, GetFloat(surfaceMaterial, pqsPowerNearID, 0.5f));
+            material.SetFloat(powerFarID, GetFloat(surfaceMaterial, pqsPowerFarID, 0.5f));
+            material.SetFloat(groundTexStartID, start);
+            // smoothstep needs an end beyond the start
+            material.SetFloat(groundTexEndID, Math.Max(end, start + 0.001f));
         }
 
 
@@ -568,11 +605,15 @@ namespace KerbalKonstructs.Core
                 : GetFloat(surfaceMaterial, "_" + layer + "NearTiling", 1000f);
             double bumpTiling = zoom ? GetFloat(surfaceMaterial, "_" + layer + "BumpTiling", (float)tiling)
                 : GetFloat(surfaceMaterial, "_" + layer + "BumpNearTiling", (float)tiling);
+            // the far tilings of the non-zoom shaders (their near / far blend, SetNearFar)
+            double farTiling = zoom ? 0d : GetFloat(surfaceMaterial, "_" + layer + "MultiFactor", (float)tiling);
+            double farBumpTiling = zoom ? 0d : GetFloat(surfaceMaterial, "_" + layer + "BumpFarTiling", (float)farTiling);
 
             material.SetTexture(slot.tex, texture);
             material.SetTexture(slot.bump, GetBumpMap(surfaceMaterial, Shader.PropertyToID("_" + layer + "BumpMap")));
             material.SetFloat(slot.weight, weight);
-            material.SetVector(slot.tilings, new Vector4((float)(tiling * pqsCoordinateScale), (float)(bumpTiling * pqsCoordinateScale), 0f, 0f));
+            material.SetVector(slot.tilings, new Vector4((float)(tiling * pqsCoordinateScale), (float)(bumpTiling * pqsCoordinateScale),
+                (float)(farTiling * pqsCoordinateScale), (float)(farBumpTiling * pqsCoordinateScale)));
         }
 
         #endregion
@@ -745,8 +786,8 @@ namespace KerbalKonstructs.Core
                 {
                     flatNormalMap = new Texture2D(1, 1, TextureFormat.RGBA32, false, true);
                     flatNormalMap.name = "KKFlatNormalMap";
-                    // UnpackNormal reads x as r * a, y as g: (0.5, 0.5) is flat
-                    flatNormalMap.SetPixels32(new Color32[] { new Color32(128, 128, 255, 255) });
+                    // flat for both ways of reading: x from r * a (UnpackNormal) or from a (the PQS main shaders), y from g
+                    flatNormalMap.SetPixels32(new Color32[] { new Color32(255, 128, 255, 128) });
                     flatNormalMap.Apply(false, true);
                 }
                 return flatNormalMap;

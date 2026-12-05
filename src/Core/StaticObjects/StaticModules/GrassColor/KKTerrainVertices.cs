@@ -111,10 +111,9 @@ namespace KerbalKonstructs.Core
             }
             else
             {
-                float powerNear = PowerNear(surfaceMaterial);
                 for (int i = 0; i < sampleCount; i++)
                 {
-                    float[] weights = HeightWeights(surfaceMaterial, samples.colors[i].a, powerNear);
+                    float[] weights = HeightWeights(surfaceMaterial, samples.colors[i].a);
                     sampleWeights[i] = new Dictionary<int, float> { { 0, weights[0] }, { 1, weights[1] }, { 2, weights[2] } };
                 }
             }
