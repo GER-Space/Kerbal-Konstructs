@@ -20,8 +20,10 @@ namespace KerbalKonstructs.Core
 
 
     /// <summary>
-    /// The textures offered by the texture picker of the grass editors: the KK_TexturePreset config nodes
-    /// plus the textures found on the stock KSC models (additionalTextures, filled by SquadStatics).
+    /// The textures offered by the texture picker of the grass editors: the KK_TexturePreset config nodes,
+    /// the textures found on the stock KSC models (additionalTextures, filled by SquadStatics) and the textures
+    /// the models bring for their GrassColor2 / KKTerrain modules (so they can be picked again and used on other
+    /// statics).
     /// (the window part of the old TextureSelector is now UI2.TexturePicker)
     /// </summary>
     static class TexturePresets
@@ -30,6 +32,17 @@ namespace KerbalKonstructs.Core
         private static List<TexturePreset> textureList = new List<TexturePreset>();
 
         internal static List<TexturePreset> additionalTextures = new List<TexturePreset>();
+
+        // the texture fields of the GrassColor2 / KKTerrain modules in the model configs, and their picker list
+        private static readonly Dictionary<string, TextureUsage> moduleTextureFields = new Dictionary<string, TextureUsage>
+        {
+            { "DefaultNearGrassTexture", TextureUsage.Texture },
+            { "DefaultFarGrassTexture", TextureUsage.Texture },
+            { "DefaultTarmacTexture", TextureUsage.Texture },
+            { "DefaultThirdTexture", TextureUsage.Texture },
+            { "DefaultFourthTexture", TextureUsage.Texture },
+            { "DefaultBlendMaskTexture", TextureUsage.BlendMask },
+        };
 
 
         private static void Initialize()
@@ -52,17 +65,73 @@ namespace KerbalKonstructs.Core
                         preset.usage = TextureUsage.Unused;
                     }
 
-                    if (textureList.Any(x => x.texturePath == preset.texturePath && x.usage == preset.usage))
-                    {
-                        continue;
-                    }
-                    textureList.Add(preset);
+                    Add(preset.texturePath, preset.usage);
                 }
             }
+            AddModelTextures();
             textureList.Sort(delegate (TexturePreset first, TexturePreset second)
             {
                 return first.texturePath.CompareTo(second.texturePath);
             });
+        }
+
+
+        /// <summary>
+        /// Adds a texture to the picker list, once per usage
+        /// </summary>
+        private static void Add(string texturePath, TextureUsage usage)
+        {
+            if (string.IsNullOrEmpty(texturePath))
+            {
+                return;
+            }
+            if (textureList.Any(x => x.texturePath == texturePath && x.usage == usage))
+            {
+                return;
+            }
+            textureList.Add(new TexturePreset { texturePath = texturePath, usage = usage });
+        }
+
+
+        /// <summary>
+        /// The textures the models set in their GrassColor2 / KKTerrain modules (e.g. their own tarmac texture).
+        /// Paths that aren't in the GameDatabase are left out (BUILTIN:/ textures are found when they are used).
+        /// </summary>
+        private static void AddModelTextures()
+        {
+            foreach (StaticModel model in StaticDatabase.allStaticModels)
+            {
+                if (model.modules == null)
+                {
+                    continue;
+                }
+                foreach (StaticModule module in model.modules)
+                {
+                    // the module descriptions are created with new (not by Unity): == null would be true for them
+                    if (ReferenceEquals(module, null) || (module.moduleClassname != "GrassColor2" && module.moduleClassname != "KKTerrain"))
+                    {
+                        continue;
+                    }
+                    foreach (KeyValuePair<string, TextureUsage> field in moduleTextureFields)
+                    {
+                        if (!module.moduleFields.TryGetValue(field.Key, out string texturePath))
+                        {
+                            continue;
+                        }
+                        texturePath = texturePath.Trim().Replace("\\", "/");
+                        if (texturePath.Length == 0)
+                        {
+                            continue;
+                        }
+                        if (!texturePath.StartsWith("BUILTIN:") && !GameDatabase.Instance.ExistsTexture(texturePath))
+                        {
+                            Log.UserWarning("Model " + model.name + ": " + field.Key + " " + texturePath + " not found");
+                            continue;
+                        }
+                        Add(texturePath, field.Value);
+                    }
+                }
+            }
         }
 
 
