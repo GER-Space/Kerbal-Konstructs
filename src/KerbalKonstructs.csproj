@@ -232,6 +232,7 @@
 		<Compile Include="UI2\Editor\EditorModeSelector.cs" />
 		<Compile Include="UI2\Editor\KKEditorWindow.cs" />
 		<Compile Include="UI2\Editor\KKRows.cs" />
+		<Compile Include="UI2\EditorManual.cs" />
 		<Compile Include="UI2\Editor\KKUndoHistory.cs" />
 		<Compile Include="UI2\Editor\Instance\TexturePicker.cs" />
 		<Compile Include="UI2\Editor\Group\GroupList.cs" />
