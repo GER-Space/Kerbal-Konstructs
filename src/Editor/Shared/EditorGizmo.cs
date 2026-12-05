@@ -76,10 +76,25 @@ namespace KerbalKonstructs.UI
         internal static void SetAngleSnap(bool snap)
         {
             angleSnap = snap;
-            if (rotateGizmo != null)
+        }
+
+
+        /// <summary>
+        /// A rotation of the rotate gizmo with angle snap: in 15° steps, 5° with Editor_fineTweak (like KSP's snap)
+        /// </summary>
+        private static Quaternion Snapped(Quaternion rotation)
+        {
+            if (!angleSnap)
             {
-                rotateGizmo.useAngleSnap = snap;
+                return rotation;
             }
+            rotation.ToAngleAxis(out float angle, out Vector3 axis);
+            if (float.IsNaN(angle) || float.IsInfinity(axis.x))
+            {
+                return rotation;
+            }
+            float step = GameSettings.Editor_fineTweak.GetKey(true) ? 5f : 15f;
+            return Quaternion.AngleAxis(Mathf.Round(angle / step) * step, axis);
         }
 
 
@@ -101,15 +116,26 @@ namespace KerbalKonstructs.UI
         }
 
 
+        // the gizmo's coordinate system before KK changed it (it is KSP's, shared with the VAB / SPH)
+        private static Space savedCoordSpace = Space.Self;
+
+
         /// <summary>
-        /// KSP's rotate gizmo at the target, in the target's own axes
+        /// KSP's rotate gizmo at the target, in the target's own axes. The gizmo stays where it is while a ring is
+        /// dragged: in its "local" mode it would turn with the static and its rings would move away from the mouse
+        /// (and jitter with pitch and roll). So it runs in KSP's "world" mode, turned to the target's axes once;
+        /// the editor rebuilds it after the drag. KK snaps the angle itself (KSP's snap in world mode would snap the
+        /// static's whole rotation to world angles).
         /// </summary>
         internal static void SetupRotateGizmo(GameObject target, Callback<Quaternion> onRotate, Callback<Quaternion> onRotated, bool headingOnly)
         {
             CloseRotateGizmo();
-            rotateGizmo = EditorGizmos.GizmoRotate.Attach(target.transform, target.transform.position, Quaternion.identity, onRotate, onRotated, FlightCamera.fetch.mainCamera);
-            rotateGizmo.SetCoordSystem(Space.Self);
-            rotateGizmo.useAngleSnap = angleSnap;
+            rotateGizmo = EditorGizmos.GizmoRotate.Attach(target.transform, target.transform.position, Quaternion.identity,
+                delegate (Quaternion q) { onRotate(Snapped(q)); }, delegate (Quaternion q) { onRotated(Snapped(q)); }, FlightCamera.fetch.mainCamera);
+            savedCoordSpace = rotateGizmo.CoordSpace;
+            rotateGizmo.SetCoordSystem(Space.World);
+            rotateGizmo.transform.rotation = target.transform.rotation;
+            rotateGizmo.useAngleSnap = false;
 
             if (headingOnly && handlesField != null && axisField != null)
             {
@@ -160,6 +186,8 @@ namespace KerbalKonstructs.UI
         {
             if (rotateGizmo != null)
             {
+                // KSP's coordinate system as it was (the VAB / SPH use it too)
+                rotateGizmo.SetCoordSystem(savedCoordSpace);
                 rotateGizmo.Detach();
                 rotateGizmo = null;
             }
