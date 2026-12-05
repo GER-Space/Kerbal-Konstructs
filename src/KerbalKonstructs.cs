@@ -770,6 +770,13 @@ namespace KerbalKonstructs
             }
 
 
+            // Ctrl+K in the Space Center: the editor works in flight, so a manual of it
+            if (HighLogic.LoadedScene == GameScenes.SPACECENTER && !KKEditorWindow.IsTyping()
+                && Input.GetKeyDown(KeyCode.K) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)))
+            {
+                EditorManual.Toggle();
+            }
+
             if (HighLogic.LoadedScene == GameScenes.FLIGHT)
             {
                 InstanceEditor.instance.CheckEditorKeys();
