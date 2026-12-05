@@ -776,6 +776,8 @@ namespace KerbalKonstructs
 
                 GroupEditor.instance.CheckEditorKeys();
 
+                CareerEditor.instance.CheckEditorKeys();
+
 
                 // KK's own shortcuts don't act while typing into a text field either
                 bool typing = KKEditorWindow.IsTyping();
