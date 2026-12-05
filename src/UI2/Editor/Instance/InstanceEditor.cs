@@ -2,6 +2,7 @@
 using KerbalKonstructs.UI;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Globalization;
 using System.IO;
 using UnityEngine;
@@ -52,14 +53,12 @@ namespace KerbalKonstructs.UI2
         private static UIStyle snapStyle = null;
         private static UIStyle undoStyle = null;
         private static UIStyle redoStyle = null;
-        private static Texture2D[] sectionIcons = null;
 
         // the folded sections (kept for the session); opening one rebuilds the window in the next OnUpdate
         private static bool showProperties = false;
         private static bool showFacility = false;
         private static bool showAppearance = false;
         private static bool showAdvanced = false;
-        private bool reloadPending = false;
         private const float toolButtonSize = 32f;
 
         // Switches
@@ -76,7 +75,7 @@ namespace KerbalKonstructs.UI2
         /// <summary>the step of the buttons and keys: the increment, ×10 with Shift, ×0.1 with Ctrl</summary>
         private float Step => increment * StepMultiplier();
 
-        // undo / redo of position, rotation and scale (see RecordChange)
+        // undo / redo of position, rotation and scale
         private struct EditState
         {
             internal Vector3 position;
@@ -84,15 +83,13 @@ namespace KerbalKonstructs.UI2
             internal float scale;
             internal GroupCenter center;
         }
-        private const int maxUndo = 100;
-        // changes closer together than this are one step (holding a button or key)
-        private const float undoMergeTime = 0.5f;
-        private readonly List<EditState> undoStack = new List<EditState>();
-        private readonly List<EditState> redoStack = new List<EditState>();
-        private EditState lastState;
-        private float lastChangeTime = 0f;
-        private StaticInstance historyOwner = null;
-        private bool restoringState = false;
+        private KKUndoHistory<EditState> history;
+
+        // the saved state of each static edited in this session ("unsaved" mark, question when leaving the editor);
+        // forcedUnsaved: changes the state doesn't show (e.g. a grass shader switch)
+        private static readonly KKSavedStates<StaticInstance, EditState> savedStates =
+            new KKSavedStates<StaticInstance, EditState>(CaptureState, SameState, IsAlive);
+        private static readonly HashSet<StaticInstance> forcedUnsaved = new HashSet<StaticInstance>();
 
         private VectorRenderer upVR = new VectorRenderer();
         private VectorRenderer fwdVR = new VectorRenderer();
@@ -192,13 +189,7 @@ namespace KerbalKonstructs.UI2
                 Reload();
                 return;
             }
-            if (reloadPending)
-            {
-                // a section was opened or closed
-                reloadPending = false;
-                Reload();
-                return;
-            }
+            RecordChange();
             UpdateVectors();
         }
 
@@ -230,16 +221,16 @@ namespace KerbalKonstructs.UI2
         }
 
 
-        #region Undo / redo
+        #region Undo / redo, unsaved changes
 
-        private EditState CaptureState()
+        private static EditState CaptureState(StaticInstance instance)
         {
             return new EditState
             {
-                position = selectedInstance.transform.localPosition,
-                rotation = selectedInstance.transform.localEulerAngles,
-                scale = selectedInstance.ModelScale,
-                center = selectedInstance.groupCenter
+                position = instance.transform.localPosition,
+                rotation = instance.transform.localEulerAngles,
+                scale = instance.ModelScale,
+                center = instance.groupCenter
             };
         }
 
@@ -251,90 +242,117 @@ namespace KerbalKonstructs.UI2
         }
 
 
+        private static bool IsAlive(StaticInstance instance)
+        {
+            return instance != null && instance.gameObject != null && !instance.isPreview;
+        }
+
+
         private void ResetHistory()
         {
-            undoStack.Clear();
-            redoStack.Clear();
-            historyOwner = selectedInstance;
-            lastState = CaptureState();
-            lastChangeTime = 0f;
+            if (history == null)
+            {
+                history = new KKUndoHistory<EditState>(
+                    delegate { return CaptureState(selectedInstance); },
+                    RestoreState,
+                    SameState,
+                    // a change of the group can't be undone: a new history
+                    delegate (EditState before, EditState after) { return before.center != after.center; });
+            }
+            history.Reset();
+            savedStates.Remember(selectedInstance);
+        }
+
+
+        private void RestoreState(EditState state)
+        {
+            selectedInstance.transform.localPosition = state.position;
+            selectedInstance.transform.localEulerAngles = state.rotation;
+            selectedInstance.ModelScale = state.scale;
+            ApplySettings();
         }
 
 
         /// <summary>
-        /// Called after every change (ApplySettings): keeps the state before it for Undo. Changes in quick
-        /// succession (a held button or key) are one step. A change of the group can't be undone: it starts a new
-        /// history.
+        /// Called after every change (ApplySettings) and every frame: records the change for Undo
         /// </summary>
         private void RecordChange()
         {
-            if (restoringState || selectedInstance == null || selectedInstance != historyOwner)
+            if (history != null && selectedInstance != null)
             {
-                return;
+                history.Poll();
             }
-            EditState current = CaptureState();
-            if (SameState(current, lastState))
-            {
-                return;
-            }
-            if (current.center != lastState.center)
-            {
-                ResetHistory();
-                return;
-            }
-            float now = Time.unscaledTime;
-            if (undoStack.Count == 0 || now - lastChangeTime > undoMergeTime)
-            {
-                undoStack.Add(lastState);
-                if (undoStack.Count > maxUndo)
-                {
-                    undoStack.RemoveAt(0);
-                }
-            }
-            redoStack.Clear();
-            lastState = current;
-            lastChangeTime = now;
         }
 
 
         private void Undo()
         {
-            MoveState(undoStack, redoStack, "Undo");
+            if (history != null && history.Undo())
+            {
+                MiscUtils.HUDMessage("Undo", 1, 2);
+            }
         }
 
 
         private void Redo()
         {
-            MoveState(redoStack, undoStack, "Redo");
+            if (history != null && history.Redo())
+            {
+                MiscUtils.HUDMessage("Redo", 1, 2);
+            }
         }
 
 
-        private void MoveState(List<EditState> from, List<EditState> to, string what)
+        /// <summary>
+        /// True when the static was changed since it was saved (position, rotation, scale, group, grass)
+        /// </summary>
+        internal static bool HasUnsavedChanges(StaticInstance instance)
         {
-            if (selectedInstance == null || from.Count == 0)
-            {
-                return;
-            }
-            EditState state = from[from.Count - 1];
-            from.RemoveAt(from.Count - 1);
-            to.Add(CaptureState());
+            return savedStates.IsDirty(instance) || (instance != null && forcedUnsaved.Contains(instance) && IsAlive(instance))
+                || GrassEditor.HasUnsavedChanges(instance);
+        }
 
-            restoringState = true;
-            try
+
+        /// <summary>
+        /// The number of statics with unsaved changes (for the question when leaving the editor)
+        /// </summary>
+        internal static int UnsavedCount
+        {
+            get
             {
-                selectedInstance.transform.localPosition = state.position;
-                selectedInstance.transform.localEulerAngles = state.rotation;
-                selectedInstance.ModelScale = state.scale;
-                ApplySettings();
+                return StaticDatabase.allStaticInstances.Count(HasUnsavedChanges);
             }
-            finally
+        }
+
+
+        /// <summary>
+        /// A change the saved state doesn't show (e.g. the grass shader was switched)
+        /// </summary>
+        internal static void MarkUnsaved(StaticInstance instance)
+        {
+            if (instance != null)
             {
-                restoringState = false;
+                forcedUnsaved.Add(instance);
             }
-            lastState = CaptureState();
-            // the next change is a step of its own
-            lastChangeTime = 0f;
-            MiscUtils.HUDMessage(what, 1, 2);
+        }
+
+
+        internal static void MarkSaved(StaticInstance instance)
+        {
+            savedStates.MarkSaved(instance);
+            forcedUnsaved.Remove(instance);
+            GrassEditor.MarkSaved(instance);
+        }
+
+
+        /// <summary>
+        /// After "Save all"
+        /// </summary>
+        internal static void MarkAllSaved()
+        {
+            savedStates.MarkAllSaved();
+            forcedUnsaved.Clear();
+            GrassEditor.MarkAllSaved();
         }
 
         #endregion
@@ -368,21 +386,17 @@ namespace KerbalKonstructs.UI2
                 positionUpStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instancePositionUp");
                 undoStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instanceUndo");
                 redoStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instanceRedo");
-                sectionIcons = new Texture2D[]
-                {
-                    GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/editorSectionClosed", false),
-                    GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/editorSectionOpen", false)
-                };
             }
 
             // the static, undo and redo
             DialogGUIButton undoButton = ToolButton(undoStyle, "Undo", "Undo the last change of position, rotation or scale (Ctrl+Z)", Undo);
             DialogGUIButton redoButton = ToolButton(redoStyle, "Redo", "Redo (Ctrl+Y)", Redo);
-            KKControls.DimWhen(undoButton, delegate { return undoStack.Count == 0; });
-            KKControls.DimWhen(redoButton, delegate { return redoStack.Count == 0; });
+            KKControls.DimWhen(undoButton, delegate { return history == null || !history.CanUndo; });
+            KKControls.DimWhen(redoButton, delegate { return history == null || !history.CanRedo; });
             content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
                 GoldLabel(delegate { return (selectedInstance == null) ? "" : selectedInstance.model.title + " (" + selectedInstance.indexInGroup.ToString() + ")"; }),
                 new DialogGUIFlexibleSpace(),
+                Label(delegate { return HasUnsavedChanges(selectedInstance) ? "unsaved" : ""; }),
                 undoButton, redoButton
                 ));
 
@@ -532,26 +546,6 @@ namespace KerbalKonstructs.UI2
             deleteButton.tooltipText = "Delete this static (asks first)";
             content.Add(new DialogGUIHorizontalLayout(revertButton, new DialogGUIFlexibleSpace(), deleteButton));
         }
-
-
-        /// <summary>
-        /// A section header: the fold button, the title and, while folded, a summary of what is inside
-        /// (opening or closing it rebuilds the window, see OnUpdate)
-        /// </summary>
-        private DialogGUIBase SectionHeader(string title, Func<bool> isOpen, Action<bool> setOpen, Func<string> summary)
-        {
-            DialogGUIButton fold = KKControls.IconStates(delegate { return isOpen() ? 1 : 0; },
-                delegate { setOpen(!isOpen()); reloadPending = true; },
-                22f, sectionIcons, new Color[] { Color.white, Color.white });
-            fold.tooltipText = "Show or hide " + title.ToLowerInvariant();
-            return new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
-                fold,
-                Label(title),
-                new DialogGUIFlexibleSpace(),
-                GoldLabel(delegate { return isOpen() ? "" : summary(); })
-                );
-        }
-
 
 
         private static DialogGUIButton ToolButton(UIStyle iconStyle, string text, string tooltip, Callback action)
@@ -775,6 +769,7 @@ namespace KerbalKonstructs.UI2
         private void Save()
         {
             selectedInstance.SaveConfig();
+            MarkSaved(selectedInstance);
             MiscUtils.HUDMessage("Saved changes to this object.", 10, 2);
         }
 
@@ -1112,6 +1107,15 @@ namespace KerbalKonstructs.UI2
 
             bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
             bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+            if (ctrl && (Input.GetKeyDown(KeyCode.Z) || Input.GetKeyDown(KeyCode.Y)))
+            {
+                bool redoKey = Input.GetKeyDown(KeyCode.Y) || shift;
+                // with the grass editor open the keys undo its changes
+                if (GrassEditor.HandleUndoKeys(!redoKey, redoKey))
+                {
+                    return;
+                }
+            }
             if (ctrl && Input.GetKeyDown(KeyCode.Z))
             {
                 if (shift)

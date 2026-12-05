@@ -170,6 +170,59 @@ namespace KerbalKonstructs.UI2
         }
 
 
+        /// <summary>
+        /// Closes the editor; with unsaved changes it asks first: save all and close, close (the changes stay in the
+        /// game until they are saved or KSP is closed) or keep editing
+        /// </summary>
+        internal static void CloseAndAskToSave()
+        {
+            string unsaved = UnsavedText();
+            if (unsaved == null)
+            {
+                Close();
+                return;
+            }
+            PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new MultiOptionDialog("KKUnsavedChanges",
+                    unsaved + " have unsaved changes. Without saving they stay in the game until KSP is closed, but are not written to disk.",
+                    "Unsaved changes", HighLogic.UISkin,
+                    new DialogGUIButton("Save all and close", delegate { SaveAll(); Close(); }, true),
+                    new DialogGUIButton("Close without saving", delegate { Close(); }, true),
+                    new DialogGUIButton("Keep editing", delegate { }, true)),
+                false, HighLogic.UISkin);
+        }
+
+
+        /// <summary>
+        /// "2 statics and 1 map decal", or null without unsaved changes
+        /// </summary>
+        private static string UnsavedText()
+        {
+            List<string> parts = new List<string>();
+            AddCount(parts, InstanceEditor.UnsavedCount, "static", "statics");
+            AddCount(parts, GroupEditor.UnsavedCount, "group", "groups");
+            AddCount(parts, TerrainEditor.UnsavedCount, "map decal", "map decals");
+            if (parts.Count == 0)
+            {
+                return null;
+            }
+            if (parts.Count == 1)
+            {
+                return parts[0];
+            }
+            return string.Join(", ", parts.GetRange(0, parts.Count - 1).ToArray()) + " and " + parts[parts.Count - 1];
+        }
+
+
+        private static void AddCount(List<string> parts, int count, string one, string many)
+        {
+            if (count > 0)
+            {
+                parts.Add(count + " " + (count == 1 ? one : many));
+            }
+        }
+
+
         internal static void ExportAll()
         {
             ConfigParser.ExportAll();
@@ -191,7 +244,7 @@ namespace KerbalKonstructs.UI2
 
                 new DialogGUILabel(windowTitle, KKStyle.windowTitle),
                 new DialogGUIFlexibleSpace(),
-                new DialogGUIButton("X", delegate { Close(); }, 21f, 21.0f, true, KKStyle.DeadButtonRed)
+                new DialogGUIButton("X", delegate { CloseAndAskToSave(); }, 21f, 21.0f, true, KKStyle.DeadButtonRed)
 
                 ));
         }

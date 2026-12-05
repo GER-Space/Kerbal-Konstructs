@@ -1338,6 +1338,11 @@ namespace KerbalKonstructs
             deletedInstances.Clear();
 
             ConfigParser.SaveAllMapDecals();
+
+            // the editors' "unsaved" marks
+            UI2.InstanceEditor.MarkAllSaved();
+            UI2.GroupEditor.MarkAllSaved();
+            UI2.TerrainEditor.MarkAllSaved();
         }
 
         internal void SaveGroupCenters()
