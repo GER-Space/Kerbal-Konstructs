@@ -16,7 +16,7 @@ using System.Runtime.InteropServices;
 [assembly: ComVisible(false)]
 
 // the same assembly version as the old DLL, which mods were compiled against
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.12.5.0")]
 [assembly: AssemblyFileVersion("2.0.0.0")]
 
 [assembly: KSPAssembly("CustomPreLaunchChecks", 2, 0)]
