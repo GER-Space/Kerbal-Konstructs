@@ -10,6 +10,7 @@ namespace KerbalKonstructs.UI2
     /// Extra controls for UI2 (PopupDialog) windows:
     /// - Switch: an on/off switch instead of a toggle / radio button, always showing the current value
     /// - RepeatButton: a button that acts every frame while it is held down (like GUILayout.RepeatButton)
+    /// - StepButton: one step per click, and every frame after it was held down for a moment
     /// - DimWhen: dims a button's picture while a condition is true (e.g. an editor that can't be used right now)
     /// - IconToggle: a button with an icon that has one color when on and another when off
     /// - IconStates: a button that switches through several states, each with its own icon and color
@@ -25,6 +26,7 @@ namespace KerbalKonstructs.UI2
 
         private static Dictionary<DialogGUIBase, SwitchInfo> pendingSwitches = new Dictionary<DialogGUIBase, SwitchInfo>();
         private static Dictionary<DialogGUIBase, Callback> pendingRepeats = new Dictionary<DialogGUIBase, Callback>();
+        private static Dictionary<DialogGUIBase, Callback> pendingSteps = new Dictionary<DialogGUIBase, Callback>();
         private static Dictionary<DialogGUIBase, Func<bool>> pendingDims = new Dictionary<DialogGUIBase, Func<bool>>();
         private static Dictionary<DialogGUIBase, IconToggleInfo> pendingIconToggles = new Dictionary<DialogGUIBase, IconToggleInfo>();
         private static Dictionary<Texture2D, Sprite> iconSprites = new Dictionary<Texture2D, Sprite>();
@@ -106,6 +108,18 @@ namespace KerbalKonstructs.UI2
 
 
         /// <summary>
+        /// A button that calls onStep once when it is pressed and, once it was held down for a moment
+        /// (KKStepButton.repeatDelay), every frame until it is let go.
+        /// </summary>
+        internal static DialogGUIButton StepButton(string text, Callback onStep, float width, float height)
+        {
+            DialogGUIButton button = new DialogGUIButton(text, delegate { }, width, height, false);
+            pendingSteps[button] = onStep;
+            return button;
+        }
+
+
+        /// <summary>
         /// Call after the dialog was spawned: sets up the switches and repeat buttons in the content.
         /// </summary>
         internal static void ApplyControls(IEnumerable<DialogGUIBase> items)
@@ -168,6 +182,17 @@ namespace KerbalKonstructs.UI2
                 {
                     KKRepeatButton repeat = item.uiItem.AddComponent<KKRepeatButton>();
                     repeat.onHold = holdAction;
+                }
+            }
+
+            Callback stepAction;
+            if (pendingSteps.TryGetValue(item, out stepAction))
+            {
+                pendingSteps.Remove(item);
+                if (item.uiItem != null)
+                {
+                    KKStepButton step = item.uiItem.AddComponent<KKStepButton>();
+                    step.onStep = stepAction;
                 }
             }
 
@@ -441,6 +466,51 @@ namespace KerbalKonstructs.UI2
             if (held && onHold != null)
             {
                 onHold();
+            }
+        }
+    }
+
+    /// <summary>
+    /// One step when pressed, then one step every frame after the button was held down for repeatDelay seconds
+    /// </summary>
+    internal class KKStepButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
+    {
+        internal const float repeatDelay = 0.35f;
+        internal Callback onStep = null;
+        private bool held = false;
+        private float pressedAt = 0f;
+
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            if (eventData.button != PointerEventData.InputButton.Left)
+            {
+                return;
+            }
+            held = true;
+            pressedAt = Time.unscaledTime;
+            onStep?.Invoke();
+        }
+
+        public void OnPointerUp(PointerEventData eventData)
+        {
+            held = false;
+        }
+
+        public void OnPointerExit(PointerEventData eventData)
+        {
+            held = false;
+        }
+
+        private void OnDisable()
+        {
+            held = false;
+        }
+
+        private void Update()
+        {
+            if (held && onStep != null && Time.unscaledTime - pressedAt > repeatDelay)
+            {
+                onStep();
             }
         }
     }

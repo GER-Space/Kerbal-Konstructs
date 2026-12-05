@@ -224,18 +224,96 @@ namespace KerbalKonstructs.UI2
 
         /// <summary>
         /// label ...... [number]  &lt;&lt; (hold)  &lt;  &gt;  &gt;&gt; (hold)
+        /// tooltip: shown on the buttons (e.g. their keys); null for none
         /// </summary>
-        protected static DialogGUIBase NumberRow(string label, Func<string> getValue, Action<string> setValue, Callback decrease, Callback increase)
+        protected static DialogGUIBase NumberRow(string label, Func<string> getValue, Action<string> setValue, Callback decrease, Callback increase,
+            string tooltip = null)
         {
+            DialogGUIButton fastDecrease = KKControls.RepeatButton("<<", decrease, smallButton, itemHeight);
+            DialogGUIButton stepDecrease = new DialogGUIButton("<", decrease, smallButton, itemHeight, false);
+            DialogGUIButton stepIncrease = new DialogGUIButton(">", increase, smallButton, itemHeight, false);
+            DialogGUIButton fastIncrease = KKControls.RepeatButton(">>", increase, smallButton, itemHeight);
+            if (tooltip != null)
+            {
+                fastDecrease.tooltipText = "Hold: " + tooltip;
+                stepDecrease.tooltipText = tooltip;
+                stepIncrease.tooltipText = tooltip;
+                fastIncrease.tooltipText = "Hold: " + tooltip;
+            }
             return new DialogGUIHorizontalLayout(
                 Label(label),
                 new DialogGUIFlexibleSpace(),
                 TextField(getValue, setValue, 25, numberWidth),
-                KKControls.RepeatButton("<<", decrease, smallButton, itemHeight),
-                new DialogGUIButton("<", decrease, smallButton, itemHeight, false),
-                new DialogGUIButton(">", increase, smallButton, itemHeight, false),
-                KKControls.RepeatButton(">>", increase, smallButton, itemHeight)
+                fastDecrease, stepDecrease, stepIncrease, fastIncrease
                 );
+        }
+
+
+        /// <summary>
+        /// label ...... [number]  [-] [+]: one step per click, repeating while held (KKControls.StepButton)
+        /// tooltip: shown on the buttons (e.g. their keys); null for none
+        /// </summary>
+        protected static DialogGUIBase StepRow(string label, Func<string> getValue, Action<string> setValue, Callback decrease, Callback increase,
+            string tooltip = null)
+        {
+            DialogGUIButton minus = KKControls.StepButton("-", decrease, stepButtonWidth, itemHeight);
+            DialogGUIButton plus = KKControls.StepButton("+", increase, stepButtonWidth, itemHeight);
+            string hint = "Hold to repeat. Shift: ×10, Ctrl: ×0.1";
+            minus.tooltipText = (tooltip != null) ? tooltip + ". " + hint : hint;
+            plus.tooltipText = minus.tooltipText;
+            return new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
+                Label(label),
+                new DialogGUIFlexibleSpace(),
+                TextField(getValue, setValue, 25, numberWidth),
+                minus, plus
+                );
+        }
+
+        protected const float stepButtonWidth = 34f;
+
+
+        /// <summary>
+        /// The step multiplier of the modifier keys: Shift ×10, Ctrl ×0.1 (for the step buttons and the editor keys)
+        /// </summary>
+        protected static float StepMultiplier()
+        {
+            if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
+            {
+                return 10f;
+            }
+            if (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))
+            {
+                return 0.1f;
+            }
+            return 1f;
+        }
+
+
+        /// <summary>
+        /// "Step: [field] [preset] [preset] ...": the label shows the modifier while Shift or Ctrl is held
+        /// </summary>
+        protected static DialogGUIBase StepSizeRow(Func<float> getIncrement, Action<float> setIncrement, params float[] values)
+        {
+            List<DialogGUIBase> row = new List<DialogGUIBase>
+            {
+                Label(delegate
+                {
+                    float multiplier = StepMultiplier();
+                    return (multiplier == 1f) ? "Step:" : "Step ×" + multiplier.ToString(CultureInfo.InvariantCulture) + ":";
+                }),
+                new DialogGUIFlexibleSpace(),
+                TextField(delegate { return getIncrement().ToString(CultureInfo.InvariantCulture); },
+                    delegate (string s) { float value; if (MiscUtils.TryParseFloat(s, out value) && value > 0) { setIncrement(value); } },
+                    10, 55f)
+            };
+            foreach (float value in values)
+            {
+                float thisValue = value;
+                DialogGUIButton button = new DialogGUIButton(thisValue.ToString(CultureInfo.InvariantCulture), delegate { setIncrement(thisValue); }, delegate { return getIncrement() != thisValue; }, 36f, itemHeight, false);
+                button.tooltipText = "Step " + thisValue.ToString(CultureInfo.InvariantCulture) + " (m, ° or scale). Shift: ×10, Ctrl: ×0.1";
+                row.Add(button);
+            }
+            return new DialogGUIHorizontalLayout(false, false, 3f, new RectOffset(), TextAnchor.MiddleLeft, row.ToArray());
         }
 
 

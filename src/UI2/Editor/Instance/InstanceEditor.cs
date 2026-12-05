@@ -1,6 +1,7 @@
 ﻿using KerbalKonstructs.Core;
 using KerbalKonstructs.UI;
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using UnityEngine;
@@ -49,6 +50,16 @@ namespace KerbalKonstructs.UI2
         private static UIStyle positionUpStyle = null;
         private static UIStyle pastePositionStyle = null;
         private static UIStyle snapStyle = null;
+        private static UIStyle undoStyle = null;
+        private static UIStyle redoStyle = null;
+        private static Texture2D[] sectionIcons = null;
+
+        // the folded sections (kept for the session); opening one rebuilds the window in the next OnUpdate
+        private static bool showProperties = false;
+        private static bool showFacility = false;
+        private static bool showAppearance = false;
+        private static bool showAdvanced = false;
+        private bool reloadPending = false;
         private const float toolButtonSize = 32f;
 
         // Switches
@@ -61,6 +72,27 @@ namespace KerbalKonstructs.UI2
         public StaticInstance selectedObjectPrevious = null;
 
         private float increment = 1f;
+
+        /// <summary>the step of the buttons and keys: the increment, ×10 with Shift, ×0.1 with Ctrl</summary>
+        private float Step => increment * StepMultiplier();
+
+        // undo / redo of position, rotation and scale (see RecordChange)
+        private struct EditState
+        {
+            internal Vector3 position;
+            internal Vector3 rotation;
+            internal float scale;
+            internal GroupCenter center;
+        }
+        private const int maxUndo = 100;
+        // changes closer together than this are one step (holding a button or key)
+        private const float undoMergeTime = 0.5f;
+        private readonly List<EditState> undoStack = new List<EditState>();
+        private readonly List<EditState> redoStack = new List<EditState>();
+        private EditState lastState;
+        private float lastChangeTime = 0f;
+        private StaticInstance historyOwner = null;
+        private bool restoringState = false;
 
         private VectorRenderer upVR = new VectorRenderer();
         private VectorRenderer fwdVR = new VectorRenderer();
@@ -160,6 +192,13 @@ namespace KerbalKonstructs.UI2
                 Reload();
                 return;
             }
+            if (reloadPending)
+            {
+                // a section was opened or closed
+                reloadPending = false;
+                Reload();
+                return;
+            }
             UpdateVectors();
         }
 
@@ -186,7 +225,119 @@ namespace KerbalKonstructs.UI2
             origPosition = selectedInstance.transform.localPosition;
             origRotation = selectedInstance.transform.localEulerAngles;
             origScale = selectedInstance.ModelScale;
+
+            ResetHistory();
         }
+
+
+        #region Undo / redo
+
+        private EditState CaptureState()
+        {
+            return new EditState
+            {
+                position = selectedInstance.transform.localPosition,
+                rotation = selectedInstance.transform.localEulerAngles,
+                scale = selectedInstance.ModelScale,
+                center = selectedInstance.groupCenter
+            };
+        }
+
+
+        private static bool SameState(EditState a, EditState b)
+        {
+            return a.center == b.center && a.scale == b.scale && (a.position - b.position).sqrMagnitude < 1e-10f
+                && Quaternion.Angle(Quaternion.Euler(a.rotation), Quaternion.Euler(b.rotation)) < 0.0001f;
+        }
+
+
+        private void ResetHistory()
+        {
+            undoStack.Clear();
+            redoStack.Clear();
+            historyOwner = selectedInstance;
+            lastState = CaptureState();
+            lastChangeTime = 0f;
+        }
+
+
+        /// <summary>
+        /// Called after every change (ApplySettings): keeps the state before it for Undo. Changes in quick
+        /// succession (a held button or key) are one step. A change of the group can't be undone: it starts a new
+        /// history.
+        /// </summary>
+        private void RecordChange()
+        {
+            if (restoringState || selectedInstance == null || selectedInstance != historyOwner)
+            {
+                return;
+            }
+            EditState current = CaptureState();
+            if (SameState(current, lastState))
+            {
+                return;
+            }
+            if (current.center != lastState.center)
+            {
+                ResetHistory();
+                return;
+            }
+            float now = Time.unscaledTime;
+            if (undoStack.Count == 0 || now - lastChangeTime > undoMergeTime)
+            {
+                undoStack.Add(lastState);
+                if (undoStack.Count > maxUndo)
+                {
+                    undoStack.RemoveAt(0);
+                }
+            }
+            redoStack.Clear();
+            lastState = current;
+            lastChangeTime = now;
+        }
+
+
+        private void Undo()
+        {
+            MoveState(undoStack, redoStack, "Undo");
+        }
+
+
+        private void Redo()
+        {
+            MoveState(redoStack, undoStack, "Redo");
+        }
+
+
+        private void MoveState(List<EditState> from, List<EditState> to, string what)
+        {
+            if (selectedInstance == null || from.Count == 0)
+            {
+                return;
+            }
+            EditState state = from[from.Count - 1];
+            from.RemoveAt(from.Count - 1);
+            to.Add(CaptureState());
+
+            restoringState = true;
+            try
+            {
+                selectedInstance.transform.localPosition = state.position;
+                selectedInstance.transform.localEulerAngles = state.rotation;
+                selectedInstance.ModelScale = state.scale;
+                ApplySettings();
+            }
+            finally
+            {
+                restoringState = false;
+            }
+            lastState = CaptureState();
+            // the next change is a step of its own
+            lastChangeTime = 0f;
+            MiscUtils.HUDMessage(what, 1, 2);
+        }
+
+        #endregion
 
 
         /// <summary>
@@ -207,13 +358,6 @@ namespace KerbalKonstructs.UI2
 
         protected override void CreateContent()
         {
-            content.Add(new DialogGUIHorizontalLayout(
-                new DialogGUIFlexibleSpace(),
-                GoldLabel(delegate { return (selectedInstance == null) ? "" : selectedInstance.model.title + " (" + selectedInstance.indexInGroup.ToString() + ")"; }),
-                new DialogGUIFlexibleSpace()
-                ));
-
-            // position tools and increment
             if (copyPositionStyle == null)
             {
                 copyPositionStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instanceCopyPos");
@@ -222,18 +366,28 @@ namespace KerbalKonstructs.UI2
                 zeroStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instanceZero");
                 centerUpStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instanceCenterUp");
                 positionUpStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instancePositionUp");
+                undoStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instanceUndo");
+                redoStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instanceRedo");
+                sectionIcons = new Texture2D[]
+                {
+                    GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/editorSectionClosed", false),
+                    GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/editorSectionOpen", false)
+                };
             }
+
+            // the static, undo and redo
+            DialogGUIButton undoButton = ToolButton(undoStyle, "Undo", "Undo the last change of position, rotation or scale (Ctrl+Z)", Undo);
+            DialogGUIButton redoButton = ToolButton(redoStyle, "Redo", "Redo (Ctrl+Y)", Redo);
+            KKControls.DimWhen(undoButton, delegate { return undoStack.Count == 0; });
+            KKControls.DimWhen(redoButton, delegate { return redoStack.Count == 0; });
             content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
-                Label("Position:"),
-                ToolButton(copyPositionStyle, "Copy", "Copy position and rotation", CopyPosition),
-                ToolButton(pastePositionStyle, "Paste", "Paste position and rotation", PastePosition),
-                ToolButton(snapStyle, "Snap", "Snap to the snap target", SnapToTarget),
-                new DialogGUIFlexibleSpace()
+                GoldLabel(delegate { return (selectedInstance == null) ? "" : selectedInstance.model.title + " (" + selectedInstance.indexInGroup.ToString() + ")"; }),
+                new DialogGUIFlexibleSpace(),
+                undoButton, redoButton
                 ));
-            IncrementRows(delegate { return increment; }, delegate (float value) { increment = value; }, 0.001f, 0.01f, 0.1f, 1f, 10f, 25f);
 
-            Separator();
-
+            // step and reference: used by all moves, turns and the scale
+            content.Add(StepSizeRow(delegate { return increment; }, delegate (float value) { increment = value; }, 0.01f, 0.1f, 1f, 10f, 25f));
             // the label shows the axes in use: with an unrotated static (new ones spawn with the group's rotation) both
             // are the same, so the gizmo and the moves look alike either way
             content.Add(SwitchRow(delegate { return "Reference: " + ReferenceName(referenceSystem); },
@@ -241,101 +395,163 @@ namespace KerbalKonstructs.UI2
                 delegate (bool useModel) { SetReference(useModel ? Reference.Model : Reference.Center); },
                 "On: move along the model's own axes. Off: move along the group center's axes. (Key: F)"));
 
-            DialogGUIButton variantButton = new DialogGUIButton(
-                delegate { return string.IsNullOrEmpty(selectedInstance.VariantName) ? "N.A." : selectedInstance.VariantName; },
-                delegate { VariantSelector.staticInstance = selectedInstance; VariantSelector.Open(); },
-                delegate { return selectedInstance.model.hasVariants; },
-                185f, itemHeight, false);
-            variantButton.tooltipText = "Choose a model variant";
-            content.Add(new DialogGUIHorizontalLayout(Label("Variant:"), new DialogGUIFlexibleSpace(), variantButton));
+            Separator();
 
-            // position
-            content.Add(NumberRow("Back / Fwd:", delegate { return PositionText(2); }, delegate (string s) { SetPositionComponent(2, s); },
-                delegate { SetTransform(Vector3.back * increment); }, delegate { SetTransform(Vector3.forward * increment); }));
-            content.Add(NumberRow("Left / Right:", delegate { return PositionText(0); }, delegate (string s) { SetPositionComponent(0, s); },
-                delegate { SetTransform(Vector3.left * increment); }, delegate { SetTransform(Vector3.right * increment); }));
-            content.Add(NumberRow("Down / Up:", delegate { return PositionText(1); }, delegate (string s) { SetPositionComponent(1, s); },
-                delegate { SetTransform(Vector3.down * increment); }, delegate { SetTransform(Vector3.up * increment); }));
-
-            DialogGUIButton snapTerrainButton = new DialogGUIButton("Snap to Terrain", SnapToTerrain, 140f, itemHeight, false);
-            snapTerrainButton.tooltipText = "Put the static on the terrain surface";
-            DialogGUIButton centerButton = new DialogGUIButton("Move to Group Center", MoveToGroupCenter, 170f, itemHeight, false);
+            // position: meters from the group center
+            DialogGUIButton centerButton = new DialogGUIButton("To Center", MoveToGroupCenter, 72f, itemHeight, false);
             centerButton.tooltipText = "Move the static to its group center, on the terrain";
-            content.Add(new DialogGUIHorizontalLayout(centerButton, new DialogGUIFlexibleSpace(), snapTerrainButton));
+            DialogGUIButton snapTerrainButton = new DialogGUIButton("To Terrain", SnapToTerrain, 72f, itemHeight, false);
+            snapTerrainButton.tooltipText = "Put the static on the terrain surface";
+            content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
+                Label("Position:"),
+                ToolButton(copyPositionStyle, "Copy", "Copy position and rotation", CopyPosition),
+                ToolButton(pastePositionStyle, "Paste", "Paste position and rotation", PastePosition),
+                ToolButton(snapStyle, "Snap", "Snap to the snap target", SnapToTarget),
+                new DialogGUIFlexibleSpace(),
+                centerButton, snapTerrainButton
+                ));
+            content.Add(StepRow("Back / Fwd (m):", delegate { return PositionText(2); }, delegate (string s) { SetPositionComponent(2, s); },
+                delegate { SetTransform(Vector3.back * Step); }, delegate { SetTransform(Vector3.forward * Step); },
+                "Move back / forward (keys: S / W)"));
+            content.Add(StepRow("Left / Right (m):", delegate { return PositionText(0); }, delegate (string s) { SetPositionComponent(0, s); },
+                delegate { SetTransform(Vector3.left * Step); }, delegate { SetTransform(Vector3.right * Step); },
+                "Move left / right (keys: A / D)"));
+            content.Add(StepRow("Down / Up (m):", delegate { return PositionText(1); }, delegate (string s) { SetPositionComponent(1, s); },
+                delegate { SetTransform(Vector3.down * Step); }, delegate { SetTransform(Vector3.up * Step); },
+                "Move down / up (keys: Page Down / Page Up)"));
 
             Separator();
 
-            // orientation
+            // rotation: degrees, relative to the group center
             DialogGUIButton zeroButton = ToolButton(zeroStyle, "Zero", "Zero rotation", delegate { selectedInstance.transform.localEulerAngles = Vector3.zero; ApplySettings(); });
             DialogGUIButton centerUpButton = ToolButton(centerUpStyle, "C-U", "Align up to the group center's up vector", AlignToCenterUp);
             DialogGUIButton positionUpButton = ToolButton(positionUpStyle, "P-U", "Align up to the up vector at the static's position", AlignToPositionUp);
             content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
-                Label("Orientation:"), new DialogGUIFlexibleSpace(), zeroButton, centerUpButton, positionUpButton));
+                Label("Orientation:"), zeroButton, centerUpButton, positionUpButton, new DialogGUIFlexibleSpace(),
+                Label("Heading:"), GoldLabel(delegate { return instanceHeading.ToString("0.00", CultureInfo.InvariantCulture) + "°"; })));
+            content.Add(StepRow("Yaw (°):", delegate { return RotationText(1); }, delegate (string s) { SetRotationComponent(1, s); },
+                delegate { SetRotation(Vector3.up, -Step); }, delegate { SetRotation(Vector3.up, Step); },
+                "Turn left / right (keys: Q / E)"));
+            content.Add(StepRow("Pitch (°):", delegate { return RotationText(0); }, delegate (string s) { SetRotationComponent(0, s); },
+                delegate { SetRotation(Vector3.right, Step); }, delegate { SetRotation(Vector3.left, Step); },
+                "Pitch"));
+            content.Add(StepRow("Roll (°):", delegate { return RotationText(2); }, delegate (string s) { SetRotationComponent(2, s); },
+                delegate { SetRotation(Vector3.forward, Step); }, delegate { SetRotation(Vector3.back, Step); },
+                "Roll"));
 
-            content.Add(NumberRow("Pitch:", delegate { return RotationText(0); }, delegate (string s) { SetRotationComponent(0, s); },
-                delegate { SetRotation(Vector3.right, increment); }, delegate { SetRotation(Vector3.left, increment); }));
-            content.Add(NumberRow("Roll:", delegate { return RotationText(2); }, delegate (string s) { SetRotationComponent(2, s); },
-                delegate { SetRotation(Vector3.forward, increment); }, delegate { SetRotation(Vector3.back, increment); }));
-            content.Add(NumberRow("Yaw:", delegate { return RotationText(1); }, delegate (string s) { SetRotationComponent(1, s); },
-                delegate { SetRotation(Vector3.up, -increment); }, delegate { SetRotation(Vector3.up, increment); }));
-            content.Add(new DialogGUIHorizontalLayout(Label("Heading:"), new DialogGUIFlexibleSpace(), GoldLabel(delegate { return instanceHeading.ToString(CultureInfo.InvariantCulture); })));
-
-            Separator();
-
-            content.Add(NumberRow("Model scale:",
+            content.Add(StepRow("Scale (×):",
                 delegate { return Math.Round(selectedInstance.ModelScale, 4).ToString(CultureInfo.InvariantCulture); },
                 SetScale,
-                delegate { selectedInstance.ModelScale = Math.Max(0.01f, selectedInstance.ModelScale - increment); ApplySettings(); },
-                delegate { selectedInstance.ModelScale += increment; ApplySettings(); }));
+                delegate { selectedInstance.ModelScale = Math.Max(0.01f, selectedInstance.ModelScale - Step); ApplySettings(); },
+                delegate { selectedInstance.ModelScale += Step; ApplySettings(); },
+                "Scale the model"));
 
+            // the sections that are used less often: folded, they show a summary
             Separator();
+            content.Add(SectionHeader("Properties", delegate { return showProperties; }, delegate (bool open) { showProperties = open; },
+                delegate { return selectedInstance.Group + (string.IsNullOrEmpty(selectedInstance.VariantName) ? "" : ", " + selectedInstance.VariantName); }));
+            if (showProperties)
+            {
+                if (selectedInstance.model.hasVariants)
+                {
+                    DialogGUIButton variantButton = new DialogGUIButton(
+                        delegate { return string.IsNullOrEmpty(selectedInstance.VariantName) ? "Default" : selectedInstance.VariantName; },
+                        delegate { VariantSelector.staticInstance = selectedInstance; VariantSelector.Open(); },
+                        185f, itemHeight, false);
+                    variantButton.tooltipText = "Choose a model variant";
+                    content.Add(new DialogGUIHorizontalLayout(Label("Variant:"), new DialogGUIFlexibleSpace(), variantButton));
+                }
+                DialogGUIButton groupButton = new DialogGUIButton(delegate { return selectedInstance.Group; }, SelectGroup, delegate { return !GroupSelectorUI.instance.IsOpen(); }, 185f, itemHeight, false);
+                groupButton.tooltipText = "Move this static to another group";
+                content.Add(new DialogGUIHorizontalLayout(Label("Group:"), new DialogGUIFlexibleSpace(), groupButton));
+            }
 
-            // sub editors
-            DialogGUIButton facilityButton = new DialogGUIButton(delegate { return selectedInstance.facilityType.ToString(); },
-                delegate { if (!FacilityEditor.instance.IsOpen()) { FacilityEditor.instance.Open(); } },
-                delegate { return !FacilityEditor.instance.IsOpen(); },
-                185f, itemHeight, false);
-            facilityButton.tooltipText = "Edit the facility of this static";
-            content.Add(new DialogGUIHorizontalLayout(Label("Facility type:"), new DialogGUIFlexibleSpace(), facilityButton));
+            content.Add(SectionHeader("Facility and launch site", delegate { return showFacility; }, delegate (bool open) { showFacility = open; },
+                delegate { return selectedInstance.facilityType.ToString() + (selectedInstance.hasLauchSites ? ", launch site" : ""); }));
+            if (showFacility)
+            {
+                DialogGUIButton facilityButton = new DialogGUIButton(delegate { return selectedInstance.facilityType.ToString(); },
+                    delegate { if (!FacilityEditor.instance.IsOpen()) { FacilityEditor.instance.Open(); } },
+                    delegate { return !FacilityEditor.instance.IsOpen(); },
+                    185f, itemHeight, false);
+                facilityButton.tooltipText = "Edit the facility of this static";
+                content.Add(new DialogGUIHorizontalLayout(Label("Facility type:"), new DialogGUIFlexibleSpace(), facilityButton));
 
-            DialogGUIButton roleButton = new DialogGUIButton(delegate { return SpaceCenterRoleSelector.RoleText(selectedInstance); },
-                delegate { SpaceCenterRoleSelector.staticInstance = selectedInstance; SpaceCenterRoleSelector.Open(); },
-                185f, itemHeight, false);
-            roleButton.tooltipText = "The KSC building this static stands in for in the Space Center: it is highlighted like KSP's buildings and clicking it enters that building";
-            content.Add(new DialogGUIHorizontalLayout(Label("KSC building:"), new DialogGUIFlexibleSpace(), roleButton));
+                DialogGUIButton roleButton = new DialogGUIButton(delegate { return SpaceCenterRoleSelector.RoleText(selectedInstance); },
+                    delegate { SpaceCenterRoleSelector.staticInstance = selectedInstance; SpaceCenterRoleSelector.Open(); },
+                    185f, itemHeight, false);
+                roleButton.tooltipText = "The KSC building this static stands in for in the Space Center: it is highlighted like KSP's buildings and clicking it enters that building";
+                content.Add(new DialogGUIHorizontalLayout(Label("KSC building:"), new DialogGUIFlexibleSpace(), roleButton));
 
-            DialogGUIButton grassEditButton = new DialogGUIButton("Edit", OpenGrassEditor, GrassButtonsEnabled, 90f, itemHeight, false);
-            grassEditButton.tooltipText = "Open the grass editor";
-            content.Add(new DialogGUIHorizontalLayout(Label("Grass color:"), new DialogGUIFlexibleSpace(), grassEditButton));
+                if (selectedInstance.hasLauchSites || !string.IsNullOrEmpty(selectedInstance.model.DefaultLaunchPadTransform))
+                {
+                    DialogGUIButton launchSiteButton = new DialogGUIButton(
+                        delegate { return (selectedInstance.hasLauchSites ? "Edit" : "Make") + " Launchsite"; },
+                        delegate { LaunchSiteEditor.instance.Open(); },
+                        delegate { return !LaunchSiteEditor.instance.IsOpen(); },
+                        185f, itemHeight, false);
+                    launchSiteButton.tooltipText = "Make this static a launch site, or edit its launch site";
+                    content.Add(new DialogGUIHorizontalLayout(Label("Launch site:"), new DialogGUIFlexibleSpace(), launchSiteButton));
+                }
+            }
 
-            DialogGUIButton groupButton = new DialogGUIButton(delegate { return selectedInstance.Group; }, SelectGroup, delegate { return !GroupSelectorUI.instance.IsOpen(); }, 185f, itemHeight, false);
-            groupButton.tooltipText = "Move this static to another group";
-            content.Add(new DialogGUIHorizontalLayout(Label("Group:"), new DialogGUIFlexibleSpace(), groupButton));
+            if (grassColor2Enabled)
+            {
+                content.Add(SectionHeader("Appearance", delegate { return showAppearance; }, delegate (bool open) { showAppearance = open; },
+                    delegate { return "grass and terrain"; }));
+                if (showAppearance)
+                {
+                    DialogGUIButton grassEditButton = new DialogGUIButton("Edit", OpenGrassEditor, GrassButtonsEnabled, 90f, itemHeight, false);
+                    grassEditButton.tooltipText = "Open the grass editor";
+                    content.Add(new DialogGUIHorizontalLayout(Label("Grass color:"), new DialogGUIFlexibleSpace(), grassEditButton));
+                }
+            }
 
-            content.Add(SwitchRow("Enable colliders:", delegate { return enableColliders; }, SetColliders, "Turn the colliders on while editing"));
-            content.Add(SwitchRow("Show on anomaly scanners:", delegate { return selectedInstance.isScanable; }, delegate (bool value) { selectedInstance.isScanable = value; ApplySettings(); }));
+            content.Add(SectionHeader("Advanced", delegate { return showAdvanced; }, delegate (bool open) { showAdvanced = open; },
+                delegate { return "colliders " + (enableColliders ? "on" : "off") + (selectedInstance.isScanable ? ", scannable" : ""); }));
+            if (showAdvanced)
+            {
+                content.Add(SwitchRow("Enable colliders:", delegate { return enableColliders; }, SetColliders, "Turn the colliders on while editing"));
+                content.Add(SwitchRow("Show on anomaly scanners:", delegate { return selectedInstance.isScanable; }, delegate (bool value) { selectedInstance.isScanable = value; ApplySettings(); }));
+            }
 
-            DialogGUIButton launchSiteButton = new DialogGUIButton(
-                delegate { return (selectedInstance.hasLauchSites ? "Edit" : "Make") + " Launchsite"; },
-                delegate { LaunchSiteEditor.instance.Open(); },
-                delegate { return !LaunchSiteEditor.instance.IsOpen() && (selectedInstance.hasLauchSites || !string.IsNullOrEmpty(selectedInstance.model.DefaultLaunchPadTransform)); },
-                160f, itemHeight, false);
-            launchSiteButton.tooltipText = "Make this static a launch site, or edit its launch site";
-            DialogGUIButton duplicateButton = new DialogGUIButton("Duplicate", Duplicate, 160f, itemHeight, false);
-            duplicateButton.tooltipText = "Save this static and spawn a copy at the same place";
-            content.Add(new DialogGUIHorizontalLayout(launchSiteButton, new DialogGUIFlexibleSpace(), duplicateButton));
-
+            // save; the actions that lose work apart from it (deleting asks first)
             Separator();
-
-            DialogGUIButton saveButton = new DialogGUIButton("Save", Save, 160f, itemHeight, false);
+            DialogGUIButton saveButton = new DialogGUIButton("Save", Save, 100f, itemHeight, false);
             saveButton.tooltipText = "Save the changes to this static";
-            DialogGUIButton saveCloseButton = new DialogGUIButton("Save & Close", delegate { Save(); KerbalKonstructs.DeselectObject(true, true); Close(); }, 160f, itemHeight, false);
-            content.Add(new DialogGUIHorizontalLayout(saveButton, new DialogGUIFlexibleSpace(), saveCloseButton));
+            DialogGUIButton duplicateButton = new DialogGUIButton("Duplicate", Duplicate, 100f, itemHeight, false);
+            duplicateButton.tooltipText = "Save this static and spawn a copy at the same place";
+            DialogGUIButton saveCloseButton = new DialogGUIButton("Save & Close", delegate { Save(); KerbalKonstructs.DeselectObject(true, true); Close(); }, 110f, itemHeight, false);
+            saveCloseButton.tooltipText = "Save the changes and close the editor";
+            content.Add(new DialogGUIHorizontalLayout(saveButton, duplicateButton, new DialogGUIFlexibleSpace(), saveCloseButton));
 
-            DialogGUIButton revertButton = new DialogGUIButton("Revert changes", RevertChanges, 160f, itemHeight, false);
+            content.Add(new DialogGUISpace(10f));
+            DialogGUIButton revertButton = new DialogGUIButton("Revert all", RevertChanges, 100f, itemHeight, false);
             revertButton.tooltipText = "Go back to the position, rotation, scale and group of the last selection";
-            content.Add(new DialogGUIHorizontalLayout(revertButton, new DialogGUIFlexibleSpace(), new DialogGUIButton("Delete Instance", DeleteInstance, 160f, itemHeight, false)));
+            DialogGUIButton deleteButton = new DialogGUIButton("Delete", ConfirmDelete, 100f, itemHeight, false);
+            deleteButton.tooltipText = "Delete this static (asks first)";
+            content.Add(new DialogGUIHorizontalLayout(revertButton, new DialogGUIFlexibleSpace(), deleteButton));
         }
+
+
+        /// <summary>
+        /// A section header: the fold button, the title and, while folded, a summary of what is inside
+        /// (opening or closing it rebuilds the window, see OnUpdate)
+        /// </summary>
+        private DialogGUIBase SectionHeader(string title, Func<bool> isOpen, Action<bool> setOpen, Func<string> summary)
+        {
+            DialogGUIButton fold = KKControls.IconStates(delegate { return isOpen() ? 1 : 0; },
+                delegate { setOpen(!isOpen()); reloadPending = true; },
+                22f, sectionIcons, new Color[] { Color.white, Color.white });
+            fold.tooltipText = "Show or hide " + title.ToLowerInvariant();
+            return new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
+                fold,
+                Label(title),
+                new DialogGUIFlexibleSpace(),
+                GoldLabel(delegate { return isOpen() ? "" : summary(); })
+                );
+        }
+
 
 
         private static DialogGUIButton ToolButton(UIStyle iconStyle, string text, string tooltip, Callback action)
@@ -582,8 +798,31 @@ namespace KerbalKonstructs.UI2
 
         #region Utility Functions
 
+        /// <summary>
+        /// Asks before deleting the selected static
+        /// </summary>
+        private void ConfirmDelete()
+        {
+            if (selectedInstance == null)
+            {
+                return;
+            }
+            string title = selectedInstance.model.title + " (" + selectedInstance.indexInGroup.ToString() + ")";
+            PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new MultiOptionDialog("KKConfirmDeleteInstance", "Delete " + title + " from the group " + selectedInstance.Group + "?",
+                    "Delete static", HighLogic.UISkin,
+                    new DialogGUIButton("Delete", DeleteInstance, true),
+                    new DialogGUIButton("Cancel", delegate { }, true)),
+                false, HighLogic.UISkin);
+        }
+
+
         public void DeleteInstance()
         {
+            if (selectedInstance == null)
+            {
+                return;
+            }
             if (StaticsEditorGUI.instance.snapTargetInstance == selectedInstance)
                 StaticsEditorGUI.instance.snapTargetInstance = null;
             if (StaticsEditorGUI.instance.selectedObjectPrevious == selectedInstance)
@@ -639,12 +878,16 @@ namespace KerbalKonstructs.UI2
         private Vector3 vectorDrawPosition => selectedInstance.transform.position;
 
 
+        /// <summary>
+        /// the up vector at the static's current position (RefLatitude / RefLongitude are only updated when it is
+        /// saved, so they are behind while it is moved)
+        /// </summary>
         private Vector3 upVector
         {
             get
             {
-                body = FlightGlobals.ActiveVessel.mainBody;
-                return (Vector3)body.GetSurfaceNVector(selectedInstance.RefLatitude, selectedInstance.RefLongitude).normalized;
+                body = selectedInstance.CelestialBody;
+                return (selectedInstance.transform.position - body.transform.position).normalized;
             }
         }
 
@@ -830,6 +1073,7 @@ namespace KerbalKonstructs.UI2
             if (IsOpen())
             {
                 UpdateGizmo();
+                RecordChange();
             }
         }
 
@@ -866,29 +1110,49 @@ namespace KerbalKonstructs.UI2
                 return;
             }
 
+            bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+            bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+            if (ctrl && Input.GetKeyDown(KeyCode.Z))
+            {
+                if (shift)
+                {
+                    Redo();
+                }
+                else
+                {
+                    Undo();
+                }
+                return;
+            }
+            if (ctrl && Input.GetKeyDown(KeyCode.Y))
+            {
+                Redo();
+                return;
+            }
+
             if (Input.GetKey(KeyCode.W))
             {
-                SetTransform(Vector3.forward * increment);
+                SetTransform(Vector3.forward * Step);
             }
             if (Input.GetKey(KeyCode.S))
             {
-                SetTransform(Vector3.back * increment);
+                SetTransform(Vector3.back * Step);
             }
             if (Input.GetKey(KeyCode.D))
             {
-                SetTransform(Vector3.right * increment);
+                SetTransform(Vector3.right * Step);
             }
             if (Input.GetKey(KeyCode.A))
             {
-                SetTransform(Vector3.left * increment);
+                SetTransform(Vector3.left * Step);
             }
             if (Input.GetKey(KeyCode.E))
             {
-                SetRotation(Vector3.up, -increment);
+                SetRotation(Vector3.up, -Step);
             }
             if (Input.GetKey(KeyCode.Q))
             {
-                SetRotation(Vector3.up, increment);
+                SetRotation(Vector3.up, Step);
             }
             if (Input.GetKeyDown(KeyCode.F))
             {
@@ -896,11 +1160,11 @@ namespace KerbalKonstructs.UI2
             }
             if (Input.GetKey(KeyCode.PageUp))
             {
-                SetTransform(Vector3.up * increment);
+                SetTransform(Vector3.up * Step);
             }
             if (Input.GetKey(KeyCode.PageDown))
             {
-                SetTransform(Vector3.down * increment);
+                SetTransform(Vector3.down * Step);
             }
         }
 
