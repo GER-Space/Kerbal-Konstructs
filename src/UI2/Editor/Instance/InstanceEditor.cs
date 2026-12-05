@@ -44,6 +44,7 @@ namespace KerbalKonstructs.UI2
 
         // square icon buttons in the style of the Editor Mode buttons (made by Docs/Icons/InstanceEditor/make_icons.py)
         private static UIStyle copyPositionStyle = null;
+        private static UIStyle zeroStyle = null;
         private static UIStyle centerUpStyle = null;
         private static UIStyle positionUpStyle = null;
         private static UIStyle pastePositionStyle = null;
@@ -218,6 +219,7 @@ namespace KerbalKonstructs.UI2
                 copyPositionStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instanceCopyPos");
                 pastePositionStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instancePastePos");
                 snapStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instanceSnap");
+                zeroStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instanceZero");
                 centerUpStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instanceCenterUp");
                 positionUpStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instancePositionUp");
             }
@@ -264,8 +266,7 @@ namespace KerbalKonstructs.UI2
             Separator();
 
             // orientation
-            DialogGUIButton zeroButton = new DialogGUIButton("Zero", delegate { selectedInstance.transform.localEulerAngles = Vector3.zero; ApplySettings(); }, 50f, itemHeight, false);
-            zeroButton.tooltipText = "Zero rotation";
+            DialogGUIButton zeroButton = ToolButton(zeroStyle, "Zero", "Zero rotation", delegate { selectedInstance.transform.localEulerAngles = Vector3.zero; ApplySettings(); });
             DialogGUIButton centerUpButton = ToolButton(centerUpStyle, "C-U", "Align up to the group center's up vector", AlignToCenterUp);
             DialogGUIButton positionUpButton = ToolButton(positionUpStyle, "P-U", "Align up to the up vector at the static's position", AlignToPositionUp);
             content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
