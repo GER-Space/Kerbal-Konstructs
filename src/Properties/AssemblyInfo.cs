@@ -40,9 +40,9 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyFileVersion("@MAJOR@.@MINOR@.@PATCH@.@BUILD@")]
 [assembly: AssemblyInformationalVersion("@MAJOR@.@MINOR@.@PATCH@.@BUILD@")]
 #else
-[assembly: AssemblyFileVersion("1.12.0.0")]
-[assembly: AssemblyInformationalVersion("1.12.0.0")]
+[assembly: AssemblyFileVersion("1.12.5.0")]
+[assembly: AssemblyInformationalVersion("1.12.5.0")]
 #endif
 
-[assembly: KSPAssembly("KerbalKonstructs", 1, 12, 0)]
+[assembly: KSPAssembly("KerbalKonstructs", 1, 12, 5)]
 
