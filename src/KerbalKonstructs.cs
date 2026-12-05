@@ -802,6 +802,9 @@ namespace KerbalKonstructs
                 //    API.SpawnObject("KKflagDemo");
                 //}
 
+                // the camera pivot follows the selection (not its rotation)
+                camControl.Follow();
+
                 if (useLegacyCamera && camControl.active)
                 {
                     camControl.updateCamera();
