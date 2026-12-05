@@ -247,15 +247,22 @@ namespace KerbalKonstructs.UI2
                 delegate { return selectedInstance.model.hasVariants; },
                 185f, itemHeight, false);
             variantButton.tooltipText = "Choose a model variant";
-            content.Add(new DialogGUIHorizontalLayout(Label("Variant:"), new DialogGUIFlexibleSpace(), variantButton));
+            // only for models with variants
+            DialogGUIHorizontalLayout variantRow = new DialogGUIHorizontalLayout(Label("Variant:"), new DialogGUIFlexibleSpace(), variantButton);
+            variantRow.OptionEnabledCondition = delegate { return selectedInstance != null && selectedInstance.model.hasVariants; };
+            content.Add(variantRow);
 
             // position
-            content.Add(NumberRow("Back / Fwd:", delegate { return PositionText(2); }, delegate (string s) { SetPositionComponent(2, s); },
-                delegate { SetTransform(Vector3.back * increment); }, delegate { SetTransform(Vector3.forward * increment); }));
-            content.Add(NumberRow("Left / Right:", delegate { return PositionText(0); }, delegate (string s) { SetPositionComponent(0, s); },
-                delegate { SetTransform(Vector3.left * increment); }, delegate { SetTransform(Vector3.right * increment); }));
-            content.Add(NumberRow("Down / Up:", delegate { return PositionText(1); }, delegate (string s) { SetPositionComponent(1, s); },
-                delegate { SetTransform(Vector3.down * increment); }, delegate { SetTransform(Vector3.up * increment); }));
+            // position: meters from the group center
+            content.Add(NumberRow("Back / Fwd (m):", delegate { return PositionText(2); }, delegate (string s) { SetPositionComponent(2, s); },
+                delegate { SetTransform(Vector3.back * increment); }, delegate { SetTransform(Vector3.forward * increment); },
+                "Move back / forward by the increment (keys: S / W)"));
+            content.Add(NumberRow("Left / Right (m):", delegate { return PositionText(0); }, delegate (string s) { SetPositionComponent(0, s); },
+                delegate { SetTransform(Vector3.left * increment); }, delegate { SetTransform(Vector3.right * increment); },
+                "Move left / right by the increment (keys: A / D)"));
+            content.Add(NumberRow("Down / Up (m):", delegate { return PositionText(1); }, delegate (string s) { SetPositionComponent(1, s); },
+                delegate { SetTransform(Vector3.down * increment); }, delegate { SetTransform(Vector3.up * increment); },
+                "Move down / up by the increment (keys: Page Down / Page Up)"));
 
             DialogGUIButton snapTerrainButton = new DialogGUIButton("Snap to Terrain", SnapToTerrain, 140f, itemHeight, false);
             snapTerrainButton.tooltipText = "Put the static on the terrain surface";
@@ -272,13 +279,18 @@ namespace KerbalKonstructs.UI2
             content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
                 Label("Orientation:"), new DialogGUIFlexibleSpace(), zeroButton, centerUpButton, positionUpButton));
 
-            content.Add(NumberRow("Pitch:", delegate { return RotationText(0); }, delegate (string s) { SetRotationComponent(0, s); },
-                delegate { SetRotation(Vector3.right, increment); }, delegate { SetRotation(Vector3.left, increment); }));
-            content.Add(NumberRow("Roll:", delegate { return RotationText(2); }, delegate (string s) { SetRotationComponent(2, s); },
-                delegate { SetRotation(Vector3.forward, increment); }, delegate { SetRotation(Vector3.back, increment); }));
-            content.Add(NumberRow("Yaw:", delegate { return RotationText(1); }, delegate (string s) { SetRotationComponent(1, s); },
-                delegate { SetRotation(Vector3.up, -increment); }, delegate { SetRotation(Vector3.up, increment); }));
-            content.Add(new DialogGUIHorizontalLayout(Label("Heading:"), new DialogGUIFlexibleSpace(), GoldLabel(delegate { return instanceHeading.ToString(CultureInfo.InvariantCulture); })));
+            // rotation: degrees, relative to the group center
+            content.Add(NumberRow("Pitch (°):", delegate { return RotationText(0); }, delegate (string s) { SetRotationComponent(0, s); },
+                delegate { SetRotation(Vector3.right, increment); }, delegate { SetRotation(Vector3.left, increment); },
+                "Pitch by the increment in degrees"));
+            content.Add(NumberRow("Roll (°):", delegate { return RotationText(2); }, delegate (string s) { SetRotationComponent(2, s); },
+                delegate { SetRotation(Vector3.forward, increment); }, delegate { SetRotation(Vector3.back, increment); },
+                "Roll by the increment in degrees"));
+            content.Add(NumberRow("Yaw (°):", delegate { return RotationText(1); }, delegate (string s) { SetRotationComponent(1, s); },
+                delegate { SetRotation(Vector3.up, -increment); }, delegate { SetRotation(Vector3.up, increment); },
+                "Turn left / right by the increment in degrees (keys: Q / E)"));
+            content.Add(new DialogGUIHorizontalLayout(Label("Heading (compass):"), new DialogGUIFlexibleSpace(),
+                GoldLabel(delegate { return instanceHeading.ToString("0.00", CultureInfo.InvariantCulture) + "°"; })));
 
             Separator();
 
@@ -330,11 +342,16 @@ namespace KerbalKonstructs.UI2
             DialogGUIButton saveButton = new DialogGUIButton("Save", Save, 160f, itemHeight, false);
             saveButton.tooltipText = "Save the changes to this static";
             DialogGUIButton saveCloseButton = new DialogGUIButton("Save & Close", delegate { Save(); KerbalKonstructs.DeselectObject(true, true); Close(); }, 160f, itemHeight, false);
+            saveCloseButton.tooltipText = "Save the changes and close the editor";
             content.Add(new DialogGUIHorizontalLayout(saveButton, new DialogGUIFlexibleSpace(), saveCloseButton));
 
+            // the actions that lose work: apart from the save buttons, deleting asks first
+            content.Add(new DialogGUISpace(10f));
             DialogGUIButton revertButton = new DialogGUIButton("Revert changes", RevertChanges, 160f, itemHeight, false);
             revertButton.tooltipText = "Go back to the position, rotation, scale and group of the last selection";
-            content.Add(new DialogGUIHorizontalLayout(revertButton, new DialogGUIFlexibleSpace(), new DialogGUIButton("Delete Instance", DeleteInstance, 160f, itemHeight, false)));
+            DialogGUIButton deleteButton = new DialogGUIButton("Delete Instance", ConfirmDelete, 120f, itemHeight, false);
+            deleteButton.tooltipText = "Delete this static (asks first)";
+            content.Add(new DialogGUIHorizontalLayout(revertButton, new DialogGUIFlexibleSpace(), deleteButton));
         }
 
 
@@ -582,8 +599,31 @@ namespace KerbalKonstructs.UI2
 
         #region Utility Functions
 
+        /// <summary>
+        /// Asks before deleting the selected static
+        /// </summary>
+        private void ConfirmDelete()
+        {
+            if (selectedInstance == null)
+            {
+                return;
+            }
+            string title = selectedInstance.model.title + " (" + selectedInstance.indexInGroup.ToString() + ")";
+            PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new MultiOptionDialog("KKConfirmDeleteInstance", "Delete " + title + " from the group " + selectedInstance.Group + "?",
+                    "Delete static", HighLogic.UISkin,
+                    new DialogGUIButton("Delete", DeleteInstance, true),
+                    new DialogGUIButton("Cancel", delegate { }, true)),
+                false, HighLogic.UISkin);
+        }
+
+
         public void DeleteInstance()
         {
+            if (selectedInstance == null)
+            {
+                return;
+            }
             if (StaticsEditorGUI.instance.snapTargetInstance == selectedInstance)
                 StaticsEditorGUI.instance.snapTargetInstance = null;
             if (StaticsEditorGUI.instance.selectedObjectPrevious == selectedInstance)
@@ -639,12 +679,16 @@ namespace KerbalKonstructs.UI2
         private Vector3 vectorDrawPosition => selectedInstance.transform.position;
 
 
+        /// <summary>
+        /// the up vector at the static's current position (RefLatitude / RefLongitude are only updated when it is
+        /// saved, so they are behind while it is moved)
+        /// </summary>
         private Vector3 upVector
         {
             get
             {
-                body = FlightGlobals.ActiveVessel.mainBody;
-                return (Vector3)body.GetSurfaceNVector(selectedInstance.RefLatitude, selectedInstance.RefLongitude).normalized;
+                body = selectedInstance.CelestialBody;
+                return (selectedInstance.transform.position - body.transform.position).normalized;
             }
         }
 

@@ -224,17 +224,27 @@ namespace KerbalKonstructs.UI2
 
         /// <summary>
         /// label ...... [number]  &lt;&lt; (hold)  &lt;  &gt;  &gt;&gt; (hold)
+        /// tooltip: shown on the buttons (e.g. their keys); null for none
         /// </summary>
-        protected static DialogGUIBase NumberRow(string label, Func<string> getValue, Action<string> setValue, Callback decrease, Callback increase)
+        protected static DialogGUIBase NumberRow(string label, Func<string> getValue, Action<string> setValue, Callback decrease, Callback increase,
+            string tooltip = null)
         {
+            DialogGUIButton fastDecrease = KKControls.RepeatButton("<<", decrease, smallButton, itemHeight);
+            DialogGUIButton stepDecrease = new DialogGUIButton("<", decrease, smallButton, itemHeight, false);
+            DialogGUIButton stepIncrease = new DialogGUIButton(">", increase, smallButton, itemHeight, false);
+            DialogGUIButton fastIncrease = KKControls.RepeatButton(">>", increase, smallButton, itemHeight);
+            if (tooltip != null)
+            {
+                fastDecrease.tooltipText = "Hold: " + tooltip;
+                stepDecrease.tooltipText = tooltip;
+                stepIncrease.tooltipText = tooltip;
+                fastIncrease.tooltipText = "Hold: " + tooltip;
+            }
             return new DialogGUIHorizontalLayout(
                 Label(label),
                 new DialogGUIFlexibleSpace(),
                 TextField(getValue, setValue, 25, numberWidth),
-                KKControls.RepeatButton("<<", decrease, smallButton, itemHeight),
-                new DialogGUIButton("<", decrease, smallButton, itemHeight, false),
-                new DialogGUIButton(">", increase, smallButton, itemHeight, false),
-                KKControls.RepeatButton(">>", increase, smallButton, itemHeight)
+                fastDecrease, stepDecrease, stepIncrease, fastIncrease
                 );
         }
 
