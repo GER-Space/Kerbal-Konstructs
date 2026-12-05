@@ -22,6 +22,8 @@ ICONS = {
     "instanceCenterUp": "instance_centerUp.svg",
     "instancePositionUp": "instance_positionUp.svg",
     "instanceZero": "instance_zero.svg",
+    "instanceUndo": "instance_undo.svg",
+    "instanceRedo": "instance_redo.svg",
 }
 GLYPH_SIZE = 76
 GLYPH_OFFSET = (10, 10)
