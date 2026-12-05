@@ -966,14 +966,29 @@ namespace KerbalKonstructs.UI2
         private void SetupGizmo()
         {
             origLocalPosition = selectedInstance.transform.localPosition;
-            if (referenceSystem == Reference.Center)
+            Quaternion moveRotation = (referenceSystem == Reference.Center) ? selectedInstance.transform.localRotation : Quaternion.identity;
+            // move or rotate (the tool of the editor bar); the rotate gizmo turns around all three axes
+            EditorGizmo.SetupGizmo(selectedInstance.gameObject, moveRotation, OnMoveCB, WhenMovedCB, OnRotateCB, OnRotatedCB, false,
+                delegate { if (IsOpen() && selectedInstance != null) { UpdateGizmo(); } });
+        }
+
+
+        /// <summary>
+        /// While the rotate gizmo is dragged: the rotation since the drag started
+        /// </summary>
+        public void OnRotateCB(Quaternion rotation)
+        {
+            if (EditorGizmo.rotateGizmo != null)
             {
-                EditorGizmo.SetupMoveGizmo(selectedInstance.gameObject, selectedInstance.transform.localRotation, OnMoveCB, WhenMovedCB);
+                selectedInstance.transform.rotation = rotation * EditorGizmo.rotateGizmo.HostRot0;
             }
-            else
-            {
-                EditorGizmo.SetupMoveGizmo(selectedInstance.gameObject, Quaternion.identity, OnMoveCB, WhenMovedCB);
-            }
+        }
+
+
+        public void OnRotatedCB(Quaternion rotation)
+        {
+            OnRotateCB(rotation);
+            ApplySettings();
         }
 
 

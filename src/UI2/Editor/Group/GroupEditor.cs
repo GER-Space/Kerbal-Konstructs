@@ -139,7 +139,7 @@ namespace KerbalKonstructs.UI2
                 delegate (GroupState before, GroupState after) { return before.childPositions.Length != after.childPositions.Length; });
             history.Reset();
             SetupVectors();
-            EditorGizmo.SetupMoveGizmo(selectedGroup.gameObject, Quaternion.identity, OnMoveCallBack, WhenMovedCallBack);
+            SetupGroupGizmo();
             if (!KerbalKonstructs.camControl.active)
             {
                 KerbalKonstructs.camControl.enable(selectedGroup.gameObject);
@@ -305,6 +305,8 @@ namespace KerbalKonstructs.UI2
         private void SetEditorMode(GroupEditorMode mode)
         {
             editorMode = mode;
+            // "Statics only" can't rotate: the move gizmo
+            UpdateMoveGizmo();
             // the static offset note appears / disappears
             Reload();
         }
@@ -698,7 +700,46 @@ namespace KerbalKonstructs.UI2
         public void UpdateMoveGizmo()
         {
             EditorGizmo.CloseGizmo();
-            EditorGizmo.SetupMoveGizmo(selectedGroup.gameObject, Quaternion.identity, OnMoveCallBack, WhenMovedCallBack);
+            SetupGroupGizmo();
+        }
+
+
+        /// <summary>
+        /// Move or rotate (the tool of the editor bar): a group turns around its up axis only; in "Statics only"
+        /// mode there is nothing to turn, it always gets the move gizmo
+        /// </summary>
+        private void SetupGroupGizmo()
+        {
+            bool canRotate = editorMode == GroupEditorMode.Group;
+            EditorGizmo.SetupGizmo(selectedGroup.gameObject, Quaternion.identity, OnMoveCallBack, WhenMovedCallBack,
+                canRotate ? (Callback<Quaternion>)OnRotateCallBack : null, canRotate ? (Callback<Quaternion>)OnRotatedCallBack : null, true,
+                delegate { if (IsOpen() && selectedGroup != null) { UpdateMoveGizmo(); } });
+        }
+
+
+        // the heading when the rotate gizmo's drag started
+        private bool rotating = false;
+        private float rotateStartAngle = 0f;
+
+
+        public void OnRotateCallBack(Quaternion rotation)
+        {
+            if (!rotating)
+            {
+                rotating = true;
+                rotateStartAngle = selectedGroup.RotationAngle;
+            }
+            float delta = EditorGizmo.AngleAround(rotation, selectedGroup.gameObject.transform.up);
+            selectedGroup.RotationAngle = (rotateStartAngle + delta + 720f) % 360f;
+            selectedGroup.Update();
+        }
+
+
+        public void OnRotatedCallBack(Quaternion rotation)
+        {
+            OnRotateCallBack(rotation);
+            rotating = false;
+            ApplySettings();
         }
 
 

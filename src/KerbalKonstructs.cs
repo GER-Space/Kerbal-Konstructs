@@ -778,6 +778,9 @@ namespace KerbalKonstructs
 
                 CareerEditor.instance.CheckEditorKeys();
 
+                // the gizmo tools of the editor bar (move, rotate, angle snap) with the VAB / SPH keys
+                EditorModeSelector.CheckToolKeys();
+
 
                 // KK's own shortcuts don't act while typing into a text field either
                 bool typing = KKEditorWindow.IsTyping();

@@ -278,7 +278,7 @@ namespace KerbalKonstructs.UI2
                 DecalState.Same);
             history.Reset();
             SetupVectors();
-            EditorGizmo.SetupMoveGizmo(selectedDecal.gameObject, Quaternion.identity, OnMoveCallBack, WhenMovedCallBack);
+            SetupDecalGizmo();
             if (!KerbalKonstructs.camControl.active)
             {
                 KerbalKonstructs.camControl.enable(selectedDecal.gameObject);
@@ -1037,10 +1037,45 @@ namespace KerbalKonstructs.UI2
 
         }
 
+        /// <summary>
+        /// Move or rotate (the tool of the editor bar): a decal turns around its up axis only (its heading)
+        /// </summary>
+        private void SetupDecalGizmo()
+        {
+            EditorGizmo.SetupGizmo(selectedDecal.gameObject, Quaternion.identity, OnMoveCallBack, WhenMovedCallBack, OnRotateCallBack, OnRotatedCallBack, true,
+                delegate { if (IsOpen() && selectedDecal != null) { UpdateMoveGizmo(); } });
+        }
+
+
+        // the heading when the rotate gizmo's drag started
+        private bool rotating = false;
+        private float rotateStartAngle = 0f;
+
+
+        internal void OnRotateCallBack(Quaternion rotation)
+        {
+            if (!rotating)
+            {
+                rotating = true;
+                rotateStartAngle = selectedDecal.Angle;
+            }
+            float delta = EditorGizmo.AngleAround(rotation, selectedDecal.gameObject.transform.up);
+            selectedDecal.Angle = (rotateStartAngle + delta + 720f) % 360f;
+        }
+
+
+        internal void OnRotatedCallBack(Quaternion rotation)
+        {
+            OnRotateCallBack(rotation);
+            rotating = false;
+            MiscUtils.HUDMessage("Press Apply to turn the decal on the terrain", 3, 2);
+        }
+
+
         internal void UpdateMoveGizmo()
         {
             EditorGizmo.CloseGizmo();
-            EditorGizmo.SetupMoveGizmo(selectedDecal.gameObject, Quaternion.identity, OnMoveCallBack, WhenMovedCallBack);
+            SetupDecalGizmo();
         }
 
 

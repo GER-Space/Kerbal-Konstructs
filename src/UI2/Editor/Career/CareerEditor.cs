@@ -671,14 +671,10 @@ namespace KerbalKonstructs.UI2
 
         private void SetupGizmo()
         {
-            if (referenceSystem == Space.World)
-            {
-                EditorGizmo.SetupMoveGizmo(selectedInstance.gameObject, selectedInstance.transform.localRotation, OnMoveCB, WhenMovedCB);
-            }
-            else
-            {
-                EditorGizmo.SetupMoveGizmo(selectedInstance.gameObject, Quaternion.identity, OnMoveCB, WhenMovedCB);
-            }
+            Quaternion moveRotation = (referenceSystem == Space.World) ? selectedInstance.transform.localRotation : Quaternion.identity;
+            // move or rotate (the tool of the editor bar); placing turns the static around its up axis only
+            EditorGizmo.SetupGizmo(selectedInstance.gameObject, moveRotation, OnMoveCB, WhenMovedCB, OnRotateCB, OnRotatedCB, true,
+                delegate { if (IsOpen() && selectedInstance != null) { UpdateGizmo(); } });
         }
 
 
@@ -703,6 +699,22 @@ namespace KerbalKonstructs.UI2
 
         internal void WhenMovedCB(Vector3 vector)
         {
+            ApplySettings();
+        }
+
+
+        internal void OnRotateCB(Quaternion rotation)
+        {
+            if (EditorGizmo.rotateGizmo != null)
+            {
+                selectedInstance.transform.rotation = rotation * EditorGizmo.rotateGizmo.HostRot0;
+            }
+        }
+
+
+        internal void OnRotatedCB(Quaternion rotation)
+        {
+            OnRotateCB(rotation);
             ApplySettings();
         }
 

@@ -20,11 +20,13 @@ namespace KerbalKonstructs.UI2
 
         internal static Rect windowRect;
 
-        // the window is as wide as its buttons: one per editor mode, plus Save and Export
+        // the window is as wide as its buttons: one per editor mode, the gizmo tools (move, rotate, angle snap),
+        // Save and Export, with a gap between the groups
         private const float buttonSpacing = 4f;
+        private const float groupGap = 10f;
         private const float windowPadding = 28f;
-        private static int buttonCount = Enum.GetValues(typeof(KKEditorLogic.MainEditorMode)).Length + 2;
-        internal static float windowWidth = buttonCount * buttonSize + (buttonCount - 1) * buttonSpacing + windowPadding;
+        private static int buttonCount = Enum.GetValues(typeof(KKEditorLogic.MainEditorMode)).Length + 3 + 2;
+        internal static float windowWidth = buttonCount * buttonSize + (buttonCount - 1 + 2) * buttonSpacing + 2 * groupGap + windowPadding;
         internal static float windowHeight = 50f;
 
         internal static bool showTitle = false;
@@ -34,6 +36,13 @@ namespace KerbalKonstructs.UI2
         private static Dictionary<KKEditorLogic.MainEditorMode, UIStyle> modeStyles = null;
         private static UIStyle saveStyle = null;
         private static UIStyle exportStyle = null;
+        private static UIStyle moveStyle = null;
+        private static UIStyle rotateStyle = null;
+        private static UIStyle snapOnStyle = null;
+        private static UIStyle snapOffStyle = null;
+
+        // the angle snap button shows the state with its icon: rebuilt in the next frame after a change
+        private static bool rebuildPending = false;
 
 
         /// <summary>
@@ -96,6 +105,10 @@ namespace KerbalKonstructs.UI2
             }
             saveStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/editorModeSave");
             exportStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/editorModeExport");
+            moveStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/editorModeMove");
+            rotateStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/editorModeRotate");
+            snapOnStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/editorModeSnapOn");
+            snapOffStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/editorModeSnapOff");
         }
 
 
@@ -133,6 +146,22 @@ namespace KerbalKonstructs.UI2
                 buttons.Add(button);
             }
 
+            // the gizmo tools, like in the VAB / SPH: move (offset), rotate and angle snap
+            buttons.Add(new DialogGUISpace(groupGap));
+            DialogGUIButton moveButton = IconOrText(moveStyle, "Move", delegate { EditorGizmo.SetTool(EditorGizmo.Tool.Move); });
+            moveButton.OptionInteractableCondition = () => EditorGizmo.tool != EditorGizmo.Tool.Move;
+            moveButton.tooltipText = "Move tool: the gizmo moves the selection [" + KeyName(GameSettings.Editor_modeOffset) + "]";
+            buttons.Add(moveButton);
+            DialogGUIButton rotateButton = IconOrText(rotateStyle, "Rotate", delegate { EditorGizmo.SetTool(EditorGizmo.Tool.Rotate); });
+            rotateButton.OptionInteractableCondition = () => EditorGizmo.tool != EditorGizmo.Tool.Rotate;
+            rotateButton.tooltipText = "Rotate tool: the gizmo turns the selection (groups and map decals: their heading) [" + KeyName(GameSettings.Editor_modeRotate) + "]";
+            buttons.Add(rotateButton);
+            DialogGUIButton snapButton = IconOrText(EditorGizmo.angleSnap ? snapOnStyle : snapOffStyle, EditorGizmo.angleSnap ? "Snap" : "Free", ToggleAngleSnap);
+            snapButton.tooltipText = (EditorGizmo.angleSnap ? "Angle snap is on: the rotate gizmo turns in 15° steps (5° with " + KeyName(GameSettings.Editor_fineTweak) + ")" : "Angle snap is off: the rotate gizmo turns freely")
+                + " [" + KeyName(GameSettings.Editor_toggleAngleSnap) + "]";
+            buttons.Add(snapButton);
+            buttons.Add(new DialogGUISpace(groupGap));
+
             // "save all" button
             DialogGUIButton saveButton;
             if (saveStyle != null)
@@ -160,6 +189,71 @@ namespace KerbalKonstructs.UI2
             buttons.Add(exportButton);
 
             content.Add(new DialogGUIHorizontalLayout(false, false, buttonSpacing, new RectOffset(), TextAnchor.MiddleCenter, buttons.ToArray()));
+        }
+
+
+        private static DialogGUIButton IconOrText(UIStyle style, string text, Callback action)
+        {
+            return (style != null) ? KKStyle.IconButton(style, action, buttonSize, buttonSize) : new DialogGUIButton(text, action, buttonSize, buttonSize, false);
+        }
+
+
+        private static string KeyName(KeyBinding binding)
+        {
+            return (binding != null && binding.primary != null) ? binding.primary.ToString() : "-";
+        }
+
+
+        internal static void ToggleAngleSnap()
+        {
+            EditorGizmo.SetAngleSnap(!EditorGizmo.angleSnap);
+            MiscUtils.HUDMessage(EditorGizmo.angleSnap ? "Angle snap on" : "Angle snap off", 2, 2);
+            rebuildPending = true;
+        }
+
+
+        /// <summary>
+        /// The keys of the VAB / SPH tools (as set in KSP's settings): move, rotate, angle snap. Called every frame
+        /// in flight; ignored while typing or without the editor.
+        /// </summary>
+        internal static void CheckToolKeys()
+        {
+            if (dialog == null || KKEditorWindow.IsTyping())
+            {
+                return;
+            }
+            if (GameSettings.Editor_modeOffset.GetKeyDown(true))
+            {
+                EditorGizmo.SetTool(EditorGizmo.Tool.Move);
+            }
+            else if (GameSettings.Editor_modeRotate.GetKeyDown(true))
+            {
+                EditorGizmo.SetTool(EditorGizmo.Tool.Rotate);
+            }
+            else if (GameSettings.Editor_toggleAngleSnap.GetKeyDown(true))
+            {
+                ToggleAngleSnap();
+            }
+        }
+
+
+        /// <summary>
+        /// Builds the window again at its place (without leaving the editor)
+        /// </summary>
+        private static void Rebuild()
+        {
+            if (dialog == null)
+            {
+                return;
+            }
+            WindowManager2.SavePosition(dialog);
+            dialog.Dismiss();
+            dialog = null;
+            content = new List<DialogGUIBase>();
+            KKTitle();
+            CreateContent();
+            CreateMultiOptionDialog();
+            CreatePopUp();
         }
 
 
@@ -255,7 +349,16 @@ namespace KerbalKonstructs.UI2
             windowRect = new Rect(WindowManager2.GetPosition(windowName), new Vector2(windowWidth, windowHeight));
             optionDialog = new MultiOptionDialog(windowName, windowMessage, windowTitle, null, windowRect, content.ToArray());
             // leave the Instance / Terrain Editor when there is no group nearby anymore
-            optionDialog.OnUpdate += delegate { KKEditorLogic.SelectAvailableMode(true); };
+            optionDialog.OnUpdate += delegate
+            {
+                if (rebuildPending)
+                {
+                    rebuildPending = false;
+                    Rebuild();
+                    return;
+                }
+                KKEditorLogic.SelectAvailableMode(true);
+            };
         }
 
 
