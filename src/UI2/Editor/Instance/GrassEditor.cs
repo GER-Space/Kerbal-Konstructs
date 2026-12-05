@@ -40,6 +40,22 @@ namespace KerbalKonstructs.UI2
         internal static StaticInstance staticInstance = null;
         internal static GrassColor2 selectedMod = null;
 
+        private static UIStyle undoStyle = null;
+        private static UIStyle redoStyle = null;
+
+        // the folded sections, kept for the session
+        private static bool showGrass = true;
+        private static bool showMask = true;
+        private static bool showTarmac = true;
+        private static bool showThird = false;
+        private static bool showFourth = false;
+
+        // undo / redo of the selected grass mesh's settings; the saved settings of every grass mesh edited in this
+        // session (for the "unsaved" mark of its static)
+        private KKUndoHistory<GrassState> history = null;
+        private static readonly KKSavedStates<GrassColor2, GrassState> savedStates =
+            new KKSavedStates<GrassColor2, GrassState>(GrassState.Capture, GrassState.Same, delegate (GrassColor2 mod) { return mod != null && mod.gameObject != null; });
+
 
         #region Window handling (static API used by the Instance editor)
 
@@ -60,6 +76,11 @@ namespace KerbalKonstructs.UI2
             staticInstance = instanceToEdit;
             staticInstance.HighlightObject(Color.clear);
             selectedMod = mods[0];
+            foreach (GrassColor2 mod in mods)
+            {
+                savedStates.Remember(mod);
+            }
+            instance.ResetHistory();
             instance.Build();
         }
 
@@ -104,6 +125,11 @@ namespace KerbalKonstructs.UI2
             if (!InstanceEditor.instance.IsOpen() || staticInstance != InstanceEditor.selectedInstance || selectedMod == null)
             {
                 Close();
+                return;
+            }
+            if (history != null)
+            {
+                history.Poll();
             }
         }
 
@@ -114,9 +140,23 @@ namespace KerbalKonstructs.UI2
 
         protected override void CreateContent()
         {
-            DialogGUIButton surfaceButton = new DialogGUIButton("Pick Surface Color", PickSurfaceColor, 140f, itemHeight, false);
-            surfaceButton.tooltipText = "Use the color of the terrain below the static as grass color";
-            content.Add(new DialogGUIHorizontalLayout(new DialogGUIFlexibleSpace(), surfaceButton));
+            if (undoStyle == null)
+            {
+                undoStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instanceUndo");
+                redoStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instanceRedo");
+            }
+
+            // the static, undo and redo
+            DialogGUIButton undoButton = IconOrTextButton(undoStyle, "Undo", "Undo the last grass change (Ctrl+Z)", Undo);
+            DialogGUIButton redoButton = IconOrTextButton(redoStyle, "Redo", "Redo (Ctrl+Y)", Redo);
+            KKControls.DimWhen(undoButton, delegate { return history == null || !history.CanUndo; });
+            KKControls.DimWhen(redoButton, delegate { return history == null || !history.CanRedo; });
+            content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
+                GoldLabel(delegate { return (staticInstance == null) ? "" : staticInstance.model.title + " (" + staticInstance.indexInGroup.ToString() + ")"; }),
+                new DialogGUIFlexibleSpace(),
+                Label(delegate { return InstanceEditor.HasUnsavedChanges(staticInstance) ? "unsaved" : ""; }),
+                undoButton, redoButton
+                ));
 
             // more than one grass mesh: choose which one to edit
             GrassColor2[] mods = staticInstance.mesh.GetComponents<GrassColor2>();
@@ -132,91 +172,165 @@ namespace KerbalKonstructs.UI2
             }
 
             // which shader draws the selected mesh (switching respawns the instance)
-            content.Add(SwitchRow("Terrain shader:", delegate { return selectedMod is KKTerrain; }, SwitchShader));
+            content.Add(SwitchRow("Terrain shader:", delegate { return selectedMod is KKTerrain; }, SwitchShader,
+                "On: the KK terrain shader blends the grass into the planet's terrain. Off: the grass shader with its own textures."));
 
-            // grass
-            Separator();
             bool terrain = selectedMod is KKTerrain;
-            if (terrain)
+
+            // the ground (black areas of the blend mask)
+            Separator();
+            content.Add(SectionHeader("Grass (mask black)", delegate { return showGrass; }, delegate (bool open) { showGrass = open; },
+                delegate { return (terrain && !((KKTerrain)selectedMod).OverwriteColor) ? "terrain color" : ConfigNode.WriteColor(ShownGrassColor(selectedMod)); }));
+            if (showGrass)
             {
-                content.Add(SwitchRow("Terrain color:", delegate { KKTerrain t = selectedMod as KKTerrain; return t != null && !t.OverwriteColor; },
-                    delegate (bool v) { KKTerrain t = selectedMod as KKTerrain; if (t != null) { t.SetOverwriteColor(!v); } }));
-            }
-            content.Add(ColorRow("Grass color:", delegate { return ShownGrassColor(selectedMod); }, delegate (Color c) { if (!SameColor(c, ShownGrassColor(selectedMod))) { selectedMod.grassColor = c; selectedMod.OnUserColorChange(); } }));
-            if (terrain)
-            {
-                content.Add(new DialogGUIHorizontalLayout(Label("Grass textures:"), new DialogGUIFlexibleSpace(), Label("the planet's (terrain shader)")));
-            }
-            else
-            {
-                content.Add(TextureRow("Near texture:", "Near Grass Texture", TextureUsage.Texture, delegate { return selectedMod.nearGrassTextureName; }, delegate (string t) { selectedMod.nearGrassTextureName = t; }));
-                content.Add(FloatRow("Near tiling:", delegate { return selectedMod.nearGrassTiling; }, delegate (float v) { selectedMod.nearGrassTiling = v; }));
-                content.Add(SwitchRow("Near texture grayscale:", delegate { return selectedMod.nearGrassTextureGray; }, delegate (bool v) { selectedMod.nearGrassTextureGray = v; selectedMod.ApplySettings(); }));
-                content.Add(TextureRow("Far texture:", "Far Grass Texture", TextureUsage.Texture, delegate { return selectedMod.farGrassTextureName; }, delegate (string t) { selectedMod.farGrassTextureName = t; }));
-                content.Add(FloatRow("Far tiling:", delegate { return selectedMod.farGrassTiling; }, delegate (float v) { selectedMod.farGrassTiling = v; }));
-                content.Add(SwitchRow("Far texture grayscale:", delegate { return selectedMod.farGrassTextureGray; }, delegate (bool v) { selectedMod.farGrassTextureGray = v; selectedMod.ApplySettings(); }));
-                content.Add(FloatRow("Far blend distance:", delegate { return selectedMod.farGrassBlendDistance; }, delegate (float v) { selectedMod.farGrassBlendDistance = v; }));
+                if (terrain)
+                {
+                    content.Add(SwitchRow("Terrain color:", delegate { KKTerrain t = selectedMod as KKTerrain; return t != null && !t.OverwriteColor; },
+                        delegate (bool v) { KKTerrain t = selectedMod as KKTerrain; if (t != null) { t.SetOverwriteColor(!v); } },
+                        "On: the grass takes the color of the terrain at the static. Off: the color below."));
+                }
+                DialogGUIButton surfaceButton = new DialogGUIButton("Surface", PickSurfaceColor, 60f, itemHeight, false);
+                surfaceButton.tooltipText = "Use the color of the terrain below the static";
+                content.Add(ColorRow("Grass color:", delegate { return ShownGrassColor(selectedMod); }, delegate (Color c) { if (!SameColor(c, ShownGrassColor(selectedMod))) { selectedMod.grassColor = c; selectedMod.OnUserColorChange(); } }, surfaceButton));
+                if (terrain)
+                {
+                    content.Add(new DialogGUIHorizontalLayout(Label("Grass textures:"), new DialogGUIFlexibleSpace(), Label("the planet's")));
+                }
+                else
+                {
+                    content.Add(TextureRow("Near texture:", "Near Grass Texture", TextureUsage.Texture, delegate { return selectedMod.nearGrassTextureName; }, delegate (string t) { selectedMod.nearGrassTextureName = t; }));
+                    content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
+                        Label("Tiling:"), SmallFloatField(delegate { return selectedMod.nearGrassTiling; }, delegate (float v) { selectedMod.nearGrassTiling = v; }),
+                        new DialogGUIFlexibleSpace(),
+                        Label("Gray:"), KKControls.Switch(delegate { return selectedMod.nearGrassTextureGray; }, delegate (bool v) { selectedMod.nearGrassTextureGray = v; selectedMod.ApplySettings(); })));
+                    content.Add(TextureRow("Far texture:", "Far Grass Texture", TextureUsage.Texture, delegate { return selectedMod.farGrassTextureName; }, delegate (string t) { selectedMod.farGrassTextureName = t; }));
+                    content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
+                        Label("Tiling:"), SmallFloatField(delegate { return selectedMod.farGrassTiling; }, delegate (float v) { selectedMod.farGrassTiling = v; }),
+                        new DialogGUIFlexibleSpace(),
+                        Label("Gray:"), KKControls.Switch(delegate { return selectedMod.farGrassTextureGray; }, delegate (bool v) { selectedMod.farGrassTextureGray = v; selectedMod.ApplySettings(); })));
+                    content.Add(TextRow("Far from (m):", delegate { return selectedMod.farGrassBlendDistance.ToString(CultureInfo.InvariantCulture); },
+                        delegate (string s) { float value; if (TryParseFloat(s, out value)) { selectedMod.farGrassBlendDistance = value; selectedMod.ApplySettings(); } }, 10, numberWidth));
+                }
             }
 
-            // tarmac
-            Separator();
-            content.Add(TextureRow("Tarmac texture:", "Tarmac Texture", TextureUsage.Texture, delegate { return selectedMod.tarmacTextureName; }, delegate (string t) { selectedMod.tarmacTextureName = t; }));
-            content.Add(ColorRow("Tarmac color:", delegate { return selectedMod.tarmacColor; }, delegate (Color c) { selectedMod.tarmacColor = c; }));
-            content.Add(new DialogGUIHorizontalLayout(
-                Label("Tarmac tiling U:"),
-                TextField(delegate { return selectedMod.tarmacTiling.x.ToString(CultureInfo.InvariantCulture); }, delegate (string s) { float u; if (TryParseFloat(s, out u)) { selectedMod.tarmacTiling = new Vector2(u, selectedMod.tarmacTiling.y); selectedMod.ApplySettings(); } }, 10, 60f),
-                new DialogGUIFlexibleSpace(),
-                Label("V:"),
-                TextField(delegate { return selectedMod.tarmacTiling.y.ToString(CultureInfo.InvariantCulture); }, delegate (string s) { float v; if (TryParseFloat(s, out v)) { selectedMod.tarmacTiling = new Vector2(selectedMod.tarmacTiling.x, v); selectedMod.ApplySettings(); } }, 10, 60f)
-                ));
-            content.Add(SwitchRow("Tarmac random tiling:", delegate { return selectedMod.tarmacTileRandom; }, delegate (bool v) { selectedMod.tarmacTileRandom = v; selectedMod.ApplySettings(); }));
-            content.Add(SwitchRow("Tarmac grayscale:", delegate { return selectedMod.tarmacTextureGray; }, delegate (bool v) { selectedMod.tarmacTextureGray = v; selectedMod.ApplySettings(); }));
-
-            // blend mask
-            Separator();
-            DialogGUIButton reloadButton = new DialogGUIButton("Reload", ReloadBlendMask, 60f, itemHeight, false);
-            reloadButton.tooltipText = "Load the blend mask file again (after editing it outside of KSP)";
-            content.Add(new DialogGUIHorizontalLayout(
-                Label("Blend mask:"),
-                new DialogGUIFlexibleSpace(),
-                TextureButton("Blend Mask", TextureUsage.BlendMask, delegate { return selectedMod.blendMaskTextureName; }, delegate (string t) { selectedMod.blendMaskTextureName = t; }, textureButtonWidth - 64f),
-                reloadButton
-                ));
-
-            // third and fourth texture
-            Separator();
-            content.Add(TextureRow("Third texture:", "Third Texture", TextureUsage.Texture, delegate { return selectedMod.thirdTextureName; }, delegate (string t) { selectedMod.thirdTextureName = t; }));
-            content.Add(ColorRow("Third color:", delegate { return selectedMod.thirdTextureColor; }, delegate (Color c) { selectedMod.thirdTextureColor = c; }));
-            content.Add(FloatRow("Third tiling:", delegate { return selectedMod.thirdTextureTiling; }, delegate (float v) { selectedMod.thirdTextureTiling = v; }));
-            if (terrain)
+            // the blend mask: which layer goes where
+            content.Add(SectionHeader("Blend mask", delegate { return showMask; }, delegate (bool open) { showMask = open; },
+                delegate { return TexturePicker.ShortName(selectedMod.blendMaskTextureName); }));
+            if (showMask)
             {
-                // the terrain shader maps the third texture like the terrain, without random tiling
-                content.Add(SwitchRow("Third texture grayscale:", delegate { return selectedMod.thirdTextureGray; }, delegate (bool v) { selectedMod.thirdTextureGray = v; selectedMod.ApplySettings(); }));
+                DialogGUIButton reloadButton = new DialogGUIButton("Reload", ReloadBlendMask, 60f, itemHeight, false);
+                reloadButton.tooltipText = "Load the blend mask file again (after editing it outside of KSP)";
+                content.Add(new DialogGUIHorizontalLayout(
+                    Label("Mask:"),
+                    new DialogGUIFlexibleSpace(),
+                    TextureButton("Blend Mask", TextureUsage.BlendMask, delegate { return selectedMod.blendMaskTextureName; }, delegate (string t) { selectedMod.blendMaskTextureName = t; }, textureButtonWidth - 64f),
+                    reloadButton
+                    ));
+                content.Add(new DialogGUIHorizontalLayout(Label("Red: tarmac, green: third, blue: fourth texture")));
             }
-            else
+
+            // the layers on the mask
+            content.Add(SectionHeader("Tarmac (mask red)", delegate { return showTarmac; }, delegate (bool open) { showTarmac = open; },
+                delegate { return LayerSummary(selectedMod.tarmacTextureName, selectedMod.tarmacColor); }));
+            if (showTarmac)
             {
+                content.Add(TextureRow("Texture:", "Tarmac Texture", TextureUsage.Texture, delegate { return selectedMod.tarmacTextureName; }, delegate (string t) { selectedMod.tarmacTextureName = t; }));
+                content.Add(ColorRow("Color:", delegate { return selectedMod.tarmacColor; }, delegate (Color c) { selectedMod.tarmacColor = c; }));
+                content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
+                    Label("Tiling U:"),
+                    TextField(delegate { return selectedMod.tarmacTiling.x.ToString(CultureInfo.InvariantCulture); }, delegate (string s) { float u; if (TryParseFloat(s, out u)) { selectedMod.tarmacTiling = new Vector2(u, selectedMod.tarmacTiling.y); selectedMod.ApplySettings(); } }, 10, 60f),
+                    new DialogGUIFlexibleSpace(),
+                    Label("V:"),
+                    TextField(delegate { return selectedMod.tarmacTiling.y.ToString(CultureInfo.InvariantCulture); }, delegate (string s) { float v; if (TryParseFloat(s, out v)) { selectedMod.tarmacTiling = new Vector2(selectedMod.tarmacTiling.x, v); selectedMod.ApplySettings(); } }, 10, 60f)
+                    ));
                 content.Add(TwoSwitchRow(
-                    "Random:", delegate { return selectedMod.thirdTextureTileRandom; }, delegate (bool v) { selectedMod.thirdTextureTileRandom = v; selectedMod.ApplySettings(); },
-                    "Grayscale:", delegate { return selectedMod.thirdTextureGray; }, delegate (bool v) { selectedMod.thirdTextureGray = v; selectedMod.ApplySettings(); }));
+                    "Random:", delegate { return selectedMod.tarmacTileRandom; }, delegate (bool v) { selectedMod.tarmacTileRandom = v; selectedMod.ApplySettings(); },
+                    "Gray:", delegate { return selectedMod.tarmacTextureGray; }, delegate (bool v) { selectedMod.tarmacTextureGray = v; selectedMod.ApplySettings(); }));
+            }
+
+            content.Add(SectionHeader("Third texture (mask green)", delegate { return showThird; }, delegate (bool open) { showThird = open; },
+                delegate { return LayerSummary(selectedMod.thirdTextureName, selectedMod.thirdTextureColor); }));
+            if (showThird)
+            {
+                LayerRows("Third Texture", terrain,
+                    delegate { return selectedMod.thirdTextureName; }, delegate (string t) { selectedMod.thirdTextureName = t; },
+                    delegate { return selectedMod.thirdTextureColor; }, delegate (Color c) { selectedMod.thirdTextureColor = c; },
+                    delegate { return selectedMod.thirdTextureTiling; }, delegate (float v) { selectedMod.thirdTextureTiling = v; },
+                    delegate { return selectedMod.thirdTextureTileRandom; }, delegate (bool v) { selectedMod.thirdTextureTileRandom = v; },
+                    delegate { return selectedMod.thirdTextureGray; }, delegate (bool v) { selectedMod.thirdTextureGray = v; });
+            }
+
+            content.Add(SectionHeader("Fourth texture (mask blue)", delegate { return showFourth; }, delegate (bool open) { showFourth = open; },
+                delegate { return LayerSummary(selectedMod.fourthTextureName, selectedMod.fourthTextureColor); }));
+            if (showFourth)
+            {
+                LayerRows("Fourth Texture", terrain,
+                    delegate { return selectedMod.fourthTextureName; }, delegate (string t) { selectedMod.fourthTextureName = t; },
+                    delegate { return selectedMod.fourthTextureColor; }, delegate (Color c) { selectedMod.fourthTextureColor = c; },
+                    delegate { return selectedMod.fourthTextureTiling; }, delegate (float v) { selectedMod.fourthTextureTiling = v; },
+                    delegate { return selectedMod.fourthTextureTileRandom; }, delegate (bool v) { selectedMod.fourthTextureTileRandom = v; },
+                    delegate { return selectedMod.fourthTextureGray; }, delegate (bool v) { selectedMod.fourthTextureGray = v; });
             }
 
             Separator();
-            content.Add(TextureRow("Fourth texture:", "Fourth Texture", TextureUsage.Texture, delegate { return selectedMod.fourthTextureName; }, delegate (string t) { selectedMod.fourthTextureName = t; }));
-            content.Add(ColorRow("Fourth color:", delegate { return selectedMod.fourthTextureColor; }, delegate (Color c) { selectedMod.fourthTextureColor = c; }));
-            content.Add(FloatRow("Fourth tiling:", delegate { return selectedMod.fourthTextureTiling; }, delegate (float v) { selectedMod.fourthTextureTiling = v; }));
-            if (terrain)
-            {
-                content.Add(SwitchRow("Fourth texture grayscale:", delegate { return selectedMod.fourthTextureGray; }, delegate (bool v) { selectedMod.fourthTextureGray = v; selectedMod.ApplySettings(); }));
-            }
-            else
-            {
-                content.Add(TwoSwitchRow(
-                    "Random:", delegate { return selectedMod.fourthTextureTileRandom; }, delegate (bool v) { selectedMod.fourthTextureTileRandom = v; selectedMod.ApplySettings(); },
-                    "Grayscale:", delegate { return selectedMod.fourthTextureGray; }, delegate (bool v) { selectedMod.fourthTextureGray = v; selectedMod.ApplySettings(); }));
-            }
+            DialogGUIButton saveButton = new DialogGUIButton("Save", SaveStatic, 100f, itemHeight, false);
+            saveButton.tooltipText = "Save the static (with its grass)";
+            content.Add(new DialogGUIHorizontalLayout(saveButton, new DialogGUIFlexibleSpace(), new DialogGUIButton("Close", Close, 100f, itemHeight, false)));
+        }
 
-            Separator();
-            content.Add(new DialogGUIHorizontalLayout(new DialogGUIFlexibleSpace(), new DialogGUIButton("Close", Close, 100f, itemHeight, false)));
+
+        /// <summary>
+        /// The rows of the third / fourth texture: texture, color (alpha = strength), tiling, random (grass shader
+        /// only: the terrain shader maps it like the terrain) and grayscale
+        /// </summary>
+        private void LayerRows(string pickerTitle, bool terrain, Func<string> getTexture, Action<string> setTexture, Func<Color> getColor, Action<Color> setColor,
+            Func<float> getTiling, Action<float> setTiling, Func<bool> getRandom, Action<bool> setRandom, Func<bool> getGray, Action<bool> setGray)
+        {
+            content.Add(TextureRow("Texture:", pickerTitle, TextureUsage.Texture, getTexture, setTexture));
+            content.Add(ColorRow("Color:", getColor, setColor));
+            List<DialogGUIBase> row = new List<DialogGUIBase>
+            {
+                Label("Tiling:"),
+                SmallFloatField(getTiling, setTiling),
+                new DialogGUIFlexibleSpace()
+            };
+            if (!terrain)
+            {
+                row.Add(Label("Random:"));
+                row.Add(KKControls.Switch(getRandom, delegate (bool v) { setRandom(v); selectedMod.ApplySettings(); }));
+            }
+            row.Add(Label("Gray:"));
+            row.Add(KKControls.Switch(getGray, delegate (bool v) { setGray(v); selectedMod.ApplySettings(); }));
+            content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft, row.ToArray()));
+        }
+
+
+        /// <summary>
+        /// A folded layer: its texture, or "off" when it has none or its alpha is 0
+        /// </summary>
+        private static string LayerSummary(string texture, Color color)
+        {
+            if (string.IsNullOrEmpty(texture) || color.a <= 0f)
+            {
+                return "off";
+            }
+            return TexturePicker.ShortName(texture);
+        }
+
+
+        private DialogGUIBase SmallFloatField(Func<float> getValue, Action<float> setValue)
+        {
+            return TextField(delegate { return getValue().ToString(CultureInfo.InvariantCulture); },
+                delegate (string s) { float value; if (TryParseFloat(s, out value)) { setValue(value); selectedMod.ApplySettings(); } },
+                10, 60f);
+        }
+
+
+        private static DialogGUIButton IconOrTextButton(UIStyle style, string text, string tooltip, Callback action)
+        {
+            DialogGUIButton button = (style != null) ? KKStyle.IconButton(style, action, 32f, 32f) : new DialogGUIButton(text, action, 50f, itemHeight, false);
+            button.tooltipText = tooltip;
+            return button;
         }
 
 
@@ -252,7 +366,7 @@ namespace KerbalKonstructs.UI2
         /// <summary>
         /// label ...... [r,g,b,a] [Edit] : Edit opens the color selector
         /// </summary>
-        private DialogGUIBase ColorRow(string label, Func<Color> getColor, Action<Color> setColor)
+        private DialogGUIBase ColorRow(string label, Func<Color> getColor, Action<Color> setColor, DialogGUIButton extraButton = null)
         {
             DialogGUIButton editButton = new DialogGUIButton("Edit", delegate
             {
@@ -263,12 +377,18 @@ namespace KerbalKonstructs.UI2
             }, 46f, itemHeight, false);
             editButton.tooltipText = "Pick the color";
 
-            return new DialogGUIHorizontalLayout(
+            List<DialogGUIBase> row = new List<DialogGUIBase>
+            {
                 Label(label),
                 new DialogGUIFlexibleSpace(),
-                TextField(delegate { return ConfigNode.WriteColor(getColor()); }, delegate (string s) { Color c; if (TryParseColor(s, out c)) { setColor(c); selectedMod.ApplySettings(); } }, 40, colorFieldWidth),
+                TextField(delegate { return ConfigNode.WriteColor(getColor()); }, delegate (string s) { Color c; if (TryParseColor(s, out c)) { setColor(c); selectedMod.ApplySettings(); } }, 40, extraButton != null ? colorFieldWidth - 64f : colorFieldWidth),
                 editButton
-                );
+            };
+            if (extraButton != null)
+            {
+                row.Add(extraButton);
+            }
+            return new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft, row.ToArray());
         }
 
 
@@ -401,22 +521,232 @@ namespace KerbalKonstructs.UI2
             }
             // like Open(): no highlight while the grass editor is open, it would hide the new shader's colors
             staticInstance.HighlightObject(Color.clear);
-            Build();
+            // the new module is saved with the static; its old settings can't be undone
+            InstanceEditor.MarkUnsaved(staticInstance);
+            foreach (GrassColor2 mod in mods)
+            {
+                savedStates.Remember(mod);
+            }
+            ResetHistory();
+            Reload();
         }
 
 
         private void SelectGrass(GrassColor2 grass)
         {
-            bool rebuild = (grass is KKTerrain) != (selectedMod is KKTerrain);
             selectedMod = grass;
             TexturePicker.CloseWindow();
-            if (rebuild)
-            {
-                // the rows differ between the terrain shader and GrassColor2
-                Build();
-            }
+            ResetHistory();
+            // the rows differ between the terrain shader and GrassColor2, and the sections show the selected mesh
+            Reload();
         }
 
         #endregion
-    }
+    
+
+        #region Undo / redo, unsaved changes
+
+        /// <summary>
+        /// The settings of a grass mesh that the editor changes (for undo / redo and the "unsaved" mark)
+        /// </summary>
+        private class GrassState
+        {
+            internal Color grassColor, tarmacColor, thirdColor, fourthColor;
+            internal string overwriteColor;
+            internal string nearTexture, farTexture, tarmacTexture, blendMask, thirdTexture, fourthTexture;
+            internal float nearTiling, farTiling, farDistance, thirdTiling, fourthTiling;
+            internal Vector2 tarmacTiling;
+            internal bool nearGray, farGray, tarmacGray, thirdGray, fourthGray, tarmacRandom, thirdRandom, fourthRandom;
+
+            internal static GrassState Capture(GrassColor2 mod)
+            {
+                KKTerrain terrain = mod as KKTerrain;
+                return new GrassState
+                {
+                    grassColor = mod.grassColor,
+                    tarmacColor = mod.tarmacColor,
+                    thirdColor = mod.thirdTextureColor,
+                    fourthColor = mod.fourthTextureColor,
+                    overwriteColor = (terrain != null) ? terrain.overwrite_color : null,
+                    nearTexture = mod.nearGrassTextureName,
+                    farTexture = mod.farGrassTextureName,
+                    tarmacTexture = mod.tarmacTextureName,
+                    blendMask = mod.blendMaskTextureName,
+                    thirdTexture = mod.thirdTextureName,
+                    fourthTexture = mod.fourthTextureName,
+                    nearTiling = mod.nearGrassTiling,
+                    farTiling = mod.farGrassTiling,
+                    farDistance = mod.farGrassBlendDistance,
+                    thirdTiling = mod.thirdTextureTiling,
+                    fourthTiling = mod.fourthTextureTiling,
+                    tarmacTiling = mod.tarmacTiling,
+                    nearGray = mod.nearGrassTextureGray,
+                    farGray = mod.farGrassTextureGray,
+                    tarmacGray = mod.tarmacTextureGray,
+                    thirdGray = mod.thirdTextureGray,
+                    fourthGray = mod.fourthTextureGray,
+                    tarmacRandom = mod.tarmacTileRandom,
+                    thirdRandom = mod.thirdTextureTileRandom,
+                    fourthRandom = mod.fourthTextureTileRandom
+                };
+            }
+
+            internal void Restore(GrassColor2 mod)
+            {
+                mod.grassColor = grassColor;
+                mod.tarmacColor = tarmacColor;
+                mod.thirdTextureColor = thirdColor;
+                mod.fourthTextureColor = fourthColor;
+                KKTerrain terrain = mod as KKTerrain;
+                if (terrain != null && overwriteColor != null)
+                {
+                    terrain.overwrite_color = overwriteColor;
+                }
+                mod.nearGrassTextureName = nearTexture;
+                mod.farGrassTextureName = farTexture;
+                mod.tarmacTextureName = tarmacTexture;
+                mod.blendMaskTextureName = blendMask;
+                mod.thirdTextureName = thirdTexture;
+                mod.fourthTextureName = fourthTexture;
+                mod.nearGrassTiling = nearTiling;
+                mod.farGrassTiling = farTiling;
+                mod.farGrassBlendDistance = farDistance;
+                mod.thirdTextureTiling = thirdTiling;
+                mod.fourthTextureTiling = fourthTiling;
+                mod.tarmacTiling = tarmacTiling;
+                mod.nearGrassTextureGray = nearGray;
+                mod.farGrassTextureGray = farGray;
+                mod.tarmacTextureGray = tarmacGray;
+                mod.thirdTextureGray = thirdGray;
+                mod.fourthTextureGray = fourthGray;
+                mod.tarmacTileRandom = tarmacRandom;
+                mod.thirdTextureTileRandom = thirdRandom;
+                mod.fourthTextureTileRandom = fourthRandom;
+                mod.ApplySettings();
+            }
+
+            internal static bool Same(GrassState a, GrassState b)
+            {
+                return SameColor(a.grassColor, b.grassColor) && SameColor(a.tarmacColor, b.tarmacColor)
+                    && SameColor(a.thirdColor, b.thirdColor) && SameColor(a.fourthColor, b.fourthColor)
+                    && a.overwriteColor == b.overwriteColor
+                    && a.nearTexture == b.nearTexture && a.farTexture == b.farTexture && a.tarmacTexture == b.tarmacTexture
+                    && a.blendMask == b.blendMask && a.thirdTexture == b.thirdTexture && a.fourthTexture == b.fourthTexture
+                    && a.nearTiling == b.nearTiling && a.farTiling == b.farTiling && a.farDistance == b.farDistance
+                    && a.thirdTiling == b.thirdTiling && a.fourthTiling == b.fourthTiling && a.tarmacTiling == b.tarmacTiling
+                    && a.nearGray == b.nearGray && a.farGray == b.farGray && a.tarmacGray == b.tarmacGray
+                    && a.thirdGray == b.thirdGray && a.fourthGray == b.fourthGray
+                    && a.tarmacRandom == b.tarmacRandom && a.thirdRandom == b.thirdRandom && a.fourthRandom == b.fourthRandom;
+            }
+        }
+
+
+        private void ResetHistory()
+        {
+            if (selectedMod == null)
+            {
+                history = null;
+                return;
+            }
+            GrassColor2 mod = selectedMod;
+            history = new KKUndoHistory<GrassState>(
+                delegate { return GrassState.Capture(mod); },
+                delegate (GrassState state) { state.Restore(mod); },
+                GrassState.Same);
+            history.Reset();
+        }
+
+
+        private void Undo()
+        {
+            if (history != null && history.Undo())
+            {
+                MiscUtils.HUDMessage("Undo", 1, 2);
+            }
+        }
+
+
+        private void Redo()
+        {
+            if (history != null && history.Redo())
+            {
+                MiscUtils.HUDMessage("Redo", 1, 2);
+            }
+        }
+
+
+        /// <summary>
+        /// Ctrl+Z / Ctrl+Y while the grass editor is open: undo / redo its changes (called by the instance editor's
+        /// keys). Returns true when the keys were used.
+        /// </summary>
+        internal static bool HandleUndoKeys(bool undo, bool redo)
+        {
+            if (!isOpen)
+            {
+                return false;
+            }
+            if (undo)
+            {
+                instance.Undo();
+            }
+            if (redo)
+            {
+                instance.Redo();
+            }
+            return true;
+        }
+
+
+        private static void SaveStatic()
+        {
+            if (staticInstance == null)
+            {
+                return;
+            }
+            staticInstance.SaveConfig();
+            InstanceEditor.MarkSaved(staticInstance);
+            MiscUtils.HUDMessage("Saved changes to this object.", 10, 2);
+        }
+
+
+        /// <summary>
+        /// True when a grass mesh of the static was changed since it was saved
+        /// </summary>
+        internal static bool HasUnsavedChanges(StaticInstance instance)
+        {
+            if (instance == null || instance.mesh == null)
+            {
+                return false;
+            }
+            foreach (GrassColor2 mod in instance.mesh.GetComponents<GrassColor2>())
+            {
+                if (savedStates.IsDirty(mod))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+
+        internal static void MarkSaved(StaticInstance instance)
+        {
+            if (instance == null || instance.mesh == null)
+            {
+                return;
+            }
+            foreach (GrassColor2 mod in instance.mesh.GetComponents<GrassColor2>())
+            {
+                savedStates.MarkSaved(mod);
+            }
+        }
+
+
+        internal static void MarkAllSaved()
+        {
+            savedStates.MarkAllSaved();
+        }
+
+        #endregion
+}
 }

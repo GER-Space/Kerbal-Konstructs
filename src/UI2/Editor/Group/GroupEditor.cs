@@ -49,6 +49,18 @@ namespace KerbalKonstructs.UI2
 
         private float increment = 1f;
 
+        /// <summary>the step of the buttons and keys: the increment, ×10 with Shift, ×0.1 with Ctrl</summary>
+        private float Step => increment * StepMultiplier();
+
+        private static UIStyle undoStyle = null;
+        private static UIStyle redoStyle = null;
+
+        // undo / redo of position, altitude, heading and (in "Statics only" mode) the statics' offsets;
+        // the saved state of every group edited in this session (for the "unsaved" mark)
+        private KKUndoHistory<GroupState> history = null;
+        private static readonly KKSavedStates<GroupCenter, GroupState> savedStates =
+            new KKSavedStates<GroupCenter, GroupState>(GroupState.Capture, GroupState.Same, delegate (GroupCenter group) { return group != null && group.gameObject != null; });
+
         private VectorRenderer upVR = new VectorRenderer();
         private VectorRenderer fwdVR = new VectorRenderer();
         private VectorRenderer rightVR = new VectorRenderer();
@@ -106,6 +118,10 @@ namespace KerbalKonstructs.UI2
                 Reload();
                 return;
             }
+            if (history != null)
+            {
+                history.Poll();
+            }
             UpdateVectors();
         }
 
@@ -113,8 +129,17 @@ namespace KerbalKonstructs.UI2
         private void SetupSelection()
         {
             selectedObjectPrevious = selectedGroup;
+            savedStates.Remember(selectedGroup);
+            GroupCenter group = selectedGroup;
+            history = new KKUndoHistory<GroupState>(
+                delegate { return GroupState.Capture(group); },
+                delegate (GroupState state) { state.Restore(group); ApplySettings(); },
+                GroupState.Same,
+                // statics added or removed: a new history
+                delegate (GroupState before, GroupState after) { return before.childPositions.Length != after.childPositions.Length; });
+            history.Reset();
             SetupVectors();
-            EditorGizmo.SetupMoveGizmo(selectedGroup.gameObject, Quaternion.identity, OnMoveCallBack, WhenMovedCallBack);
+            SetupGroupGizmo();
             if (!KerbalKonstructs.camControl.active)
             {
                 KerbalKonstructs.camControl.enable(selectedGroup.gameObject);
@@ -138,10 +163,24 @@ namespace KerbalKonstructs.UI2
 
         protected override void CreateContent()
         {
-            // name: the button opens the rename row
-            DialogGUIButton nameButton = new DialogGUIButton(delegate { return selectedGroup.Group; }, delegate { showNameField = true; newGroupName = selectedGroup.Group; Reload(); }, delegate { return !showNameField; }, 260f, itemHeight, false);
+            if (undoStyle == null)
+            {
+                undoStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instanceUndo");
+                redoStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instanceRedo");
+            }
+
+            // name (the button opens the rename row), unsaved mark, undo and redo
+            DialogGUIButton nameButton = new DialogGUIButton(delegate { return selectedGroup.Group; }, delegate { showNameField = true; newGroupName = selectedGroup.Group; Reload(); }, delegate { return !showNameField; }, 200f, itemHeight, false);
             nameButton.tooltipText = "Rename the group";
-            content.Add(new DialogGUIHorizontalLayout(new DialogGUIFlexibleSpace(), nameButton, new DialogGUIFlexibleSpace()));
+            DialogGUIButton undoButton = IconOrTextButton(undoStyle, "Undo", "Undo the last change of position, altitude or heading (Ctrl+Z)", Undo);
+            DialogGUIButton redoButton = IconOrTextButton(redoStyle, "Redo", "Redo (Ctrl+Y)", Redo);
+            KKControls.DimWhen(undoButton, delegate { return history == null || !history.CanUndo; });
+            KKControls.DimWhen(redoButton, delegate { return history == null || !history.CanRedo; });
+            content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
+                nameButton,
+                new DialogGUIFlexibleSpace(),
+                Label(delegate { return HasUnsavedChanges(selectedGroup) ? "unsaved" : ""; }),
+                undoButton, redoButton));
 
             if (showNameField)
             {
@@ -150,65 +189,112 @@ namespace KerbalKonstructs.UI2
                 content.Add(new DialogGUIHorizontalLayout(okButton, new DialogGUIFlexibleSpace(), new DialogGUIButton("Cancel", delegate { showNameField = false; Reload(); }, 120f, itemHeight, false)));
             }
 
-            IncrementRows(delegate { return increment; }, delegate (float value) { increment = value; }, 0.001f, 0.01f, 0.1f, 1f, 10f, 25f);
-
-            Separator();
-
-            content.Add(ChoiceRow("Editor mode:", new List<KeyValuePair<string, GroupEditorMode>>
+            // step, what moves and along which axes
+            content.Add(StepSizeRow(delegate { return increment; }, delegate (float value) { increment = value; }, 0.01f, 0.1f, 1f, 10f, 25f));
+            content.Add(ChoiceRow("Move:", new List<KeyValuePair<string, GroupEditorMode>>
                 {
                     new KeyValuePair<string, GroupEditorMode>("Group", GroupEditorMode.Group),
-                    new KeyValuePair<string, GroupEditorMode>("Static offset", GroupEditorMode.StaticOffset)
+                    new KeyValuePair<string, GroupEditorMode>("Statics only", GroupEditorMode.StaticOffset)
                 }, delegate { return editorMode; }, SetEditorMode, 100f));
             if (editorMode == GroupEditorMode.StaticOffset)
             {
-                content.Add(Label("Static offset mode: changes the offset of the group statics but does NOT change the group position."));
+                content.Add(Label("Moves all statics of the group, the group center stays."));
             }
-
             content.Add(SwitchRow(delegate { return (referenceSystem == Space.Self) ? "Reference: group axes" : "Reference: north / east"; },
                 delegate { return referenceSystem == Space.Self; },
                 delegate (bool useModel) { referenceSystem = useModel ? Space.Self : Space.World; UpdateVectors(); Reload(); },
                 "On: move along the group's own axes. Off: move along north / east."));
 
+            Separator();
+
+            // position
             if (referenceSystem == Space.Self)
             {
-                content.Add(MoveRow("Back / Forward:", delegate { SetTransform(Vector3.back * increment); }, delegate { SetTransform(Vector3.forward * increment); }));
-                content.Add(MoveRow("Left / Right:", delegate { SetTransform(Vector3.left * increment); }, delegate { SetTransform(Vector3.right * increment); }));
+                content.Add(KKRows.StepMoveRow("Back / Fwd (m):", delegate { SetTransform(Vector3.back * Step); }, delegate { SetTransform(Vector3.forward * Step); }, "Move back / forward (keys: S / W)"));
+                content.Add(KKRows.StepMoveRow("Left / Right (m):", delegate { SetTransform(Vector3.left * Step); }, delegate { SetTransform(Vector3.right * Step); }, "Move left / right (keys: A / D)"));
             }
             else
             {
-                content.Add(MoveRow("West / East:", delegate { Setlatlng(0d, -increment); }, delegate { Setlatlng(0d, increment); }));
-                content.Add(MoveRow("South / North:", delegate { Setlatlng(-increment, 0d); }, delegate { Setlatlng(increment, 0d); }));
+                content.Add(KKRows.StepMoveRow("West / East (m):", delegate { Setlatlng(0d, -Step); }, delegate { Setlatlng(0d, Step); }, "Move west / east"));
+                content.Add(KKRows.StepMoveRow("South / North (m):", delegate { Setlatlng(-Step, 0d); }, delegate { Setlatlng(Step, 0d); }, "Move south / north"));
             }
-
             content.Add(new DialogGUIHorizontalLayout(
-                Label("Lat"),
-                TextField(delegate { return Math.Round(selectedGroup.RefLatitude, 4).ToString(CultureInfo.InvariantCulture); }, SetLatitude, 12, 110f),
+                Label("Lat (°)"),
+                TextField(delegate { return Math.Round(selectedGroup.RefLatitude, 6).ToString(CultureInfo.InvariantCulture); }, SetLatitude, 14, 105f),
                 new DialogGUIFlexibleSpace(),
-                Label("Lon"),
-                TextField(delegate { return Math.Round(selectedGroup.RefLongitude, 4).ToString(CultureInfo.InvariantCulture); }, SetLongitude, 12, 110f)
+                Label("Lon (°)"),
+                TextField(delegate { return Math.Round(selectedGroup.RefLongitude, 6).ToString(CultureInfo.InvariantCulture); }, SetLongitude, 14, 105f)
                 ));
-
-            content.Add(NumberRow("Altitude:",
+            content.Add(StepRow("Altitude (m):",
                 delegate { return selectedGroup.RadiusOffset.ToString(CultureInfo.InvariantCulture); },
                 SetRadiusOffset,
-                delegate { ChangeAltitude(-increment); },
-                delegate { ChangeAltitude(increment); }));
-
-            content.Add(NumberRow("Heading:",
+                delegate { ChangeAltitude(-Step); },
+                delegate { ChangeAltitude(Step); },
+                "Lower / raise (keys: Page Down / Page Up)"));
+            content.Add(StepRow("Heading (°):",
                 delegate { return Math.Round(selectedGroup.heading, 3).ToString(CultureInfo.InvariantCulture); },
                 SetHeading,
-                delegate { SetRotation(-increment); },
-                delegate { SetRotation(increment); }));
+                delegate { SetRotation(-Step); },
+                delegate { SetRotation(Step); },
+                "Turn left / right (keys: Q / E)"));
+            content.Add(SwitchRow("Sea level as reference:", delegate { return selectedGroup.SeaLevelAsReference; }, delegate (bool value) { selectedGroup.SeaLevelAsReference = value; ApplySettings(); },
+                "On: the altitude is above sea level. Off: above the terrain."));
 
-            content.Add(SwitchRow("Sea level as reference:", delegate { return selectedGroup.SeaLevelAsReference; }, delegate (bool value) { selectedGroup.SeaLevelAsReference = value; ApplySettings(); }));
-
+            // save; destroying asks first and sits apart
             Separator();
+            DialogGUIButton saveButton = new DialogGUIButton("Save", SaveGroup, 100f, itemHeight, false);
+            saveButton.tooltipText = "Save the group (and its statics when they were moved)";
+            DialogGUIButton saveCloseButton = new DialogGUIButton("Save & Close", delegate { SaveGroup(); Close(); }, 110f, itemHeight, false);
+            saveCloseButton.tooltipText = "Save the group and close the editor";
+            content.Add(new DialogGUIHorizontalLayout(saveButton, new DialogGUIFlexibleSpace(), saveCloseButton));
+            content.Add(new DialogGUISpace(10f));
+            DialogGUIButton destroyButton = new DialogGUIButton("Destroy Group", ConfirmDestroy, 120f, itemHeight, false);
+            destroyButton.tooltipText = "Delete the group and all its statics (asks first)";
+            content.Add(new DialogGUIHorizontalLayout(new DialogGUIFlexibleSpace(), destroyButton));
+        }
 
-            DialogGUIButton saveButton = new DialogGUIButton("Save & Close", delegate { selectedGroup.Save(); Close(); }, 140f, itemHeight, false);
-            saveButton.tooltipText = "Save the group and close the editor";
-            DialogGUIButton destroyButton = new DialogGUIButton("Destroy Group", DeleteGroupCenter, 140f, itemHeight, false);
-            destroyButton.tooltipText = "Delete the group and all its statics";
-            content.Add(new DialogGUIHorizontalLayout(saveButton, new DialogGUIFlexibleSpace(), destroyButton));
+
+        private static DialogGUIButton IconOrTextButton(UIStyle style, string text, string tooltip, Callback action)
+        {
+            DialogGUIButton button = (style != null) ? KKStyle.IconButton(style, action, 32f, 32f) : new DialogGUIButton(text, action, 50f, itemHeight, false);
+            button.tooltipText = tooltip;
+            return button;
+        }
+
+
+        private void ConfirmDestroy()
+        {
+            if (selectedGroup == null)
+            {
+                return;
+            }
+            PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new MultiOptionDialog("KKConfirmDestroyGroup",
+                    "Destroy the group " + selectedGroup.Group + " and its " + selectedGroup.childInstances.Count + " statics?",
+                    "Destroy group", HighLogic.UISkin,
+                    new DialogGUIButton("Destroy", DeleteGroupCenter, true),
+                    new DialogGUIButton("Cancel", delegate { }, true)),
+                false, HighLogic.UISkin);
+        }
+
+
+        private void SaveGroup()
+        {
+            if (selectedGroup == null)
+            {
+                return;
+            }
+            selectedGroup.Save();
+            // statics moved in "Statics only" mode are saved with the group
+            if (StaticsChangedSinceSave(selectedGroup))
+            {
+                foreach (StaticInstance instance in selectedGroup.childInstances.ToArray())
+                {
+                    instance.SaveConfig();
+                }
+            }
+            savedStates.MarkSaved(selectedGroup);
+            MiscUtils.HUDMessage("Saved the group " + selectedGroup.Group, 5, 2);
         }
 
         #endregion
@@ -219,6 +305,8 @@ namespace KerbalKonstructs.UI2
         private void SetEditorMode(GroupEditorMode mode)
         {
             editorMode = mode;
+            // "Statics only" can't rotate: the move gizmo
+            UpdateMoveGizmo();
             // the static offset note appears / disappears
             Reload();
         }
@@ -612,7 +700,46 @@ namespace KerbalKonstructs.UI2
         public void UpdateMoveGizmo()
         {
             EditorGizmo.CloseGizmo();
-            EditorGizmo.SetupMoveGizmo(selectedGroup.gameObject, Quaternion.identity, OnMoveCallBack, WhenMovedCallBack);
+            SetupGroupGizmo();
+        }
+
+
+        /// <summary>
+        /// Move or rotate (the tool of the editor bar): a group turns around its up axis only; in "Statics only"
+        /// mode there is nothing to turn, it always gets the move gizmo
+        /// </summary>
+        private void SetupGroupGizmo()
+        {
+            bool canRotate = editorMode == GroupEditorMode.Group;
+            EditorGizmo.SetupGizmo(selectedGroup.gameObject, Quaternion.identity, OnMoveCallBack, WhenMovedCallBack,
+                canRotate ? (Callback<Quaternion>)OnRotateCallBack : null, canRotate ? (Callback<Quaternion>)OnRotatedCallBack : null, true,
+                delegate { if (IsOpen() && selectedGroup != null) { UpdateMoveGizmo(); } });
+        }
+
+
+        // the heading when the rotate gizmo's drag started
+        private bool rotating = false;
+        private float rotateStartAngle = 0f;
+
+
+        public void OnRotateCallBack(Quaternion rotation)
+        {
+            if (!rotating)
+            {
+                rotating = true;
+                rotateStartAngle = selectedGroup.RotationAngle;
+            }
+            float delta = EditorGizmo.AngleAround(rotation, selectedGroup.gameObject.transform.up);
+            selectedGroup.RotationAngle = (rotateStartAngle + delta + 720f) % 360f;
+            selectedGroup.Update();
+        }
+
+
+        public void OnRotatedCallBack(Quaternion rotation)
+        {
+            OnRotateCallBack(rotation);
+            rotating = false;
+            ApplySettings();
         }
 
 
@@ -623,6 +750,10 @@ namespace KerbalKonstructs.UI2
         {
             selectedGroup.Update();
             UpdateMoveGizmo();
+            if (history != null && IsOpen())
+            {
+                history.Poll();
+            }
         }
 
 
@@ -636,32 +767,208 @@ namespace KerbalKonstructs.UI2
                 return;
             }
 
+            bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+            bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+            if (ctrl && Input.GetKeyDown(KeyCode.Z))
+            {
+                if (shift)
+                {
+                    Redo();
+                }
+                else
+                {
+                    Undo();
+                }
+                return;
+            }
+            if (ctrl && Input.GetKeyDown(KeyCode.Y))
+            {
+                Redo();
+                return;
+            }
+
             if (Input.GetKey(KeyCode.W))
             {
-                SetTransform(Vector3.forward * increment);
+                SetTransform(Vector3.forward * Step);
             }
             if (Input.GetKey(KeyCode.S))
             {
-                SetTransform(Vector3.back * increment);
+                SetTransform(Vector3.back * Step);
             }
             if (Input.GetKey(KeyCode.D))
             {
-                SetTransform(Vector3.right * increment);
+                SetTransform(Vector3.right * Step);
             }
             if (Input.GetKey(KeyCode.A))
             {
-                SetTransform(Vector3.left * increment);
+                SetTransform(Vector3.left * Step);
+            }
+            if (Input.GetKey(KeyCode.E))
+            {
+                SetRotation(Step);
+            }
+            if (Input.GetKey(KeyCode.Q))
+            {
+                SetRotation(-Step);
             }
             if (Input.GetKey(KeyCode.PageUp))
             {
-                SetTransform(Vector3.up * increment);
+                ChangeAltitude(Step);
             }
             if (Input.GetKey(KeyCode.PageDown))
             {
-                SetTransform(Vector3.down * increment);
+                ChangeAltitude(-Step);
             }
         }
 
         #endregion
-    }
+    
+
+        #region Undo / redo, unsaved changes
+
+        /// <summary>
+        /// What the group editor changes: the group center's place, altitude and heading, and the offsets of its
+        /// statics ("Statics only" mode)
+        /// </summary>
+        private class GroupState
+        {
+            internal double latitude, longitude;
+            internal Vector3 radialPosition;
+            internal float radiusOffset, rotationAngle;
+            internal bool seaLevel;
+            internal StaticInstance[] children;
+            internal Vector3[] childPositions, childRelative;
+            internal float[] childRadius;
+            internal double[] childLatitude, childLongitude;
+
+            internal static GroupState Capture(GroupCenter group)
+            {
+                StaticInstance[] children = group.childInstances.ToArray();
+                GroupState state = new GroupState
+                {
+                    latitude = group.RefLatitude,
+                    longitude = group.RefLongitude,
+                    radialPosition = group.RadialPosition,
+                    radiusOffset = group.RadiusOffset,
+                    rotationAngle = group.RotationAngle,
+                    seaLevel = group.SeaLevelAsReference,
+                    children = children,
+                    childPositions = new Vector3[children.Length],
+                    childRelative = new Vector3[children.Length],
+                    childRadius = new float[children.Length],
+                    childLatitude = new double[children.Length],
+                    childLongitude = new double[children.Length]
+                };
+                for (int i = 0; i < children.Length; i++)
+                {
+                    StaticInstance child = children[i];
+                    state.childPositions[i] = (child.gameObject != null) ? child.transform.localPosition : child.RelativePosition;
+                    state.childRelative[i] = child.RelativePosition;
+                    state.childRadius[i] = child.RadiusOffset;
+                    state.childLatitude[i] = child.RefLatitude;
+                    state.childLongitude[i] = child.RefLongitude;
+                }
+                return state;
+            }
+
+            internal void Restore(GroupCenter group)
+            {
+                group.RefLatitude = latitude;
+                group.RefLongitude = longitude;
+                group.RadialPosition = radialPosition;
+                group.RadiusOffset = radiusOffset;
+                group.RotationAngle = rotationAngle;
+                group.SeaLevelAsReference = seaLevel;
+                for (int i = 0; i < children.Length; i++)
+                {
+                    StaticInstance child = children[i];
+                    if (child == null || child.gameObject == null)
+                    {
+                        continue;
+                    }
+                    child.RelativePosition = childRelative[i];
+                    child.RadiusOffset = childRadius[i];
+                    child.RefLatitude = childLatitude[i];
+                    child.RefLongitude = childLongitude[i];
+                    child.transform.localPosition = childPositions[i];
+                    child.Update();
+                }
+            }
+
+            internal static bool Same(GroupState a, GroupState b)
+            {
+                if (a.latitude != b.latitude || a.longitude != b.longitude || a.radiusOffset != b.radiusOffset
+                    || a.rotationAngle != b.rotationAngle || a.seaLevel != b.seaLevel || (a.radialPosition - b.radialPosition).sqrMagnitude > 1e-6f
+                    || a.childPositions.Length != b.childPositions.Length)
+                {
+                    return false;
+                }
+                return SameStatics(a, b);
+            }
+
+            internal static bool SameStatics(GroupState a, GroupState b)
+            {
+                if (a.childPositions.Length != b.childPositions.Length)
+                {
+                    return false;
+                }
+                for (int i = 0; i < a.childPositions.Length; i++)
+                {
+                    if (a.children[i] != b.children[i] || (a.childPositions[i] - b.childPositions[i]).sqrMagnitude > 1e-10f)
+                    {
+                        return false;
+                    }
+                }
+                return true;
+            }
+        }
+
+
+        private void Undo()
+        {
+            if (history != null && history.Undo())
+            {
+                MiscUtils.HUDMessage("Undo", 1, 2);
+            }
+        }
+
+
+        private void Redo()
+        {
+            if (history != null && history.Redo())
+            {
+                MiscUtils.HUDMessage("Redo", 1, 2);
+            }
+        }
+
+
+        /// <summary>
+        /// True when the group was changed since it was saved
+        /// </summary>
+        internal static bool HasUnsavedChanges(GroupCenter group)
+        {
+            return savedStates.IsDirty(group);
+        }
+
+
+        internal static int UnsavedCount => savedStates.DirtyCount;
+
+
+        internal static void MarkAllSaved()
+        {
+            savedStates.MarkAllSaved();
+        }
+
+
+        /// <summary>
+        /// True when the group's statics were moved ("Statics only") since the group was last saved
+        /// </summary>
+        private static bool StaticsChangedSinceSave(GroupCenter group)
+        {
+            GroupState saved;
+            return !savedStates.TryGetSaved(group, out saved) || !GroupState.SameStatics(saved, GroupState.Capture(group));
+        }
+
+        #endregion
+}
 }

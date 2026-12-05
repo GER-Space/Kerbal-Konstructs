@@ -13,6 +13,11 @@ namespace KerbalKonstructs.Core
 
         private Transform oldTarget;
 
+        // the camera looks at a pivot that follows the selection's position but not its rotation: turning a static
+        // (rotate gizmo, pitch / roll / yaw) would turn the camera with it, and the gizmo away from the mouse
+        private GameObject pivot = null;
+        private Transform followed = null;
+
         private float x = 0;
         private float y = 0;
         private float zoom = 10;
@@ -24,6 +29,7 @@ namespace KerbalKonstructs.Core
             if (cam)
             {
                 active = true;
+                Transform pivotTransform = CreatePivot(target.transform);
                 if (KerbalKonstructs.useLegacyCamera)
                 {
 
@@ -32,13 +38,13 @@ namespace KerbalKonstructs.Core
                     cam.DeactivateUpdate();
                     oldTarget = cam.transform.parent;
                     //cam.updateActive = false;
-                    cam.transform.parent = target.transform;
-                    cam.transform.position = target.transform.position;
+                    cam.transform.parent = pivotTransform;
+                    cam.transform.position = pivotTransform.position;
                 }
                 else
                 {
                     // new camera code
-                    cam.SetTargetTransform(target.transform);
+                    cam.SetTargetTransform(pivotTransform);
                 }
             }
             else
@@ -46,6 +52,55 @@ namespace KerbalKonstructs.Core
                 Log.UserError("FlightCamera doesn't exist!");
             }
         }
+
+        /// <summary>
+        /// The pivot at the target, upright (up from the planet) and facing the target's heading. A child of the
+        /// target's parent, so it moves with the floating origin and the group center like the target.
+        /// </summary>
+        private Transform CreatePivot(Transform target)
+        {
+            DestroyPivot();
+            followed = target;
+            pivot = new GameObject("KKCameraPivot");
+            if (target.parent != null)
+            {
+                pivot.transform.SetParent(target.parent, false);
+            }
+            pivot.transform.position = target.position;
+            Vector3 up = FlightGlobals.getUpAxis(target.position);
+            Vector3 forward = Vector3.ProjectOnPlane(target.forward, up);
+            if (forward.sqrMagnitude < 0.0001f)
+            {
+                forward = Vector3.ProjectOnPlane(target.up, up);
+            }
+            pivot.transform.rotation = (forward.sqrMagnitude < 0.0001f) ? Quaternion.FromToRotation(Vector3.up, up) : Quaternion.LookRotation(forward, up);
+            return pivot.transform;
+        }
+
+
+        private void DestroyPivot()
+        {
+            if (pivot != null)
+            {
+                Object.Destroy(pivot);
+            }
+            pivot = null;
+            followed = null;
+        }
+
+
+        /// <summary>
+        /// Every frame: the pivot follows the selection's position (it is moved by the editors and the gizmo)
+        /// </summary>
+        public void Follow()
+        {
+            if (!active || pivot == null || followed == null)
+            {
+                return;
+            }
+            pivot.transform.position = followed.position;
+        }
+
 
         public void disable()
         {
@@ -62,6 +117,7 @@ namespace KerbalKonstructs.Core
             {
                 cam.SetTargetVessel(FlightGlobals.ActiveVessel);
             }
+            DestroyPivot();
             active = false;
         }
 

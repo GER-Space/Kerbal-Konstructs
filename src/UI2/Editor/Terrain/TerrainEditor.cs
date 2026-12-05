@@ -57,6 +57,26 @@ namespace KerbalKonstructs.UI2
 
         internal float increment = 1f;
 
+        /// <summary>the step of the buttons: the increment, ×10 with Shift, ×0.1 with Ctrl</summary>
+        private float Step => increment * KKRows.StepMultiplier();
+
+        private static UIStyle undoStyle = null;
+        private static UIStyle redoStyle = null;
+
+        // the folded sections, kept for the session; opening one rebuilds the window in the next frame
+        private static bool showHeightMap = true;
+        private static bool showColorMap = true;
+        private static bool showOptions = false;
+        private bool reloadPending = false;
+
+        // undo / redo; the saved state of every decal edited in this session ("unsaved"); the state the terrain
+        // shows ("not applied")
+        private KKUndoHistory<DecalState> history = null;
+        private static readonly KKSavedStates<MapDecalInstance, DecalState> savedStates =
+            new KKSavedStates<MapDecalInstance, DecalState>(DecalState.Capture, DecalState.Same, delegate (MapDecalInstance decal) { return decal != null && decal.gameObject != null; });
+        private DecalState appliedState;
+        private bool hasAppliedState = false;
+
 
         private VectorRenderer upVR = new VectorRenderer();
         private VectorRenderer fwdVR = new VectorRenderer();
@@ -110,6 +130,8 @@ namespace KerbalKonstructs.UI2
             DismissDialog();
             selectedDecal = null;
             selectedDecalPrevious = null;
+            history = null;
+            hasAppliedState = false;
         }
 
 
@@ -145,6 +167,7 @@ namespace KerbalKonstructs.UI2
             KKWindowDrag.Attach(dialog);
             dialog.gameObject.GetChild("Title").SetActive(false);
             dialog.dialogToDisplay.OnUpdate += OnUpdate;
+            KKStyle.ApplyIconButtons(content);
             KKControls.ApplyControls(content);
             KKStyle.AttachTooltips(content);
         }
@@ -192,13 +215,49 @@ namespace KerbalKonstructs.UI2
             {
                 SetupSelection();
             }
+            if (reloadPending)
+            {
+                reloadPending = false;
+                Reload();
+                return;
+            }
 
             if (position == Vector3d.zero)
             {
                 position = selectedDecal.gameObject.transform.position;
                 Planetarium.fetch.CurrentMainBody.GetLatLonAlt(position, out latitude, out longitude, out altitude);
             }
+            if (history != null)
+            {
+                history.Poll();
+            }
+            CheckKeys();
             UpdateVectors();
+        }
+
+
+        private void CheckKeys()
+        {
+            if (KKEditorWindow.IsTyping() || !(Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)))
+            {
+                return;
+            }
+            bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+            if (Input.GetKeyDown(KeyCode.Z))
+            {
+                if (shift)
+                {
+                    Redo();
+                }
+                else
+                {
+                    Undo();
+                }
+            }
+            else if (Input.GetKeyDown(KeyCode.Y))
+            {
+                Redo();
+            }
         }
 
 
@@ -209,8 +268,17 @@ namespace KerbalKonstructs.UI2
             position = selectedDecal.gameObject.transform.position;
             Planetarium.fetch.CurrentMainBody.GetLatLonAlt(position, out latitude, out longitude, out altitude);
             body = selectedDecal.CelestialBody;
+            savedStates.Remember(selectedDecal);
+            appliedState = DecalState.Capture(selectedDecal);
+            hasAppliedState = true;
+            MapDecalInstance decal = selectedDecal;
+            history = new KKUndoHistory<DecalState>(
+                delegate { return DecalState.Capture(decal); },
+                delegate (DecalState state) { RestoreState(decal, state); },
+                DecalState.Same);
+            history.Reset();
             SetupVectors();
-            EditorGizmo.SetupMoveGizmo(selectedDecal.gameObject, Quaternion.identity, OnMoveCallBack, WhenMovedCallBack);
+            SetupDecalGizmo();
             if (!KerbalKonstructs.camControl.active)
             {
                 KerbalKonstructs.camControl.enable(selectedDecal.gameObject);
@@ -224,6 +292,12 @@ namespace KerbalKonstructs.UI2
 
         private void CreateContent()
         {
+            if (undoStyle == null)
+            {
+                undoStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instanceUndo");
+                redoStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instanceRedo");
+            }
+
             content.Add(new DialogGUIHorizontalLayout(
                 new DialogGUILabel("-KK-", KKStyle.windowTitle),
                 new DialogGUIFlexibleSpace(),
@@ -232,157 +306,196 @@ namespace KerbalKonstructs.UI2
                 new DialogGUIButton("X", delegate { Close(); }, 21f, 21.0f, true, KKStyle.DeadButtonRed)
                 ));
 
-            // name
-            content.Add(new DialogGUIHorizontalLayout(
+            // name, state, undo and redo
+            DialogGUIButton undoButton = IconOrTextButton(undoStyle, "Undo", "Undo the last change (Ctrl+Z); press Apply to change the terrain", Undo);
+            DialogGUIButton redoButton = IconOrTextButton(redoStyle, "Redo", "Redo (Ctrl+Y)", Redo);
+            KKControls.DimWhen(undoButton, delegate { return history == null || !history.CanUndo; });
+            KKControls.DimWhen(redoButton, delegate { return history == null || !history.CanRedo; });
+            content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
                 new DialogGUILabel("Name:", KKStyle.whiteLabel),
+                KKRows.TextField(delegate { return selectedDecal.Name; }, delegate (string s) { selectedDecal.Name = s; }, 60, 170f),
                 new DialogGUIFlexibleSpace(),
-                TextField(delegate { return selectedDecal.Name; }, delegate (string s) { selectedDecal.Name = s; }, 60, 240f)
-                ));
-
-            // increment
-            content.Add(new DialogGUIHorizontalLayout(
-                new DialogGUILabel("Increment:", KKStyle.whiteLabel),
-                new DialogGUIFlexibleSpace(),
-                TextField(delegate { return increment.ToString(); }, delegate (string s) { float value; if (MiscUtils.TryParseFloat(s, out value)) { increment = value; } }, 10, numberWidth)
+                undoButton, redoButton
                 ));
             content.Add(new DialogGUIHorizontalLayout(
-                IncrementButton(0.01f), IncrementButton(0.1f), IncrementButton(1f), IncrementButton(10f), IncrementButton(100f), IncrementButton(250f)
+                new DialogGUIFlexibleSpace(),
+                new DialogGUILabel(StateText, KKStyle.goldLabel)
                 ));
 
-            Separator();
-
-            // reference system and position
+            // step and reference
+            content.Add(KKRows.StepSizeRow(delegate { return increment; }, delegate (float value) { increment = value; }, 0.1f, 1f, 10f, 100f, 250f));
             DialogGUIButton referenceSwitch = KKControls.Switch(delegate { return referenceSystem == Space.Self; }, SetModelReference);
             referenceSwitch.tooltipText = "Off: move along north / east (world). On: move along the decal's own axes (model).";
             content.Add(new DialogGUIHorizontalLayout(
-                new DialogGUILabel(delegate { return "Reference system: " + ((referenceSystem == Space.Self) ? "Model" : "World"); }, KKStyle.whiteLabel),
+                new DialogGUILabel(delegate { return "Reference: " + ((referenceSystem == Space.Self) ? "decal axes" : "north / east"); }, KKStyle.whiteLabel),
                 new DialogGUIFlexibleSpace(),
                 referenceSwitch
                 ));
 
+            Separator();
+
+            // position
             if (referenceSystem == Space.Self)
             {
-                content.Add(MoveRow("Back / Forward:", delegate { SetTransform(Vector3.back * increment); }, delegate { SetTransform(Vector3.forward * increment); }));
-                content.Add(MoveRow("Left / Right:", delegate { SetTransform(Vector3.left * increment); }, delegate { SetTransform(Vector3.right * increment); }));
-                content.Add(MoveRow("Down / Up:", delegate { SetTransform(Vector3.down * increment); }, delegate { SetTransform(Vector3.up * increment); }));
+                content.Add(KKRows.StepMoveRow("Back / Fwd (m):", delegate { SetTransform(Vector3.back * Step); }, delegate { SetTransform(Vector3.forward * Step); }, "Move back / forward"));
+                content.Add(KKRows.StepMoveRow("Left / Right (m):", delegate { SetTransform(Vector3.left * Step); }, delegate { SetTransform(Vector3.right * Step); }, "Move left / right"));
             }
             else
             {
-                content.Add(MoveRow("West / East:", delegate { Setlatlng(0d, -increment); }, delegate { Setlatlng(0d, increment); }));
-                content.Add(MoveRow("South / North:", delegate { Setlatlng(-increment, 0d); }, delegate { Setlatlng(increment, 0d); }));
+                content.Add(KKRows.StepMoveRow("West / East (m):", delegate { Setlatlng(0d, -Step); }, delegate { Setlatlng(0d, Step); }, "Move west / east"));
+                content.Add(KKRows.StepMoveRow("South / North (m):", delegate { Setlatlng(-Step, 0d); }, delegate { Setlatlng(Step, 0d); }, "Move south / north"));
             }
-
             content.Add(new DialogGUIHorizontalLayout(
-                new DialogGUILabel("Lat", KKStyle.whiteLabel),
-                TextField(delegate { return latitude.ToString("#0.0000000"); }, SetLatitude, 12, 110f),
+                new DialogGUILabel("Lat (°)", KKStyle.whiteLabel),
+                KKRows.TextField(delegate { return latitude.ToString("#0.0000000"); }, SetLatitude, 12, 105f),
                 new DialogGUIFlexibleSpace(),
-                new DialogGUILabel("Lon", KKStyle.whiteLabel),
-                TextField(delegate { return longitude.ToString("#0.0000000"); }, SetLongitude, 12, 110f)
+                new DialogGUILabel("Lon (°)", KKStyle.whiteLabel),
+                KKRows.TextField(delegate { return longitude.ToString("#0.0000000"); }, SetLongitude, 12, 105f)
                 ));
-
-            Separator();
-
-            // heading, order, radius
-            content.Add(NumberRow("Heading:",
-                delegate { return selectedDecal.Angle.ToString(); },
-                delegate (string s) { float value; if (MiscUtils.TryParseFloat(s, out value) && value != selectedDecal.Angle) { SetRotation(value - selectedDecal.Angle); } },
-                delegate { SetRotation(-increment); },
-                delegate { SetRotation(increment); }));
-
-            content.Add(NumberRow("Placement order:",
-                delegate { return selectedDecal.Order.ToString(); },
-                delegate (string s) { int value; if (int.TryParse(s, out value)) { selectedDecal.Order = Math.Max(100000, value); } },
-                delegate { selectedDecal.Order = Math.Max(100000, selectedDecal.Order - 1); },
-                delegate { selectedDecal.Order += 1; }));
-
-            content.Add(NumberRow("Radius:",
-                delegate { return selectedDecal.Radius.ToString(); },
-                delegate (string s) { double value; if (TryParseDouble(s, out value)) { selectedDecal.Radius = value; } },
-                delegate { selectedDecal.Radius = Math.Max(1, selectedDecal.Radius - increment); },
-                delegate { selectedDecal.Radius += increment; }));
-
-            Separator();
 
             // altitude
-            DialogGUIButton snapButton = new DialogGUIButton("Snap Surface", SnapToSurface, 110f, itemHeight, false);
+            DialogGUIButton snapButton = new DialogGUIButton("To Terrain", SnapToSurface, 80f, itemHeight, false);
             snapButton.tooltipText = "Put the decal 1 m above the terrain at its position";
-            content.Add(new DialogGUIHorizontalLayout(
-                new DialogGUILabel("Use absolute altitude:", KKStyle.whiteLabel),
-                new DialogGUIFlexibleSpace(),
+            DialogGUIButton centerButton = new DialogGUIButton("To Center", MoveToGroupCenter, 80f, itemHeight, false);
+            centerButton.tooltipText = "Move the decal to its group center, 1 m above the terrain";
+            content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
+                new DialogGUILabel("Absolute altitude:", KKStyle.whiteLabel),
                 SwitchFor(delegate { return selectedDecal.UseAbsolut; }, delegate (bool value) { selectedDecal.UseAbsolut = value; }),
-                snapButton
-                ));
-
-            DialogGUIButton centerButton = new DialogGUIButton("Move to Group Center", MoveToGroupCenter, 170f, itemHeight, false);
-            centerButton.tooltipText = "Move the decal to its group center, 1 m above the terrain (press Apply to change the terrain)";
-            content.Add(new DialogGUIHorizontalLayout(new DialogGUIFlexibleSpace(), centerButton));
-
-            content.Add(NumberRow("Absolute offset:",
-                delegate { return selectedDecal.AbsolutOffset.ToString(); },
-                delegate (string s) { float value; if (MiscUtils.TryParseFloat(s, out value)) { selectedDecal.AbsolutOffset = value; } },
-                delegate { SetTransform(Vector3.down * increment); },
-                delegate { SetTransform(Vector3.up * increment); }));
-
-            Separator();
-
-            // height map
-            content.Add(new DialogGUIHorizontalLayout(
-                new DialogGUIButton("Height Map", delegate { MapSelector.Toggle(MapSelector.MapType.Height); }, 100f, itemHeight, false),
-                new DialogGUILabel(delegate { return selectedDecal.HeightMapName; }, KKStyle.goldLabel)
-                ));
-
-            content.Add(NumberRow("Height deformity:",
-                delegate { return selectedDecal.HeightMapDeformity.ToString(); },
-                delegate (string s) { double value; if (TryParseDouble(s, out value)) { selectedDecal.HeightMapDeformity = value; } },
-                delegate { selectedDecal.HeightMapDeformity -= increment; },
-                delegate { selectedDecal.HeightMapDeformity += increment; }));
-
-            content.Add(NumberRow("Smooth height:",
-                delegate { return selectedDecal.SmoothHeight.ToString(); },
-                delegate (string s) { float value; if (MiscUtils.TryParseFloat(s, out value)) { selectedDecal.SmoothHeight = value; } },
-                delegate { selectedDecal.SmoothHeight = Math.Max(0, selectedDecal.SmoothHeight - increment); },
-                delegate { selectedDecal.SmoothHeight += increment; }));
-
-            // color map
-            content.Add(new DialogGUIHorizontalLayout(
-                new DialogGUIButton("Color Map", delegate { MapSelector.Toggle(MapSelector.MapType.Color); }, 100f, itemHeight, false),
-                new DialogGUILabel(delegate { return selectedDecal.ColorMapName; }, KKStyle.goldLabel)
-                ));
-
-            content.Add(NumberRow("Smooth color:",
-                delegate { return selectedDecal.SmoothColor.ToString(); },
-                delegate (string s) { float value; if (MiscUtils.TryParseFloat(s, out value)) { selectedDecal.SmoothColor = value; } },
-                delegate { selectedDecal.SmoothColor = Math.Max(0, selectedDecal.SmoothColor - increment); },
-                delegate { selectedDecal.SmoothColor += increment; }));
-
-            Separator();
-
-            // options
-            content.Add(SwitchRow("Remove scatter objects (trees / rocks):", delegate { return selectedDecal.RemoveScatter; }, delegate (bool value) { selectedDecal.RemoveScatter = value; }));
-            content.Add(SwitchRow("Use alpha height smoothing:", delegate { return selectedDecal.UseAlphaHeightSmoothing; }, delegate (bool value) { selectedDecal.UseAlphaHeightSmoothing = value; }));
-            content.Add(SwitchRow("Cull black:", delegate { return selectedDecal.CullBlack; }, delegate (bool value) { selectedDecal.CullBlack = value; }));
-
-            Separator();
-
-            // like "Group" in the instance editor: a button that opens the group selector
-            DialogGUIButton groupButton = new DialogGUIButton(delegate { return selectedDecal.Group; }, SelectGroup, delegate { return !GroupSelectorUI.instance.IsOpen(); }, 185f, itemHeight, false);
-            groupButton.tooltipText = "Choose the group of this map decal";
-            content.Add(new DialogGUIHorizontalLayout(
-                new DialogGUILabel("Group:", KKStyle.whiteLabel),
                 new DialogGUIFlexibleSpace(),
-                groupButton
+                centerButton, snapButton
                 ));
+            content.Add(KKRows.StepRow("Altitude (m):",
+                delegate { return selectedDecal.AbsolutOffset.ToString(CultureInfo.InvariantCulture); },
+                delegate (string s) { float value; if (MiscUtils.TryParseFloat(s, out value)) { selectedDecal.AbsolutOffset = value; } },
+                delegate { SetTransform(Vector3.down * Step); },
+                delegate { SetTransform(Vector3.up * Step); },
+                "Lower / raise the decal"));
 
+            // heading, size
+            content.Add(KKRows.StepRow("Heading (°):",
+                delegate { return selectedDecal.Angle.ToString(CultureInfo.InvariantCulture); },
+                delegate (string s) { float value; if (MiscUtils.TryParseFloat(s, out value) && value != selectedDecal.Angle) { SetRotation(value - selectedDecal.Angle); } },
+                delegate { SetRotation(-Step); },
+                delegate { SetRotation(Step); },
+                "Turn the decal"));
+            content.Add(KKRows.StepRow("Radius (m):",
+                delegate { return selectedDecal.Radius.ToString(CultureInfo.InvariantCulture); },
+                delegate (string s) { double value; if (TryParseDouble(s, out value)) { selectedDecal.Radius = Math.Max(1, value); } },
+                delegate { selectedDecal.Radius = Math.Max(1, selectedDecal.Radius - Step); },
+                delegate { selectedDecal.Radius += Step; },
+                "Make the decal smaller / larger"));
+
+            // the maps
             Separator();
+            content.Add(KKRows.SectionHeader("Height map", delegate { return showHeightMap; }, delegate { showHeightMap = !showHeightMap; reloadPending = true; },
+                delegate { return selectedDecal.HeightMapName; }));
+            if (showHeightMap)
+            {
+                DialogGUIButton heightMapButton = new DialogGUIButton(delegate { return selectedDecal.HeightMapName; }, delegate { MapSelector.Toggle(MapSelector.MapType.Height); }, 185f, itemHeight, false);
+                heightMapButton.tooltipText = "Choose the height map";
+                content.Add(new DialogGUIHorizontalLayout(new DialogGUILabel("Map:", KKStyle.whiteLabel), new DialogGUIFlexibleSpace(), heightMapButton));
+                content.Add(KKRows.StepRow("Deformity (m):",
+                    delegate { return selectedDecal.HeightMapDeformity.ToString(CultureInfo.InvariantCulture); },
+                    delegate (string s) { double value; if (TryParseDouble(s, out value)) { selectedDecal.HeightMapDeformity = value; } },
+                    delegate { selectedDecal.HeightMapDeformity -= Step; },
+                    delegate { selectedDecal.HeightMapDeformity += Step; },
+                    "How high white is above black"));
+                content.Add(KKRows.StepRow("Smoothing:",
+                    delegate { return selectedDecal.SmoothHeight.ToString(CultureInfo.InvariantCulture); },
+                    delegate (string s) { float value; if (MiscUtils.TryParseFloat(s, out value)) { selectedDecal.SmoothHeight = Math.Max(0, value); } },
+                    delegate { selectedDecal.SmoothHeight = Math.Max(0, selectedDecal.SmoothHeight - Step); },
+                    delegate { selectedDecal.SmoothHeight += Step; },
+                    "Blend the height into the terrain at the edge"));
+            }
 
+            content.Add(KKRows.SectionHeader("Color map", delegate { return showColorMap; }, delegate { showColorMap = !showColorMap; reloadPending = true; },
+                delegate { return selectedDecal.ColorMapName; }));
+            if (showColorMap)
+            {
+                DialogGUIButton colorMapButton = new DialogGUIButton(delegate { return selectedDecal.ColorMapName; }, delegate { MapSelector.Toggle(MapSelector.MapType.Color); }, 185f, itemHeight, false);
+                colorMapButton.tooltipText = "Choose the color map";
+                content.Add(new DialogGUIHorizontalLayout(new DialogGUILabel("Map:", KKStyle.whiteLabel), new DialogGUIFlexibleSpace(), colorMapButton));
+                content.Add(KKRows.StepRow("Smoothing:",
+                    delegate { return selectedDecal.SmoothColor.ToString(CultureInfo.InvariantCulture); },
+                    delegate (string s) { float value; if (MiscUtils.TryParseFloat(s, out value)) { selectedDecal.SmoothColor = Math.Max(0, value); } },
+                    delegate { selectedDecal.SmoothColor = Math.Max(0, selectedDecal.SmoothColor - Step); },
+                    delegate { selectedDecal.SmoothColor += Step; },
+                    "Blend the color into the terrain at the edge"));
+            }
+
+            content.Add(KKRows.SectionHeader("Options", delegate { return showOptions; }, delegate { showOptions = !showOptions; reloadPending = true; },
+                delegate { return selectedDecal.Group + ", order " + selectedDecal.Order; }));
+            if (showOptions)
+            {
+                content.Add(KKRows.StepRow("Placement order:",
+                    delegate { return selectedDecal.Order.ToString(); },
+                    delegate (string s) { int value; if (int.TryParse(s, out value)) { selectedDecal.Order = Math.Max(100000, value); } },
+                    delegate { selectedDecal.Order = Math.Max(100000, selectedDecal.Order - 1); },
+                    delegate { selectedDecal.Order += 1; },
+                    "Decals with a higher order are placed later (on top)"));
+                content.Add(SwitchRow("Remove trees and rocks:", delegate { return selectedDecal.RemoveScatter; }, delegate (bool value) { selectedDecal.RemoveScatter = value; }));
+                content.Add(SwitchRow("Alpha height smoothing:", delegate { return selectedDecal.UseAlphaHeightSmoothing; }, delegate (bool value) { selectedDecal.UseAlphaHeightSmoothing = value; }));
+                content.Add(SwitchRow("Cull black:", delegate { return selectedDecal.CullBlack; }, delegate (bool value) { selectedDecal.CullBlack = value; }));
+                DialogGUIButton groupButton = new DialogGUIButton(delegate { return selectedDecal.Group; }, SelectGroup, delegate { return !GroupSelectorUI.instance.IsOpen(); }, 185f, itemHeight, false);
+                groupButton.tooltipText = "Choose the group of this map decal";
+                content.Add(new DialogGUIHorizontalLayout(new DialogGUILabel("Group:", KKStyle.whiteLabel), new DialogGUIFlexibleSpace(), groupButton));
+            }
+
+            // apply, save; deleting asks first and sits apart
+            Separator();
             DialogGUIButton applyButton = new DialogGUIButton("Apply", Apply, 90f, itemHeight, false);
-            applyButton.tooltipText = "Apply the changes to the terrain (not saved to disk)";
+            applyButton.tooltipText = "Change the terrain with the current settings (not saved to disk)";
             DialogGUIButton saveButton = new DialogGUIButton("Save", Save, 90f, itemHeight, false);
             saveButton.tooltipText = "Apply the changes and save the map decal's config file";
-            DialogGUIButton deselectButton = new DialogGUIButton("Deselect", Deselect, 120f, itemHeight, false);
-            deselectButton.tooltipText = "Close the editor; changes that were not saved are not written to disk";
-            content.Add(new DialogGUIHorizontalLayout(applyButton, saveButton, new DialogGUIFlexibleSpace(), deselectButton));
-            content.Add(new DialogGUIHorizontalLayout(new DialogGUIFlexibleSpace(), new DialogGUIButton("Delete Instance", DeleteInstance, 120f, itemHeight, false)));
+            DialogGUIButton closeButton = new DialogGUIButton("Close", Deselect, 90f, itemHeight, false);
+            closeButton.tooltipText = "Close the editor; changes that were not saved are not written to disk";
+            content.Add(new DialogGUIHorizontalLayout(applyButton, saveButton, new DialogGUIFlexibleSpace(), closeButton));
+            content.Add(new DialogGUISpace(10f));
+            DialogGUIButton deleteButton = new DialogGUIButton("Delete", ConfirmDelete, 90f, itemHeight, false);
+            deleteButton.tooltipText = "Delete this map decal (asks first)";
+            content.Add(new DialogGUIHorizontalLayout(new DialogGUIFlexibleSpace(), deleteButton));
+        }
+
+
+        private static DialogGUIButton IconOrTextButton(UIStyle style, string text, string tooltip, Callback action)
+        {
+            DialogGUIButton button = (style != null) ? KKStyle.IconButton(style, action, 32f, 32f) : new DialogGUIButton(text, action, 50f, itemHeight, false);
+            button.tooltipText = tooltip;
+            return button;
+        }
+
+
+        /// <summary>
+        /// "not applied" when the terrain doesn't show the settings yet, "unsaved" when they differ from the file
+        /// </summary>
+        private string StateText()
+        {
+            if (selectedDecal == null)
+            {
+                return "";
+            }
+            bool notApplied = hasAppliedState && !DecalState.SameShape(DecalState.Capture(selectedDecal), appliedState);
+            bool unsaved = savedStates.IsDirty(selectedDecal);
+            if (notApplied && unsaved)
+            {
+                return "not applied, unsaved";
+            }
+            return notApplied ? "not applied (press Apply)" : (unsaved ? "unsaved" : "");
+        }
+
+
+        private void ConfirmDelete()
+        {
+            if (selectedDecal == null)
+            {
+                return;
+            }
+            PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new MultiOptionDialog("KKConfirmDeleteDecal", "Delete the map decal " + selectedDecal.Name + "?",
+                    "Delete map decal", HighLogic.UISkin,
+                    new DialogGUIButton("Delete", DeleteInstance, true),
+                    new DialogGUIButton("Cancel", delegate { }, true)),
+                false, HighLogic.UISkin);
         }
 
 
@@ -399,42 +512,10 @@ namespace KerbalKonstructs.UI2
         }
 
 
-        private DialogGUIButton IncrementButton(float value)
-        {
-            DialogGUIButton button = new DialogGUIButton(value.ToString(), delegate { increment = value; }, delegate { return increment != value; }, 50f, 20f, false);
-            button.tooltipText = "Set the increment to " + value;
-            return button;
-        }
 
 
-        /// <summary>
-        /// &lt;&lt; (hold) and &lt; move one way, &gt; and &gt;&gt; (hold) the other way
-        /// </summary>
-        private DialogGUIBase MoveRow(string label, Callback decrease, Callback increase)
-        {
-            return new DialogGUIHorizontalLayout(
-                new DialogGUILabel(label, KKStyle.whiteLabel),
-                new DialogGUIFlexibleSpace(),
-                KKControls.RepeatButton("<<", decrease, smallButton, itemHeight),
-                new DialogGUIButton("<", decrease, smallButton, itemHeight, false),
-                new DialogGUIButton(">", increase, smallButton, itemHeight, false),
-                KKControls.RepeatButton(">>", increase, smallButton, itemHeight)
-                );
-        }
 
 
-        private DialogGUIBase NumberRow(string label, Func<string> getValue, Action<string> setValue, Callback decrease, Callback increase)
-        {
-            return new DialogGUIHorizontalLayout(
-                new DialogGUILabel(label, KKStyle.whiteLabel),
-                new DialogGUIFlexibleSpace(),
-                TextField(getValue, setValue, 25, numberWidth),
-                KKControls.RepeatButton("<<", decrease, smallButton, itemHeight),
-                new DialogGUIButton("<", decrease, smallButton, itemHeight, false),
-                new DialogGUIButton(">", increase, smallButton, itemHeight, false),
-                KKControls.RepeatButton(">>", increase, smallButton, itemHeight)
-                );
-        }
 
 
         private DialogGUIButton SwitchFor(Func<bool> getValue, Action<bool> setValue)
@@ -583,6 +664,8 @@ namespace KerbalKonstructs.UI2
         private void Apply()
         {
             ApplySettings();
+            appliedState = DecalState.Capture(selectedDecal);
+            hasAppliedState = true;
             MiscUtils.HUDMessage("Applied the changes to the terrain.", 10, 2);
         }
 
@@ -590,13 +673,19 @@ namespace KerbalKonstructs.UI2
         private void Save()
         {
             SaveSettings();
+            appliedState = DecalState.Capture(selectedDecal);
+            hasAppliedState = true;
+            savedStates.MarkSaved(selectedDecal);
             MiscUtils.HUDMessage("Saved " + selectedDecal.configPath, 10, 2);
         }
 
 
         private void Deselect()
         {
-            MiscUtils.HUDMessage("discarding changes", 10, 2);
+            if (savedStates.IsDirty(selectedDecal))
+            {
+                MiscUtils.HUDMessage("The map decal has unsaved changes (Save all in the editor bar saves them)", 10, 2);
+            }
             Close();
         }
 
@@ -948,10 +1037,45 @@ namespace KerbalKonstructs.UI2
 
         }
 
+        /// <summary>
+        /// Move or rotate (the tool of the editor bar): a decal turns around its up axis only (its heading)
+        /// </summary>
+        private void SetupDecalGizmo()
+        {
+            EditorGizmo.SetupGizmo(selectedDecal.gameObject, Quaternion.identity, OnMoveCallBack, WhenMovedCallBack, OnRotateCallBack, OnRotatedCallBack, true,
+                delegate { if (IsOpen() && selectedDecal != null) { UpdateMoveGizmo(); } });
+        }
+
+
+        // the heading when the rotate gizmo's drag started
+        private bool rotating = false;
+        private float rotateStartAngle = 0f;
+
+
+        internal void OnRotateCallBack(Quaternion rotation)
+        {
+            if (!rotating)
+            {
+                rotating = true;
+                rotateStartAngle = selectedDecal.Angle;
+            }
+            float delta = EditorGizmo.AngleAround(rotation, selectedDecal.gameObject.transform.up);
+            selectedDecal.Angle = (rotateStartAngle + delta + 720f) % 360f;
+        }
+
+
+        internal void OnRotatedCallBack(Quaternion rotation)
+        {
+            OnRotateCallBack(rotation);
+            rotating = false;
+            MiscUtils.HUDMessage("Press Apply to turn the decal on the terrain", 3, 2);
+        }
+
+
         internal void UpdateMoveGizmo()
         {
             EditorGizmo.CloseGizmo();
-            EditorGizmo.SetupMoveGizmo(selectedDecal.gameObject, Quaternion.identity, OnMoveCallBack, WhenMovedCallBack);
+            SetupDecalGizmo();
         }
 
 
@@ -987,5 +1111,130 @@ namespace KerbalKonstructs.UI2
         }
 
         #endregion
-    }
+    
+
+        #region Undo / redo, unsaved changes
+
+        /// <summary>
+        /// The settings of a map decal that the editor changes
+        /// </summary>
+        private class DecalState
+        {
+            internal string name, group, heightMap, colorMap;
+            internal double latitude, longitude, altitude, radius, deformity;
+            internal float absolutOffset, angle, smoothHeight, smoothColor;
+            internal int order;
+            internal bool useAbsolut, removeScatter, alphaSmoothing, cullBlack;
+
+            internal static DecalState Capture(MapDecalInstance decal)
+            {
+                double lat = decal.Latitude, lon = decal.Longitude, alt = decal.AbsolutOffset;
+                if (decal.mapDecal != null)
+                {
+                    decal.CelestialBody.GetLatLonAlt(decal.mapDecal.transform.position, out lat, out lon, out alt);
+                }
+                return new DecalState
+                {
+                    name = decal.Name,
+                    group = decal.Group,
+                    heightMap = decal.HeightMapName,
+                    colorMap = decal.ColorMapName,
+                    latitude = lat,
+                    longitude = lon,
+                    altitude = alt,
+                    radius = decal.Radius,
+                    deformity = decal.HeightMapDeformity,
+                    absolutOffset = decal.AbsolutOffset,
+                    angle = decal.Angle,
+                    smoothHeight = decal.SmoothHeight,
+                    smoothColor = decal.SmoothColor,
+                    order = decal.Order,
+                    useAbsolut = decal.UseAbsolut,
+                    removeScatter = decal.RemoveScatter,
+                    alphaSmoothing = decal.UseAlphaHeightSmoothing,
+                    cullBlack = decal.CullBlack
+                };
+            }
+
+            internal static bool Same(DecalState a, DecalState b)
+            {
+                return SameShape(a, b) && a.name == b.name && a.group == b.group;
+            }
+
+            /// <summary>
+            /// The same terrain: everything but the name and the group
+            /// </summary>
+            internal static bool SameShape(DecalState a, DecalState b)
+            {
+                return a.heightMap == b.heightMap && a.colorMap == b.colorMap
+                    && Math.Abs(a.latitude - b.latitude) < 1e-8 && Math.Abs(a.longitude - b.longitude) < 1e-8 && Math.Abs(a.altitude - b.altitude) < 1e-3
+                    && a.radius == b.radius && a.deformity == b.deformity && a.absolutOffset == b.absolutOffset
+                    && a.angle == b.angle && a.smoothHeight == b.smoothHeight && a.smoothColor == b.smoothColor
+                    && a.order == b.order && a.useAbsolut == b.useAbsolut && a.removeScatter == b.removeScatter
+                    && a.alphaSmoothing == b.alphaSmoothing && a.cullBlack == b.cullBlack;
+            }
+        }
+
+
+        private void RestoreState(MapDecalInstance decal, DecalState state)
+        {
+            decal.Name = state.name;
+            decal.Group = state.group;
+            decal.HeightMapName = state.heightMap;
+            decal.ColorMapName = state.colorMap;
+            decal.Radius = state.radius;
+            decal.HeightMapDeformity = state.deformity;
+            decal.AbsolutOffset = state.absolutOffset;
+            decal.Angle = state.angle;
+            decal.SmoothHeight = state.smoothHeight;
+            decal.SmoothColor = state.smoothColor;
+            decal.Order = state.order;
+            decal.UseAbsolut = state.useAbsolut;
+            decal.RemoveScatter = state.removeScatter;
+            decal.UseAlphaHeightSmoothing = state.alphaSmoothing;
+            decal.CullBlack = state.cullBlack;
+            if (decal == selectedDecal)
+            {
+                latitude = state.latitude;
+                longitude = state.longitude;
+                altitude = state.altitude;
+                MoveToLatLon();
+            }
+        }
+
+
+        private void Undo()
+        {
+            if (history != null && history.Undo())
+            {
+                MiscUtils.HUDMessage("Undo: press Apply to change the terrain", 2, 2);
+            }
+        }
+
+
+        private void Redo()
+        {
+            if (history != null && history.Redo())
+            {
+                MiscUtils.HUDMessage("Redo: press Apply to change the terrain", 2, 2);
+            }
+        }
+
+
+        internal static bool HasUnsavedChanges(MapDecalInstance decal)
+        {
+            return savedStates.IsDirty(decal);
+        }
+
+
+        internal static int UnsavedCount => savedStates.DirtyCount;
+
+
+        internal static void MarkAllSaved()
+        {
+            savedStates.MarkAllSaved();
+        }
+
+        #endregion
+}
 }

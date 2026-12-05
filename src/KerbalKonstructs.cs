@@ -776,6 +776,11 @@ namespace KerbalKonstructs
 
                 GroupEditor.instance.CheckEditorKeys();
 
+                CareerEditor.instance.CheckEditorKeys();
+
+                // the gizmo tools of the editor bar (move, rotate, angle snap) with the VAB / SPH keys
+                EditorModeSelector.CheckToolKeys();
+
 
                 // KK's own shortcuts don't act while typing into a text field either
                 bool typing = KKEditorWindow.IsTyping();
@@ -796,6 +801,9 @@ namespace KerbalKonstructs
                 //{
                 //    API.SpawnObject("KKflagDemo");
                 //}
+
+                // the camera pivot follows the selection (not its rotation)
+                camControl.Follow();
 
                 if (useLegacyCamera && camControl.active)
                 {
@@ -1338,6 +1346,11 @@ namespace KerbalKonstructs
             deletedInstances.Clear();
 
             ConfigParser.SaveAllMapDecals();
+
+            // the editors' "unsaved" marks
+            UI2.InstanceEditor.MarkAllSaved();
+            UI2.GroupEditor.MarkAllSaved();
+            UI2.TerrainEditor.MarkAllSaved();
         }
 
         internal void SaveGroupCenters()

@@ -41,13 +41,28 @@ namespace KerbalKonstructs.UI2
 
         private float increment = 1f;
 
+        /// <summary>the step of the buttons and keys: the increment, ×10 with Shift, ×0.1 with Ctrl</summary>
+        private float Step => increment * StepMultiplier();
+
+        private static UIStyle undoStyle = null;
+        private static UIStyle redoStyle = null;
+
+        // undo / redo of the position and rotation
+        private struct PlaceState
+        {
+            internal Vector3 position;
+            internal Vector3 rotation;
+        }
+        private KKUndoHistory<PlaceState> history = null;
+
         private VectorRenderer upVR = new VectorRenderer();
         private VectorRenderer fwdVR = new VectorRenderer();
         private VectorRenderer rightVR = new VectorRenderer();
 
         private static Space referenceSystem = Space.Self;
 
-        private static Vector3 startPosition = Vector3.zero;
+        // where the static was spawned, as latitude, longitude and altitude (a world position moves with the floating origin)
+        private static double startLatitude, startLongitude, startAltitude;
         private static bool wasInRange = true;
 
         internal static float maxEditorRange = 250;
@@ -111,6 +126,16 @@ namespace KerbalKonstructs.UI2
                 selectedObjectPrevious = selectedInstance;
                 SetupVectors();
                 SetupGizmo();
+                StaticInstance instance = selectedInstance;
+                history = new KKUndoHistory<PlaceState>(
+                    delegate { return new PlaceState { position = instance.transform.localPosition, rotation = instance.transform.localEulerAngles }; },
+                    delegate (PlaceState state) { instance.transform.localPosition = state.position; instance.transform.localEulerAngles = state.rotation; ApplySettings(); },
+                    delegate (PlaceState a, PlaceState b) { return (a.position - b.position).sqrMagnitude < 1e-10f && Quaternion.Angle(Quaternion.Euler(a.rotation), Quaternion.Euler(b.rotation)) < 0.0001f; });
+                history.Reset();
+            }
+            if (history != null)
+            {
+                history.Poll();
             }
 
             bool inRange = isInRange;
@@ -156,64 +181,96 @@ namespace KerbalKonstructs.UI2
 
         protected override void CreateContent()
         {
-            content.Add(new DialogGUIHorizontalLayout(
+            if (undoStyle == null)
+            {
+                undoStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instanceUndo");
+                redoStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instanceRedo");
+            }
+
+            // the static, undo and redo
+            DialogGUIButton undoButton = IconOrTextButton(undoStyle, "Undo", "Undo the last move or turn (Ctrl+Z)", Undo);
+            DialogGUIButton redoButton = IconOrTextButton(redoStyle, "Redo", "Redo (Ctrl+Y)", Redo);
+            KKControls.DimWhen(undoButton, delegate { return history == null || !history.CanUndo; });
+            KKControls.DimWhen(redoButton, delegate { return history == null || !history.CanRedo; });
+            content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
+                GoldLabel(delegate { return (selectedInstance == null) ? "" : selectedInstance.model.title; }),
                 new DialogGUIFlexibleSpace(),
-                GoldLabel(delegate
+                undoButton, redoButton
+                ));
+
+            // how far it may still go
+            content.Add(new DialogGUIHorizontalLayout(
+                Label(delegate
                 {
                     if (selectedInstance == null)
                     {
                         return "";
                     }
-                    return isInRange ? selectedInstance.model.title + " (" + selectedInstance.indexInGroup.ToString() + ")" : "<color=red>Out of Range</color>";
-                }),
-                new DialogGUIFlexibleSpace()
-                ));
+                    float distance = DistanceFromStart;
+                    string text = Math.Round(distance).ToString(CultureInfo.InvariantCulture) + " m of " + maxEditorRange.ToString(CultureInfo.InvariantCulture) + " m from where it was spawned";
+                    return (distance < maxEditorRange) ? text : "<color=red>Out of range: " + text + "</color>";
+                })));
 
-            IncrementRows(delegate { return increment; }, delegate (float value) { increment = value; }, 0.001f, 0.01f, 0.1f, 1f, 10f, 25f);
-
-            Separator();
-
+            content.Add(StepSizeRow(delegate { return increment; }, delegate (float value) { increment = value; }, 0.01f, 0.1f, 1f, 10f, 25f));
             content.Add(SwitchRow(delegate { return (referenceSystem == Space.Self) ? "Reference: model axes" : "Reference: group center axes"; },
                 delegate { return referenceSystem == Space.Self; },
                 delegate (bool useModel) { referenceSystem = useModel ? Space.Self : Space.World; UpdateGizmo(); UpdateVectors(); },
                 "On: move along the model's own axes. Off: move along the group center's axes."));
 
-            content.Add(MoveRow("Back / Forward:", delegate { SetTransform(Vector3.back * increment); }, delegate { SetTransform(Vector3.forward * increment); }));
-            content.Add(MoveRow("Left / Right:", delegate { SetTransform(Vector3.left * increment); }, delegate { SetTransform(Vector3.right * increment); }));
+            Separator();
 
-            content.Add(NumberRow("Altitude:",
-                delegate { return selectedInstance.RadiusOffset.ToString(CultureInfo.InvariantCulture); },
+            // position
+            DialogGUIButton terrainButton = new DialogGUIButton("To Terrain", SnapToTerrain, 80f, itemHeight, false);
+            terrainButton.tooltipText = "Put the static on the terrain surface";
+            DialogGUIButton startButton = new DialogGUIButton("To Start", MoveToStart, 80f, itemHeight, false);
+            startButton.tooltipText = "Move the static back to where it was spawned";
+            content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
+                Label("Position:"), new DialogGUIFlexibleSpace(), startButton, terrainButton));
+            content.Add(KKRows.StepMoveRow("Back / Fwd (m):", delegate { SetTransform(Vector3.back * Step); }, delegate { SetTransform(Vector3.forward * Step); }, "Move back / forward (keys: S / W)"));
+            content.Add(KKRows.StepMoveRow("Left / Right (m):", delegate { SetTransform(Vector3.left * Step); }, delegate { SetTransform(Vector3.right * Step); }, "Move left / right (keys: A / D)"));
+            content.Add(StepRow("Altitude (m):",
+                delegate { return Math.Round(selectedInstance.RadiusOffset, 3).ToString(CultureInfo.InvariantCulture); },
                 SetRadiusOffset,
-                delegate { SetTransform(Vector3.down * increment); },
-                delegate { SetTransform(Vector3.up * increment); }));
-
-            content.Add(new DialogGUIHorizontalLayout(
-                Label("Heading:"),
-                new DialogGUIFlexibleSpace(),
-                GoldLabel(delegate { return Math.Round(heading, 2).ToString(CultureInfo.InvariantCulture); }),
-                KKControls.RepeatButton("<<", delegate { SetRotation(-increment); }, smallButton, itemHeight),
-                new DialogGUIButton("<", delegate { SetRotation(-increment); }, smallButton, itemHeight, false),
-                new DialogGUIButton(">", delegate { SetRotation(increment); }, smallButton, itemHeight, false),
-                KKControls.RepeatButton(">>", delegate { SetRotation(increment); }, smallButton, itemHeight)
-                ));
+                delegate { SetTransform(Vector3.down * Step); },
+                delegate { SetTransform(Vector3.up * Step); },
+                "Lower / raise (keys: Page Down / Page Up)"));
+            content.Add(StepRow("Heading (°):",
+                delegate { return Math.Round(heading, 2).ToString(CultureInfo.InvariantCulture); },
+                SetHeading,
+                delegate { SetRotation(-Step); },
+                delegate { SetRotation(Step); },
+                "Turn left / right (keys: Q / E)"));
 
             Separator();
 
             // launch site of the static: add one (when the model knows where vessels spawn), rename or remove it
-            DialogGUIButton siteButton = new DialogGUIButton(delegate { return (selectedInstance != null && selectedInstance.hasLauchSites) ? "Launch site: " + selectedInstance.launchSite.LaunchSiteName : "Add a launch site"; },
-                delegate { CareerLaunchSiteEditor.instance.Open(selectedInstance); },
-                delegate { return CareerLaunchSiteEditor.CanEdit(selectedInstance) && !CareerLaunchSiteEditor.instance.IsOpen(); },
-                WindowWidth - 30f, itemHeight, false);
-            siteButton.tooltipText = "Vessels can be launched from this building: name, category and type of its launch site";
-            content.Add(new DialogGUIHorizontalLayout(siteButton));
+            if (CareerLaunchSiteEditor.CanEdit(selectedInstance))
+            {
+                DialogGUIButton siteButton = new DialogGUIButton(delegate { return (selectedInstance != null && selectedInstance.hasLauchSites) ? selectedInstance.launchSite.LaunchSiteName : "Add"; },
+                    delegate { CareerLaunchSiteEditor.instance.Open(selectedInstance); },
+                    delegate { return !CareerLaunchSiteEditor.instance.IsOpen(); },
+                    185f, itemHeight, false);
+                siteButton.tooltipText = "Vessels can be launched from this building: name, category and type of its launch site";
+                content.Add(new DialogGUIHorizontalLayout(Label("Launch site:"), new DialogGUIFlexibleSpace(), siteButton));
+                Separator();
+            }
 
-            Separator();
+            // place; destroying asks first and sits apart
+            DialogGUIButton placeButton = new DialogGUIButton("Place here", SaveAndClose, delegate { return selectedInstance != null && isInRange; }, 140f, itemHeight, false);
+            placeButton.tooltipText = "Place the static here (only within " + maxEditorRange + " m of where it was spawned)";
+            content.Add(new DialogGUIHorizontalLayout(placeButton, new DialogGUIFlexibleSpace()));
+            content.Add(new DialogGUISpace(10f));
+            DialogGUIButton destroyButton = new DialogGUIButton("Destroy", ConfirmDestroy, 100f, itemHeight, false);
+            destroyButton.tooltipText = "Remove the static (asks first)";
+            content.Add(new DialogGUIHorizontalLayout(new DialogGUIFlexibleSpace(), destroyButton));
+        }
 
-            DialogGUIButton saveButton = new DialogGUIButton("Save & Close", SaveAndClose, delegate { return selectedInstance != null && isInRange; }, 140f, itemHeight, false);
-            saveButton.tooltipText = "Place the static here (only within " + maxEditorRange + " m of where it was spawned)";
-            DialogGUIButton destroyButton = new DialogGUIButton("Destroy", DeleteInstance, 140f, itemHeight, false);
-            destroyButton.tooltipText = "Remove the static";
-            content.Add(new DialogGUIHorizontalLayout(saveButton, new DialogGUIFlexibleSpace(), destroyButton));
+
+        private static DialogGUIButton IconOrTextButton(UIStyle style, string text, string tooltip, Callback action)
+        {
+            DialogGUIButton button = (style != null) ? KKStyle.IconButton(style, action, 32f, 32f) : new DialogGUIButton(text, action, 50f, itemHeight, false);
+            button.tooltipText = tooltip;
+            return button;
         }
 
         #endregion
@@ -249,7 +306,17 @@ namespace KerbalKonstructs.UI2
 
         #region Utility Functions
 
-        private bool isInRange => ((selectedInstance.position - startPosition).magnitude < maxEditorRange);
+        private bool isInRange => DistanceFromStart < maxEditorRange;
+
+
+        private float DistanceFromStart
+        {
+            get
+            {
+                Vector3 start = selectedInstance.CelestialBody.GetWorldSurfacePosition(startLatitude, startLongitude, startAltitude);
+                return (selectedInstance.position - start).magnitude;
+            }
+        }
 
 
         internal void DeleteInstance()
@@ -310,7 +377,7 @@ namespace KerbalKonstructs.UI2
             KerbalKonstructs.SelectInstance(instance, true);
 
             selectedInstance = instance;
-            startPosition = selectedInstance.position;
+            instance.CelestialBody.GetLatLonAlt(instance.position, out startLatitude, out startLongitude, out startAltitude);
             wasInRange = true;
 
             instance.Update();
@@ -351,18 +418,21 @@ namespace KerbalKonstructs.UI2
         {
             get
             {
-                body = FlightGlobals.ActiveVessel.mainBody;
+                body = selectedInstance.CelestialBody;
                 return Vector3.ProjectOnPlane(body.transform.up, upVector).normalized;
             }
         }
 
 
+        /// <summary>
+        /// the up vector at the static's current position
+        /// </summary>
         private Vector3 upVector
         {
             get
             {
-                body = FlightGlobals.ActiveVessel.mainBody;
-                return (Vector3)body.GetSurfaceNVector(selectedInstance.RefLatitude, selectedInstance.RefLongitude).normalized;
+                body = selectedInstance.CelestialBody;
+                return (selectedInstance.position - body.transform.position).normalized;
             }
         }
 
@@ -469,19 +539,142 @@ namespace KerbalKonstructs.UI2
         {
             selectedInstance.Update();
             UpdateGizmo();
+            if (history != null && IsOpen())
+            {
+                history.Poll();
+            }
+        }
+
+
+        private void SetHeading(string text)
+        {
+            float target;
+            if (!TryParseFloat(text, out target) || Math.Abs(target - Math.Round(heading, 2)) < 0.001)
+            {
+                return;
+            }
+            SetRotation(target - heading);
+        }
+
+
+        private void SnapToTerrain()
+        {
+            Vector3 pos = selectedInstance.CelestialBody.GetWorldSurfacePosition(selectedInstance.RefLatitude, selectedInstance.RefLongitude, selectedInstance.surfaceHeight);
+            selectedInstance.transform.position = pos;
+            ApplySettings();
+        }
+
+
+        private void MoveToStart()
+        {
+            selectedInstance.transform.position = selectedInstance.CelestialBody.GetWorldSurfacePosition(startLatitude, startLongitude, startAltitude);
+            ApplySettings();
+        }
+
+
+        private void ConfirmDestroy()
+        {
+            if (selectedInstance == null)
+            {
+                return;
+            }
+            PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new MultiOptionDialog("KKConfirmDestroyPlacement", "Remove " + selectedInstance.model.title + "?",
+                    "Remove static", HighLogic.UISkin,
+                    new DialogGUIButton("Remove", DeleteInstance, true),
+                    new DialogGUIButton("Cancel", delegate { }, true)),
+                false, HighLogic.UISkin);
+        }
+
+
+        private void Undo()
+        {
+            if (history != null && history.Undo())
+            {
+                MiscUtils.HUDMessage("Undo", 1, 2);
+            }
+        }
+
+
+        private void Redo()
+        {
+            if (history != null && history.Redo())
+            {
+                MiscUtils.HUDMessage("Redo", 1, 2);
+            }
+        }
+
+
+        /// <summary>
+        /// The editor keys (called every frame from KerbalKonstructs.Update; the ship controls are locked while a
+        /// static is selected). Ignored while typing in a text field.
+        /// </summary>
+        public void CheckEditorKeys()
+        {
+            if (selectedInstance == null || !IsOpen() || IsTyping())
+            {
+                return;
+            }
+            bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+            bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+            if (ctrl && Input.GetKeyDown(KeyCode.Z))
+            {
+                if (shift)
+                {
+                    Redo();
+                }
+                else
+                {
+                    Undo();
+                }
+                return;
+            }
+            if (ctrl && Input.GetKeyDown(KeyCode.Y))
+            {
+                Redo();
+                return;
+            }
+            if (Input.GetKey(KeyCode.W))
+            {
+                SetTransform(Vector3.forward * Step);
+            }
+            if (Input.GetKey(KeyCode.S))
+            {
+                SetTransform(Vector3.back * Step);
+            }
+            if (Input.GetKey(KeyCode.D))
+            {
+                SetTransform(Vector3.right * Step);
+            }
+            if (Input.GetKey(KeyCode.A))
+            {
+                SetTransform(Vector3.left * Step);
+            }
+            if (Input.GetKey(KeyCode.E))
+            {
+                SetRotation(Step);
+            }
+            if (Input.GetKey(KeyCode.Q))
+            {
+                SetRotation(-Step);
+            }
+            if (Input.GetKey(KeyCode.PageUp))
+            {
+                SetTransform(Vector3.up * Step);
+            }
+            if (Input.GetKey(KeyCode.PageDown))
+            {
+                SetTransform(Vector3.down * Step);
+            }
         }
 
 
         private void SetupGizmo()
         {
-            if (referenceSystem == Space.World)
-            {
-                EditorGizmo.SetupMoveGizmo(selectedInstance.gameObject, selectedInstance.transform.localRotation, OnMoveCB, WhenMovedCB);
-            }
-            else
-            {
-                EditorGizmo.SetupMoveGizmo(selectedInstance.gameObject, Quaternion.identity, OnMoveCB, WhenMovedCB);
-            }
+            Quaternion moveRotation = (referenceSystem == Space.World) ? selectedInstance.transform.localRotation : Quaternion.identity;
+            // move or rotate (the tool of the editor bar); placing turns the static around its up axis only
+            EditorGizmo.SetupGizmo(selectedInstance.gameObject, moveRotation, OnMoveCB, WhenMovedCB, OnRotateCB, OnRotatedCB, true,
+                delegate { if (IsOpen() && selectedInstance != null) { UpdateGizmo(); } });
         }
 
 
@@ -506,6 +699,22 @@ namespace KerbalKonstructs.UI2
 
         internal void WhenMovedCB(Vector3 vector)
         {
+            ApplySettings();
+        }
+
+
+        internal void OnRotateCB(Quaternion rotation)
+        {
+            if (EditorGizmo.rotateGizmo != null)
+            {
+                selectedInstance.transform.rotation = rotation * EditorGizmo.rotateGizmo.HostRot0;
+            }
+        }
+
+
+        internal void OnRotatedCB(Quaternion rotation)
+        {
+            OnRotateCB(rotation);
             ApplySettings();
         }
 
