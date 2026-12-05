@@ -44,6 +44,8 @@ namespace KerbalKonstructs.UI2
 
         // square icon buttons in the style of the Editor Mode buttons (made by Docs/Icons/InstanceEditor/make_icons.py)
         private static UIStyle copyPositionStyle = null;
+        private static UIStyle centerUpStyle = null;
+        private static UIStyle positionUpStyle = null;
         private static UIStyle pastePositionStyle = null;
         private static UIStyle snapStyle = null;
         private const float toolButtonSize = 32f;
@@ -216,6 +218,8 @@ namespace KerbalKonstructs.UI2
                 copyPositionStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instanceCopyPos");
                 pastePositionStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instancePastePos");
                 snapStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instanceSnap");
+                centerUpStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instanceCenterUp");
+                positionUpStyle = KKStyle.CreateIconButtonStyle("KerbalKonstructs/Assets/instancePositionUp");
             }
             content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
                 Label("Position:"),
@@ -262,11 +266,10 @@ namespace KerbalKonstructs.UI2
             // orientation
             DialogGUIButton zeroButton = new DialogGUIButton("Zero", delegate { selectedInstance.transform.localEulerAngles = Vector3.zero; ApplySettings(); }, 50f, itemHeight, false);
             zeroButton.tooltipText = "Zero rotation";
-            DialogGUIButton centerUpButton = new DialogGUIButton("C-U", AlignToCenterUp, 50f, itemHeight, false);
-            centerUpButton.tooltipText = "Align up to the group center's up vector";
-            DialogGUIButton positionUpButton = new DialogGUIButton("P-U", AlignToPositionUp, 50f, itemHeight, false);
-            positionUpButton.tooltipText = "Align up to the up vector at the static's position";
-            content.Add(new DialogGUIHorizontalLayout(Label("Orientation:"), new DialogGUIFlexibleSpace(), zeroButton, centerUpButton, positionUpButton));
+            DialogGUIButton centerUpButton = ToolButton(centerUpStyle, "C-U", "Align up to the group center's up vector", AlignToCenterUp);
+            DialogGUIButton positionUpButton = ToolButton(positionUpStyle, "P-U", "Align up to the up vector at the static's position", AlignToPositionUp);
+            content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
+                Label("Orientation:"), new DialogGUIFlexibleSpace(), zeroButton, centerUpButton, positionUpButton));
 
             content.Add(NumberRow("Pitch:", delegate { return RotationText(0); }, delegate (string s) { SetRotationComponent(0, s); },
                 delegate { SetRotation(Vector3.right, increment); }, delegate { SetRotation(Vector3.left, increment); }));
