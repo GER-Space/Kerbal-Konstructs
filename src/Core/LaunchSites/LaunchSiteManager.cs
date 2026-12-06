@@ -256,7 +256,7 @@ namespace KerbalKonstructs.Core
         public static void CloseLaunchSite(KKLaunchSite site)
         {
             site.SetClosed();
-            if (Expansions.ExpansionsLoader.IsExpansionInstalled("MakingHistory") && HighLogic.LoadedScene == GameScenes.EDITOR)
+            if (HighLogic.LoadedScene == GameScenes.EDITOR)
             {
                 Log.Normal("Close: " + site.LaunchSiteName);
                 AlterMHSelector();
@@ -276,7 +276,7 @@ namespace KerbalKonstructs.Core
 
             site.staticInstance.isDestroyed = false;
             site.SetOpen();
-            if (Expansions.ExpansionsLoader.IsExpansionInstalled("MakingHistory") && HighLogic.LoadedScene == GameScenes.EDITOR)
+            if (HighLogic.LoadedScene == GameScenes.EDITOR)
             {
                 Log.Normal("OpenSite: " + site.LaunchSiteName);
                 AlterMHSelector();
