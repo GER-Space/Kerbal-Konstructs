@@ -44,6 +44,25 @@ namespace KerbalKonstructs.UI2
         /// <summary>the step of the buttons and keys: the increment, ×10 with Shift, ×0.1 with Ctrl</summary>
         private float Step => increment * StepMultiplier();
 
+        // what the mod that spawned the static wants (API.SpawnObject with PlacementOptions), or null
+        private static PlacementOptions options = null;
+        private static StaticInstance optionsInstance = null;
+        private static bool placed = false;
+
+        // moving a static that was placed before (EditInstance): where it was, to put it back when not placed again
+        private static StaticInstance editedInstance = null;
+        private static Vector3 editedPosition;
+        private static Quaternion editedRotation;
+
+        private bool HeadingSteps => options != null && options.headingStep > 0f;
+        private bool MoveSteps => options != null && options.moveStep > 0f;
+
+        /// <summary>the step of the move buttons and keys: the mod's move step, else Step</summary>
+        private float MoveStep => MoveSteps ? options.moveStep : Step;
+
+        /// <summary>the step of the heading buttons and keys: the mod's heading step, else Step</summary>
+        private float TurnStep => HeadingSteps ? options.headingStep : Step;
+
         private static UIStyle undoStyle = null;
         private static UIStyle redoStyle = null;
 
@@ -96,6 +115,25 @@ namespace KerbalKonstructs.UI2
 
         public override void Close()
         {
+            if (editedInstance != null)
+            {
+                if (!placed && editedInstance.gameObject != null)
+                {
+                    // closed without "Place here": back where it was
+                    editedInstance.transform.localPosition = editedPosition;
+                    editedInstance.transform.localRotation = editedRotation;
+                    editedInstance.Update();
+                }
+                editedInstance.HighlightObject(Color.clear);
+                editedInstance = null;
+            }
+            if (options != null)
+            {
+                PlacementOptions closing = options;
+                options = null;
+                closing.onClosed?.Invoke(optionsInstance, placed);
+                optionsInstance = null;
+            }
             CloseVectors();
             CloseGizmo();
             CloseEditors();
@@ -211,7 +249,10 @@ namespace KerbalKonstructs.UI2
                     return (distance < maxEditorRange) ? text : "<color=red>Out of range: " + text + "</color>";
                 })));
 
-            content.Add(StepSizeRow(delegate { return increment; }, delegate (float value) { increment = value; }, 0.01f, 0.1f, 1f, 10f, 25f));
+            if (!MoveSteps || !HeadingSteps)
+            {
+                content.Add(StepSizeRow(delegate { return increment; }, delegate (float value) { increment = value; }, 0.01f, 0.1f, 1f, 10f, 25f));
+            }
             content.Add(SwitchRow(delegate { return (referenceSystem == Space.Self) ? "Reference: model axes" : "Reference: group center axes"; },
                 delegate { return referenceSystem == Space.Self; },
                 delegate (bool useModel) { referenceSystem = useModel ? Space.Self : Space.World; UpdateGizmo(); UpdateVectors(); },
@@ -226,8 +267,8 @@ namespace KerbalKonstructs.UI2
             startButton.tooltipText = "Move the static back to where it was spawned";
             content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
                 Label("Position:"), new DialogGUIFlexibleSpace(), startButton, terrainButton));
-            content.Add(KKRows.StepMoveRow("Back / Fwd (m):", delegate { SetTransform(Vector3.back * Step); }, delegate { SetTransform(Vector3.forward * Step); }, "Move back / forward (keys: S / W)"));
-            content.Add(KKRows.StepMoveRow("Left / Right (m):", delegate { SetTransform(Vector3.left * Step); }, delegate { SetTransform(Vector3.right * Step); }, "Move left / right (keys: A / D)"));
+            content.Add(KKRows.StepMoveRow("Back / Fwd (m):", delegate { SetTransform(Vector3.back * MoveStep); }, delegate { SetTransform(Vector3.forward * MoveStep); }, "Move back / forward (keys: S / W)"));
+            content.Add(KKRows.StepMoveRow("Left / Right (m):", delegate { SetTransform(Vector3.left * MoveStep); }, delegate { SetTransform(Vector3.right * MoveStep); }, "Move left / right (keys: A / D)"));
             content.Add(StepRow("Altitude (m):",
                 delegate { return Math.Round(selectedInstance.RadiusOffset, 3).ToString(CultureInfo.InvariantCulture); },
                 SetRadiusOffset,
@@ -237,9 +278,9 @@ namespace KerbalKonstructs.UI2
             content.Add(StepRow("Heading (°):",
                 delegate { return Math.Round(heading, 2).ToString(CultureInfo.InvariantCulture); },
                 SetHeading,
-                delegate { SetRotation(-Step); },
-                delegate { SetRotation(Step); },
-                "Turn left / right (keys: Q / E)"));
+                delegate { SetRotation(-TurnStep); },
+                delegate { SetRotation(TurnStep); },
+                HeadingSteps ? "Turn left / right by " + options.headingStep.ToString(CultureInfo.InvariantCulture) + "° (keys: Q / E)" : "Turn left / right (keys: Q / E)"));
 
             Separator();
 
@@ -296,6 +337,7 @@ namespace KerbalKonstructs.UI2
             instance.ToggleAllColliders(true);
             KerbalKonstructs.DeselectObject(true, true);
             instance.HighlightObject(Color.clear);
+            placed = true;
             Close();
             // the placement of the static (from API.SpawnObject) is final
             API.OnStaticPlaced.Invoke(instance);
@@ -336,12 +378,17 @@ namespace KerbalKonstructs.UI2
         /// <summary>
         /// Spawns an Instance of an defined StaticModel and opens the editor for it
         /// </summary>
-        public string SpawnInstance(StaticModel model, float fOffset, Vector3 vPosition)
+        public string SpawnInstance(StaticModel model, float fOffset, Vector3 vPosition, PlacementOptions placementOptions = null)
         {
             if (model == null)
             {
                 Log.UserError("CareerEditor.SpawnInstance: no model");
                 return null;
+            }
+            if (dialog != null)
+            {
+                // another static was still being placed: its window closes (and its mod hears it wasn't placed)
+                Close();
             }
 
             StaticInstance instance = new StaticInstance();
@@ -350,8 +397,10 @@ namespace KerbalKonstructs.UI2
             instance.heighReference = HeightReference.Terrain;
             instance.VisibilityRange = (PhysicsGlobals.Instance.VesselRangesDefault.flying.unload + 3000);
 
-            instance.Group = "SaveGame";
+            instance.Group = string.IsNullOrEmpty(placementOptions?.groupName) ? "SaveGame" : placementOptions.groupName;
             instance.RadialPosition = vPosition;
+            // a group created for it below belongs to the save game too
+            instance.isInSavegame = true;
 
             instance.model = model;
 
@@ -385,9 +434,48 @@ namespace KerbalKonstructs.UI2
 
             instance.HighlightObject(XKCDColors.FreshGreen);
 
+            options = placementOptions;
+            optionsInstance = instance;
+            placed = false;
+            SnapHeading();
+            SnapPosition();
+            instance.Update();
             Open();
 
             return instance.UUID;
+        }
+
+
+        /// <summary>
+        /// Opens the editor for a save-game static that was placed before, to move or turn it (within maxEditorRange
+        /// of where it is now). "Place here" fires OnStaticPlaced again; closing otherwise puts it back.
+        /// </summary>
+        public bool EditInstance(StaticInstance instance, PlacementOptions placementOptions = null)
+        {
+            if (instance == null || !instance.isInSavegame)
+            {
+                Log.UserWarning("CareerEditor.EditInstance: only save-game statics can be moved here");
+                return false;
+            }
+            if (dialog != null)
+            {
+                Close();
+            }
+            editedInstance = instance;
+            editedPosition = instance.transform.localPosition;
+            editedRotation = instance.transform.localRotation;
+
+            KerbalKonstructs.SelectInstance(instance, true);
+            selectedInstance = instance;
+            instance.CelestialBody.GetLatLonAlt(instance.position, out startLatitude, out startLongitude, out startAltitude);
+            wasInRange = true;
+            instance.HighlightObject(XKCDColors.FreshGreen);
+
+            options = placementOptions;
+            optionsInstance = instance;
+            placed = false;
+            Open();
+            return true;
         }
 
 
@@ -506,7 +594,32 @@ namespace KerbalKonstructs.UI2
         internal void SetRotation(float increment)
         {
             selectedInstance.transform.Rotate(Vector3.up, increment);
+            SnapHeading();
             ApplySettings();
+        }
+
+
+        /// <summary>The heading relative to the group, to the nearest multiple of the mod's heading step</summary>
+        private void SnapHeading()
+        {
+            if (!HeadingSteps || selectedInstance == null)
+            {
+                return;
+            }
+            Vector3 angles = selectedInstance.transform.localEulerAngles;
+            angles.y = Mathf.Round(angles.y / options.headingStep) * options.headingStep;
+            selectedInstance.transform.localEulerAngles = angles;
+        }
+
+
+        /// <summary>The position, snapped by the mod (in the group's local frame)</summary>
+        private void SnapPosition()
+        {
+            if (options?.snapPosition == null || selectedInstance == null)
+            {
+                return;
+            }
+            selectedInstance.transform.localPosition = options.snapPosition(selectedInstance, selectedInstance.transform.localPosition);
         }
 
 
@@ -537,6 +650,7 @@ namespace KerbalKonstructs.UI2
 
         internal void ApplySettings()
         {
+            SnapPosition();
             selectedInstance.Update();
             UpdateGizmo();
             if (history != null && IsOpen())
@@ -634,29 +748,32 @@ namespace KerbalKonstructs.UI2
                 Redo();
                 return;
             }
-            if (Input.GetKey(KeyCode.W))
+            // with the mod's steps, one step per key press; otherwise while the key is held
+            Func<KeyCode, bool> moveKey = MoveSteps ? (Func<KeyCode, bool>)Input.GetKeyDown : Input.GetKey;
+            Func<KeyCode, bool> turnKey = HeadingSteps ? (Func<KeyCode, bool>)Input.GetKeyDown : Input.GetKey;
+            if (moveKey(KeyCode.W))
             {
-                SetTransform(Vector3.forward * Step);
+                SetTransform(Vector3.forward * MoveStep);
             }
-            if (Input.GetKey(KeyCode.S))
+            if (moveKey(KeyCode.S))
             {
-                SetTransform(Vector3.back * Step);
+                SetTransform(Vector3.back * MoveStep);
             }
-            if (Input.GetKey(KeyCode.D))
+            if (moveKey(KeyCode.D))
             {
-                SetTransform(Vector3.right * Step);
+                SetTransform(Vector3.right * MoveStep);
             }
-            if (Input.GetKey(KeyCode.A))
+            if (moveKey(KeyCode.A))
             {
-                SetTransform(Vector3.left * Step);
+                SetTransform(Vector3.left * MoveStep);
             }
-            if (Input.GetKey(KeyCode.E))
+            if (turnKey(KeyCode.E))
             {
-                SetRotation(Step);
+                SetRotation(TurnStep);
             }
-            if (Input.GetKey(KeyCode.Q))
+            if (turnKey(KeyCode.Q))
             {
-                SetRotation(-Step);
+                SetRotation(-TurnStep);
             }
             if (Input.GetKey(KeyCode.PageUp))
             {
@@ -694,6 +811,8 @@ namespace KerbalKonstructs.UI2
         internal void OnMoveCB(Vector3 vector)
         {
             selectedInstance.transform.position = EditorGizmo.moveGizmo.transform.position;
+            // jumps from cell to cell while dragging
+            SnapPosition();
         }
 
 
@@ -708,6 +827,7 @@ namespace KerbalKonstructs.UI2
             if (EditorGizmo.rotateGizmo != null)
             {
                 selectedInstance.transform.rotation = rotation * EditorGizmo.rotateGizmo.HostRot0;
+                SnapHeading();
             }
         }
 

@@ -31,16 +31,41 @@ namespace KerbalKonstructs
 
         public static string SpawnObject(string modelName)
         {
+            return SpawnObject(modelName, null);
+        }
+
+        /// <summary>
+        /// Spawns a static of the model at the active vessel and opens the career placement editor for it, with the
+        /// options a mod wants (group, heading and move steps, snapping; see PlacementOptions).
+        /// </summary>
+        public static string SpawnObject(string modelName, PlacementOptions options)
+        {
             StaticModel model = StaticDatabase.GetModelByName(modelName);
             if (model != null)
             {
-                return CareerEditor.instance.SpawnInstance(model, 3f, KerbalKonstructs.instance.GetCurrentBody().transform.InverseTransformPoint(FlightGlobals.ActiveVessel.transform.position));
+                return CareerEditor.instance.SpawnInstance(model, 3f, KerbalKonstructs.instance.GetCurrentBody().transform.InverseTransformPoint(FlightGlobals.ActiveVessel.transform.position), options);
             }
             else
             {
                 Log.UserError("API:SpawnObject: Could not find selected KK-Model named: " + modelName);
                 return null;
             }
+        }
+
+        /// <summary>
+        /// Opens the career placement editor for a save-game static that was placed before (SpawnObject), to move or
+        /// turn it, with the same options. "Place here" fires OnStaticPlaced again; closing without it puts the
+        /// static back. Returns false for statics that aren't in the save game.
+        /// </summary>
+        public static bool EditStatic(string uuid, PlacementOptions options = null)
+        {
+            StaticInstance instance = getStaticInstanceByUUID(uuid);
+            if (instance == null)
+            {
+                Log.UserWarning("API:EditStatic: Can´t find a static with the UUID: " + uuid);
+                return false;
+            }
+            return CareerEditor.instance.EditInstance(instance, options);
         }
 
         /// <summary>
