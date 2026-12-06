@@ -1,0 +1,43 @@
+using System;
+using KerbalKonstructs.Core;
+using UnityEngine;
+
+namespace KerbalKonstructs
+{
+    /// <summary>
+    /// How the career placement editor places a static spawned with API.SpawnObject(modelName, options): which group
+    /// it goes into, and grid and heading steps a mod wants (for example a hex grid of a base).
+    /// </summary>
+    public class PlacementOptions
+    {
+        /// <summary>
+        /// The group the static goes into. A missing group is created as a save-game group where the static is
+        /// spawned. Null: "SaveGame".
+        /// </summary>
+        public string groupName = null;
+
+        /// <summary>
+        /// When above 0, the static's heading (relative to its group) only takes multiples of this many degrees:
+        /// the heading buttons and the Q / E keys turn by one step, the rotate gizmo and typed headings snap to it.
+        /// </summary>
+        public float headingStep = 0f;
+
+        /// <summary>
+        /// When above 0, the move buttons and the W / A / S / D keys move the static by this many meters, one press
+        /// at a time (for example from one grid cell to the next).
+        /// </summary>
+        public float moveStep = 0f;
+
+        /// <summary>
+        /// Snaps a position: called with the static and the position it is moved to, in its group's local frame;
+        /// returns where it goes instead (keep y to leave the height to the editor). Null: free placement.
+        /// </summary>
+        public Func<StaticInstance, Vector3, Vector3> snapPosition = null;
+
+        /// <summary>
+        /// Called when the placement editor closes, with the static and whether it was placed ("Place here",
+        /// followed by OnStaticPlaced) or not (closed, or destroyed).
+        /// </summary>
+        public Action<StaticInstance, bool> onClosed = null;
+    }
+}

@@ -31,10 +31,19 @@ namespace KerbalKonstructs
 
         public static string SpawnObject(string modelName)
         {
+            return SpawnObject(modelName, null);
+        }
+
+        /// <summary>
+        /// Spawns a static of the model at the active vessel and opens the career placement editor for it, with the
+        /// options a mod wants (group, heading and move steps, snapping; see PlacementOptions).
+        /// </summary>
+        public static string SpawnObject(string modelName, PlacementOptions options)
+        {
             StaticModel model = StaticDatabase.GetModelByName(modelName);
             if (model != null)
             {
-                return CareerEditor.instance.SpawnInstance(model, 3f, KerbalKonstructs.instance.GetCurrentBody().transform.InverseTransformPoint(FlightGlobals.ActiveVessel.transform.position));
+                return CareerEditor.instance.SpawnInstance(model, 3f, KerbalKonstructs.instance.GetCurrentBody().transform.InverseTransformPoint(FlightGlobals.ActiveVessel.transform.position), options);
             }
             else
             {
