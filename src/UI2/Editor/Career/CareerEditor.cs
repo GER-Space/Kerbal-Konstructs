@@ -405,6 +405,15 @@ namespace KerbalKonstructs.UI2
             instance.model = model;
 
             instance.CelestialBody = KerbalKonstructs.instance.GetCurrentBody();
+            if (placementOptions != null && placementOptions.spawnAtGroupCenter)
+            {
+                // at the group center instead of the vessel (when the group exists)
+                GroupCenter center = StaticDatabase.GetGroupCenter(instance.groupCenterName);
+                if (center != null)
+                {
+                    instance.RadialPosition = center.RadialPosition;
+                }
+            }
 
             instance.RadiusOffset = fOffset;
             instance.RotationAngle = 0;
