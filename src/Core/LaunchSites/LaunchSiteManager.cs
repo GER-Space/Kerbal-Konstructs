@@ -522,12 +522,21 @@ namespace KerbalKonstructs.Core
         {
             if (EditorDriver.ValidLaunchSite(siteName))
             {
+                Log.Normal("Launch site " + siteName + " is valid in the " + EditorDriver.editorFacility + " (" + EditorDriver.ValidLaunchSites.Count + " valid: " + string.Join(", ", EditorDriver.ValidLaunchSites.ToArray()) + ")");
                 return true;
             }
             KKLaunchSite site = GetLaunchSiteByName(siteName);
             List<string> valid = editorDriverValidSites?.GetValue(null) as List<string>;
-            if (valid == null || site == null || site.spaceCenterFacility == null || !site.isOpen || !CheckLaunchSiteIsValid(site))
+            string reason = null;
+            if (valid == null) reason = "KSP's list not found";
+            else if (site == null) reason = "no KK launch site";
+            else if (site.spaceCenterFacility == null) reason = "not registered as a facility";
+            else if (!site.isOpen) reason = "closed (open state " + site.OpenCloseState + ", static destroyed " + site.staticInstance.isDestroyed +
+                ", destructible destroyed " + (site.staticInstance.destructible != null && site.staticInstance.destructible.IsDestroyed) + ")";
+            else if (!CheckLaunchSiteIsValid(site)) reason = "a " + site.LaunchSiteType + " site";
+            if (reason != null)
             {
+                Log.UserWarning("Launch site " + siteName + " can't be used in the " + EditorDriver.editorFacility + ": " + reason);
                 return false;
             }
             valid.Add(siteName);
