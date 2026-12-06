@@ -5,8 +5,9 @@ using UnityEngine;
 namespace KerbalKonstructs
 {
     /// <summary>
-    /// How the career placement editor places a static spawned with API.SpawnObject(modelName, options): which group
-    /// it goes into, and grid and heading steps a mod wants (for example a hex grid of a base).
+    /// How the career placement editor places a static spawned with API.SpawnObject(modelName, options), or moves one
+    /// with API.EditStatic(uuid, options): which group a new one goes into, and grid and heading steps a mod wants
+    /// (for example a hex grid of a base).
     /// </summary>
     public class PlacementOptions
     {
@@ -36,7 +37,8 @@ namespace KerbalKonstructs
 
         /// <summary>
         /// Called when the placement editor closes, with the static and whether it was placed ("Place here",
-        /// followed by OnStaticPlaced) or not (closed, or destroyed).
+        /// followed by OnStaticPlaced) or not (closed, or destroyed). A moved static (EditStatic) that wasn't
+        /// placed again is back where it was.
         /// </summary>
         public Action<StaticInstance, bool> onClosed = null;
     }

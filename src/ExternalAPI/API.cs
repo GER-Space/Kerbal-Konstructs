@@ -53,6 +53,22 @@ namespace KerbalKonstructs
         }
 
         /// <summary>
+        /// Opens the career placement editor for a save-game static that was placed before (SpawnObject), to move or
+        /// turn it, with the same options. "Place here" fires OnStaticPlaced again; closing without it puts the
+        /// static back. Returns false for statics that aren't in the save game.
+        /// </summary>
+        public static bool EditStatic(string uuid, PlacementOptions options = null)
+        {
+            StaticInstance instance = getStaticInstanceByUUID(uuid);
+            if (instance == null)
+            {
+                Log.UserWarning("API:EditStatic: Can´t find a static with the UUID: " + uuid);
+                return false;
+            }
+            return CareerEditor.instance.EditInstance(instance, options);
+        }
+
+        /// <summary>
         /// Sets the scale of a static object to 0, making it invisible and effectively deactivating it.
         /// </summary>
         public static bool DeactivateStatic(string uuid)

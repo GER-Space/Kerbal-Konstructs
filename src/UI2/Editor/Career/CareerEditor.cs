@@ -49,6 +49,11 @@ namespace KerbalKonstructs.UI2
         private static StaticInstance optionsInstance = null;
         private static bool placed = false;
 
+        // moving a static that was placed before (EditInstance): where it was, to put it back when not placed again
+        private static StaticInstance editedInstance = null;
+        private static Vector3 editedPosition;
+        private static Quaternion editedRotation;
+
         private bool HeadingSteps => options != null && options.headingStep > 0f;
         private bool MoveSteps => options != null && options.moveStep > 0f;
 
@@ -110,6 +115,18 @@ namespace KerbalKonstructs.UI2
 
         public override void Close()
         {
+            if (editedInstance != null)
+            {
+                if (!placed && editedInstance.gameObject != null)
+                {
+                    // closed without "Place here": back where it was
+                    editedInstance.transform.localPosition = editedPosition;
+                    editedInstance.transform.localRotation = editedRotation;
+                    editedInstance.Update();
+                }
+                editedInstance.HighlightObject(Color.clear);
+                editedInstance = null;
+            }
             if (options != null)
             {
                 PlacementOptions closing = options;
@@ -426,6 +443,39 @@ namespace KerbalKonstructs.UI2
             Open();
 
             return instance.UUID;
+        }
+
+
+        /// <summary>
+        /// Opens the editor for a save-game static that was placed before, to move or turn it (within maxEditorRange
+        /// of where it is now). "Place here" fires OnStaticPlaced again; closing otherwise puts it back.
+        /// </summary>
+        public bool EditInstance(StaticInstance instance, PlacementOptions placementOptions = null)
+        {
+            if (instance == null || !instance.isInSavegame)
+            {
+                Log.UserWarning("CareerEditor.EditInstance: only save-game statics can be moved here");
+                return false;
+            }
+            if (dialog != null)
+            {
+                Close();
+            }
+            editedInstance = instance;
+            editedPosition = instance.transform.localPosition;
+            editedRotation = instance.transform.localRotation;
+
+            KerbalKonstructs.SelectInstance(instance, true);
+            selectedInstance = instance;
+            instance.CelestialBody.GetLatLonAlt(instance.position, out startLatitude, out startLongitude, out startAltitude);
+            wasInRange = true;
+            instance.HighlightObject(XKCDColors.FreshGreen);
+
+            options = placementOptions;
+            optionsInstance = instance;
+            placed = false;
+            Open();
+            return true;
         }
 
 
