@@ -256,7 +256,7 @@ namespace KerbalKonstructs.Core
         public static void CloseLaunchSite(KKLaunchSite site)
         {
             site.SetClosed();
-            if (Expansions.ExpansionsLoader.IsExpansionInstalled("MakingHistory") && HighLogic.LoadedScene == GameScenes.EDITOR)
+            if (HighLogic.LoadedScene == GameScenes.EDITOR)
             {
                 Log.Normal("Close: " + site.LaunchSiteName);
                 AlterMHSelector();
@@ -276,7 +276,7 @@ namespace KerbalKonstructs.Core
 
             site.staticInstance.isDestroyed = false;
             site.SetOpen();
-            if (Expansions.ExpansionsLoader.IsExpansionInstalled("MakingHistory") && HighLogic.LoadedScene == GameScenes.EDITOR)
+            if (HighLogic.LoadedScene == GameScenes.EDITOR)
             {
                 Log.Normal("OpenSite: " + site.LaunchSiteName);
                 AlterMHSelector();
@@ -475,7 +475,78 @@ namespace KerbalKonstructs.Core
             }
 
             typeof(EditorDriver).GetMethod("setupValidLaunchSites", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, null);
+            AddMissingValidSites(facility);
+        }
 
+
+        private static readonly FieldInfo editorDriverValidSites = typeof(EditorDriver).GetField("validLaunchSites", BindingFlags.NonPublic | BindingFlags.Static);
+
+        /// <summary>
+        /// KSP's list of the sites valid in an editor (EditorDriver.validLaunchSites), which the stock launch site
+        /// picker shows and launchVessel checks. KK's open sites on other bodies didn't end up in it: the picker
+        /// didn't show them, selected its first entry (the LaunchPad) instead and the vessel was launched from there.
+        /// Every open KK site of this editor that is missing is added.
+        /// </summary>
+        private static void AddMissingValidSites(EditorFacility facility)
+        {
+            List<string> valid = editorDriverValidSites?.GetValue(null) as List<string>;
+            if (valid == null)
+            {
+                return;
+            }
+            List<string> added = new List<string>();
+            foreach (KKLaunchSite site in allLaunchSites)
+            {
+                if (site.spaceCenterFacility == null || !site.isOpen || site.spaceCenterFacility.editorFacility != facility)
+                {
+                    continue;
+                }
+                if (!valid.Contains(site.LaunchSiteName))
+                {
+                    valid.Add(site.LaunchSiteName);
+                    added.Add(site.LaunchSiteName + " (" + site.body?.name + ")");
+                }
+            }
+            if (added.Count > 0)
+            {
+                Log.Normal("Launch sites KSP left out of the " + facility + "'s list, added: " + string.Join(", ", added.ToArray()));
+            }
+        }
+
+
+        /// <summary>
+        /// Adds one KK site to KSP's valid sites of the open editor, when it may be launched from there
+        /// (open, CheckLaunchSiteIsValid). Returns whether it is valid now.
+        /// </summary>
+        private static bool MakeValidInEditor(string siteName)
+        {
+            if (EditorDriver.ValidLaunchSite(siteName))
+            {
+                return true;
+            }
+            KKLaunchSite site = GetLaunchSiteByName(siteName);
+            List<string> valid = editorDriverValidSites?.GetValue(null) as List<string>;
+            if (valid == null || site == null || site.spaceCenterFacility == null || !site.isOpen || !CheckLaunchSiteIsValid(site))
+            {
+                return false;
+            }
+            valid.Add(siteName);
+            Log.Normal("Launch site " + siteName + " (" + site.body?.name + ") added to KSP's valid sites of the " + EditorDriver.editorFacility);
+            return true;
+        }
+
+
+        /// <summary>
+        /// Rebuilds the stock launch site picker from KSP's valid sites, with KSP's selected one marked
+        /// </summary>
+        private static void ResetStockPicker()
+        {
+            KSP.UI.UILaunchsiteController picker = Resources.FindObjectsOfTypeAll<KSP.UI.UILaunchsiteController>().FirstOrDefault();
+            if (picker == null)
+            {
+                return;
+            }
+            typeof(KSP.UI.UILaunchsiteController).GetMethod("resetItems", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(picker, null);
         }
 
         /// <summary>
@@ -1205,9 +1276,15 @@ namespace KerbalKonstructs.Core
                 return;
             }
             EditorLogic.fetch.launchSiteName = siteName;
-            if (editorDriverSetLaunchSite != null && EditorDriver.ValidLaunchSite(siteName))
+            bool wasValid = EditorDriver.ValidLaunchSite(siteName);
+            if (editorDriverSetLaunchSite != null && MakeValidInEditor(siteName))
             {
                 editorDriverSetLaunchSite.Invoke(null, new object[] { siteName });
+                if (!wasValid)
+                {
+                    // the picker was built without the site: rebuilt with it, marked as selected
+                    ResetStockPicker();
+                }
             }
         }
 

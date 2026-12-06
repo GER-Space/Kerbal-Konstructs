@@ -205,13 +205,10 @@ namespace KerbalKonstructs
             GameEvents.onGameSceneSwitchRequested.Add(OnSceneSwitchRequested);
             // KSP's editor sets its own default launch site when it has started: KK's is set again
             GameEvents.onEditorStarted.Add(OnEditorStarted);
-            if (Expansions.ExpansionsLoader.IsExpansionInstalled("MakingHistory"))
-            {
-
-                GameEvents.onGUILaunchScreenSpawn.Add(OnSelectorLoaded);
-                GameEvents.onEditorRestart.Add(OnEditorRestart);
-                //GameEvents.onGameSceneLoadRequested.Add(OnGameSceneLoadRequested);
-            }
+            // KSP's launch site list (picker, launch checks) is base game, not Making History: kept up to date also when
+            // Making History isn't installed or is switched off (e.g. by MakingLessHistory)
+            GameEvents.onGUILaunchScreenSpawn.Add(OnSelectorLoaded);
+            GameEvents.onEditorRestart.Add(OnEditorRestart);
             #endregion
 
             #region Other Mods Hooks
@@ -498,10 +495,7 @@ namespace KerbalKonstructs
                             currentSite = LaunchSiteManager.GetDefaultSite();
                         }
                         LaunchSiteManager.setLaunchSite(currentSite);
-                        if (Expansions.ExpansionsLoader.IsExpansionInstalled("MakingHistory"))
-                        {
-                            LaunchSiteManager.AlterMHSelector();
-                        }
+                        LaunchSiteManager.AlterMHSelector();
 
                     }
                     break;

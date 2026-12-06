@@ -136,7 +136,9 @@ namespace KerbalKonstructs.Core
                     return false;
                 }
 
-                if (KerbalKonstructs.instance.disableCareerStrategyLayer)
+                // sandbox and science games have no career layer (no funds to open a site with): every site is open,
+                // as KK's facilities are. In career, also with "Open everything" (disableCareerStrategyLayer).
+                if (HighLogic.CurrentGame != null && !Modules.CareerUtils.isCareerGame)
                 {
                     return true;
                 }
