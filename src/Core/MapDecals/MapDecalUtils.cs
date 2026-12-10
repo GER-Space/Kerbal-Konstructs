@@ -7,19 +7,21 @@ namespace KerbalKonstructs.Core
 {
     class MapDecalUtils
     {
-        // bodies whose terrain waits for a rebuild in the flight or Space Center scene (RebuildSphere)
+        // bodies whose running terrain waits for a rebuild in the flight or Space Center scene (RebuildSphere)
         private static readonly System.Collections.Generic.HashSet<CelestialBody> pendingRebuilds = new System.Collections.Generic.HashSet<CelestialBody>();
 
         /// <summary>
-        /// Rebuilds a body's terrain after map decals changed. KSP's texture atlas mod (PQSMod_TextureAtlas, the terrain
-        /// textures of the Ultra terrain shader) sets itself up while the sphere is built, and only works when it is built
-        /// in the flight or Space Center scene (CanTextureAtlasModBeUsed needs FlightGlobals.currentMainBody): a rebuild
-        /// in another scene (main menu, tracking station, editors) leaves the terrain without textures until the next
-        /// rebuild. Elsewhere the rebuild waits for the next flight or Space Center scene (RebuildPendingSpheres).
+        /// Rebuilds a body's terrain after its map decals changed. Only a running sphere needs it: a sphere that hasn't
+        /// started yet (main menu) collects its mods, the decals with them, when KSP starts it (PQS.SetupMods).
+        /// A rebuild of a sphere that hasn't started starts it in the scene it runs in, and KSP's texture atlas mod
+        /// (PQSMod_TextureAtlas, the terrain textures of the Ultra terrain shader) only sets itself up in the flight and
+        /// Space Center scenes (CanTextureAtlasModBeUsed needs FlightGlobals.currentMainBody): started in the main menu
+        /// the terrain stayed untextured. A running sphere outside those scenes is rebuilt when the next one is ready
+        /// (RebuildPendingSpheres).
         /// </summary>
         internal static void RebuildSphere(CelestialBody body)
         {
-            if (body == null || body.pqsController == null)
+            if (body == null || body.pqsController == null || !body.pqsController.isStarted)
             {
                 return;
             }
@@ -29,7 +31,6 @@ namespace KerbalKonstructs.Core
                 body.pqsController.RebuildSphere();
                 return;
             }
-            Log.Normal("Terrain rebuild of " + body.name + " waits for the flight or Space Center scene");
             pendingRebuilds.Add(body);
         }
 
@@ -37,9 +38,8 @@ namespace KerbalKonstructs.Core
         internal static bool HasPendingRebuilds => pendingRebuilds.Count > 0;
 
         /// <summary>
-        /// The rebuilds that waited for the flight (when it is ready) or Space Center scene. A sphere that hasn't started
-        /// yet needs none: it sets up its mods (the decals too) when it starts. Returns false while the texture atlas mod
-        /// can't set itself up yet (no FlightGlobals.currentMainBody): the rebuilds keep waiting.
+        /// The rebuilds of running spheres that waited for the flight (when it is ready) or Space Center scene. Returns
+        /// false while the texture atlas mod can't set itself up yet (no FlightGlobals.currentMainBody): they keep waiting.
         /// </summary>
         internal static bool RebuildPendingSpheres()
         {
@@ -53,7 +53,7 @@ namespace KerbalKonstructs.Core
             }
             foreach (CelestialBody body in pendingRebuilds)
             {
-                if (body != null && body.pqsController != null && body.pqsController.isStarted)
+                if (body != null && body.pqsController != null)
                 {
                     Log.Normal("Rebuilding PQS sphere on: " + body.name);
                     body.pqsController.RebuildSphere();
