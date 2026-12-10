@@ -62,6 +62,8 @@ namespace KerbalKonstructs.Core
         public Transform anchorTransform => (anchor != null) ? anchor.transform : gameObject.transform;
         /// <summary>Spawned groups, their anchors are updated by GroupAnchorUpdater</summary>
         internal static readonly List<GroupCenter> anchoredGroups = new List<GroupCenter>();
+        // the groups by their anchor's transform (the terrain shader walks up from a static to the PQS)
+        private static readonly Dictionary<Transform, GroupCenter> groupsByAnchor = new Dictionary<Transform, GroupCenter>();
         // above sea level, cached: PQS height queries are not free
         private double anchorAltitude;
         // lat / lon and RadialPosition of the last sync, see SyncPosition
@@ -185,6 +187,7 @@ namespace KerbalKonstructs.Core
 
             anchor = new GameObject(Group + "_Anchor");
             GameObject.DontDestroyOnLoad(anchor);
+            groupsByAnchor[anchor.transform] = this;
 
             UpdateRotation2Heading();
 
@@ -296,6 +299,26 @@ namespace KerbalKonstructs.Core
             Vector3d world = CelestialBody.GetWorldSurfacePosition(RefLatitude, RefLongitude, anchorAltitude);
             anchor.transform.SetPositionAndRotation((Vector3)world, gameObject.transform.rotation);
             anchor.transform.localScale = gameObject.transform.lossyScale;
+        }
+
+
+        /// <summary>
+        /// The group whose detached anchor (a root object) this transform is
+        /// </summary>
+        internal static bool TryGetDetachedAnchorGroup(Transform transform, out GroupCenter group)
+        {
+            group = null;
+            return transform != null && transform.parent == null && groupsByAnchor.TryGetValue(transform, out group) &&
+                group != null && group.gameObject != null;
+        }
+
+
+        /// <summary>
+        /// The anchor's position in the frame of the PQS transform, in double: where UpdateAnchor places it
+        /// </summary>
+        internal Vector3d AnchorPlanetPosition()
+        {
+            return CelestialBody.GetRelSurfaceNVector(RefLatitude, RefLongitude).normalized * (CelestialBody.pqsController.radius + anchorAltitude);
         }
 
 
@@ -667,6 +690,7 @@ namespace KerbalKonstructs.Core
             anchoredGroups.Remove(this);
             if (anchor != null)
             {
+                groupsByAnchor.Remove(anchor.transform);
                 GameObject.Destroy(anchor);
             }
             GameObject.Destroy(gameObject);

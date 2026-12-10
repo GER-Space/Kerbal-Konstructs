@@ -719,12 +719,30 @@ namespace KerbalKonstructs.Core
             Transform current = transform;
             while (current != null && current != planet)
             {
-                Vector3 scaled = Vector3.Scale(current.localScale, (Vector3)result);
-                result = (Vector3d)(current.localRotation * scaled) + (Vector3d)current.localPosition;
-                current = current.parent;
+                current = StepToParent(current, ref result);
             }
             position = result;
             return current == planet;
+        }
+
+
+        /// <summary>
+        /// One step of the walk up: result (in current's local space) into its parent's space. A group's detached anchor
+        /// (a root object, GroupCenter.anchor) continues at the group's PQSCity object, a child of the PQS transform: with
+        /// the anchor's planet frame position in double, and the PQSCity object's rotation and scale (the anchor's).
+        /// </summary>
+        internal static Transform StepToParent(Transform current, ref Vector3d result)
+        {
+            if (current.parent == null && GroupCenter.TryGetDetachedAnchorGroup(current, out GroupCenter group))
+            {
+                Transform city = group.gameObject.transform;
+                Vector3 anchorScaled = Vector3.Scale(city.localScale, (Vector3)result);
+                result = (Vector3d)(city.localRotation * anchorScaled) + group.AnchorPlanetPosition();
+                return city.parent;
+            }
+            Vector3 scaled = Vector3.Scale(current.localScale, (Vector3)result);
+            result = (Vector3d)(current.localRotation * scaled) + (Vector3d)current.localPosition;
+            return current.parent;
         }
 
 
