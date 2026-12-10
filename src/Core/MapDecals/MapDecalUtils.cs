@@ -7,6 +7,63 @@ namespace KerbalKonstructs.Core
 {
     class MapDecalUtils
     {
+        // bodies whose terrain waits for a rebuild in the flight or Space Center scene (RebuildSphere)
+        private static readonly System.Collections.Generic.HashSet<CelestialBody> pendingRebuilds = new System.Collections.Generic.HashSet<CelestialBody>();
+
+        /// <summary>
+        /// Rebuilds a body's terrain after map decals changed. KSP's texture atlas mod (PQSMod_TextureAtlas, the terrain
+        /// textures of the Ultra terrain shader) sets itself up while the sphere is built, and only works when it is built
+        /// in the flight or Space Center scene (CanTextureAtlasModBeUsed needs FlightGlobals.currentMainBody): a rebuild
+        /// in another scene (main menu, tracking station, editors) leaves the terrain without textures until the next
+        /// rebuild. Elsewhere the rebuild waits for the next flight or Space Center scene (RebuildPendingSpheres).
+        /// </summary>
+        internal static void RebuildSphere(CelestialBody body)
+        {
+            if (body == null || body.pqsController == null)
+            {
+                return;
+            }
+            if (HighLogic.LoadedScene == GameScenes.FLIGHT || HighLogic.LoadedScene == GameScenes.SPACECENTER)
+            {
+                pendingRebuilds.Remove(body);
+                body.pqsController.RebuildSphere();
+                return;
+            }
+            Log.Normal("Terrain rebuild of " + body.name + " waits for the flight or Space Center scene");
+            pendingRebuilds.Add(body);
+        }
+
+
+        internal static bool HasPendingRebuilds => pendingRebuilds.Count > 0;
+
+        /// <summary>
+        /// The rebuilds that waited for the flight (when it is ready) or Space Center scene. A sphere that hasn't started
+        /// yet needs none: it sets up its mods (the decals too) when it starts. Returns false while the texture atlas mod
+        /// can't set itself up yet (no FlightGlobals.currentMainBody): the rebuilds keep waiting.
+        /// </summary>
+        internal static bool RebuildPendingSpheres()
+        {
+            if (pendingRebuilds.Count == 0)
+            {
+                return true;
+            }
+            if (FlightGlobals.currentMainBody == null)
+            {
+                return false;
+            }
+            foreach (CelestialBody body in pendingRebuilds)
+            {
+                if (body != null && body.pqsController != null && body.pqsController.isStarted)
+                {
+                    Log.Normal("Rebuilding PQS sphere on: " + body.name);
+                    body.pqsController.RebuildSphere();
+                }
+            }
+            pendingRebuilds.Clear();
+            return true;
+        }
+
+
         internal static void GetSquadMaps()
         {
             MapDecalsMap noHeighmap = ScriptableObject.CreateInstance<MapDecalsMap>();
@@ -181,7 +238,7 @@ namespace KerbalKonstructs.Core
             decal.Update(false);
             if (rebuildSphere)
             {
-                decal.CelestialBody.pqsController.RebuildSphere();
+                RebuildSphere(decal.CelestialBody);
             }
         }
 
@@ -249,7 +306,7 @@ namespace KerbalKonstructs.Core
 
             if (rebuildSphere && decal.CelestialBody != null)
             {
-                decal.CelestialBody.pqsController.RebuildSphere();
+                RebuildSphere(decal.CelestialBody);
             }
 
             DecalsDatabase.DeleteMapDecalInstance(decal);

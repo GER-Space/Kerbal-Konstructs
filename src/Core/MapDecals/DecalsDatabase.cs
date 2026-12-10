@@ -65,7 +65,7 @@ namespace KerbalKonstructs.Core
             }
             foreach (CelestialBody body in dirtyBodies)
             {
-                body.pqsController.RebuildSphere();
+                MapDecalUtils.RebuildSphere(body);
             }
             heightMapList.Clear();
             colorMapList.Clear();

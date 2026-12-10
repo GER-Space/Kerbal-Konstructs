@@ -318,8 +318,7 @@ namespace KerbalKonstructs.Core
             // Rebuild spheres on all plants with new MapDecals
             foreach (CelestialBody body in bodies2Update)
             {
-                Log.Normal("Rebuilding PQS sphere on: " + body.name);
-                body.pqsController.RebuildSphere();
+                MapDecalUtils.RebuildSphere(body);
             }
         }
 
