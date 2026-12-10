@@ -672,6 +672,9 @@ namespace KerbalKonstructs.UI2
                 selectedGroup.CelestialBody.GetLatLonAlt(EditorGizmo.moveGizmo.transform.position, out selectedGroup.RefLatitude, out selectedGroup.RefLongitude, out alt);
 
                 selectedGroup.RadiusOffset = (float)(alt - selectedGroup.surfaceHeight);
+                // the statics are children of the anchor, not of the group's object moved here: they follow it now
+                selectedGroup.UpdateAnchorAltitude();
+                selectedGroup.UpdateAnchor();
             }
             else if (editorMode == GroupEditorMode.StaticOffset)
             {

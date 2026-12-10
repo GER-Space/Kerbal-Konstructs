@@ -162,9 +162,13 @@ namespace KerbalKonstructs.UI2
             TerrainEditor.Instance.Close();
             InstanceEditor.selectedInstance = null;
 
+            // the vessel's lat / lon (double), not its float position relative to the body center
+            Vessel vessel = FlightGlobals.ActiveVessel;
             GroupCenter groupCenter = new GroupCenter
             {
-                RadialPosition = FlightGlobals.currentMainBody.transform.InverseTransformPoint(FlightGlobals.ActiveVessel.transform.position),
+                RefLatitude = vessel.latitude,
+                RefLongitude = vessel.longitude,
+                RadialPosition = KKMath.GetRadiadFromLatLng(FlightGlobals.currentMainBody, vessel.latitude, vessel.longitude),
                 Group = "NewGroup",
                 CelestialBody = FlightGlobals.currentMainBody
             };

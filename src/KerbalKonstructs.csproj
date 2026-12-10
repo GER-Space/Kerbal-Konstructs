@@ -151,6 +151,7 @@
 		<Compile Include="Core\SquadStatics.cs" />
 		<Compile Include="Core\StaticGroup\BuiltinCenters.cs" />
 		<Compile Include="Core\StaticGroup\GroupCenter.cs" />
+		<Compile Include="Core\StaticGroup\GroupAnchorUpdater.cs" />
 		<Compile Include="Core\StaticGroup\GroupCenterMarkers.cs" />
 		<Compile Include="Core\StaticModels\ModelVariant.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\AdvTextures\AdvTextures.cs" />

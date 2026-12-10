@@ -222,6 +222,8 @@ namespace KerbalKonstructs
             ConnectionManager.ScanForStockCommNet();
 
             DontDestroyOnLoad(this);
+            // keeps the groups' anchors (the parents of the statics) at their place
+            gameObject.AddComponent<GroupAnchorUpdater>();
 
             KKClassExtentions.FakeGameObjectTags();
 

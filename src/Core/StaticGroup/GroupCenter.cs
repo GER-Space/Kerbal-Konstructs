@@ -46,6 +46,26 @@ namespace KerbalKonstructs.Core
 
         public GameObject gameObject;
         internal PQSCity pqsCity;
+
+        /// <summary>
+        /// Carries the group's statics. Not a child of the PQS: positioned every frame from RefLatitude / RefLongitude
+        /// in double (GetWorldSurfacePosition), so it is precise to the millimeter also on big planets. The PQSCity object
+        /// (gameObject) sits at the body center's float localPosition: about 50 cm steps on a planet of Earth's size.
+        /// Same rotation and scale as gameObject, so the statics' RelativePosition keeps its meaning.
+        /// </summary>
+        public GameObject anchor;
+        /// <summary>
+        /// The parent of the group's statics: the anchor, or gameObject before the group is spawned
+        /// </summary>
+        public Transform anchorTransform => (anchor != null) ? anchor.transform : gameObject.transform;
+        /// <summary>Spawned groups, their anchors are updated by GroupAnchorUpdater</summary>
+        internal static readonly List<GroupCenter> anchoredGroups = new List<GroupCenter>();
+        // above sea level, cached: PQS height queries are not free
+        private double anchorAltitude;
+        // lat / lon and RadialPosition of the last sync, see SyncPosition
+        private double syncedLatitude = double.NaN;
+        private double syncedLongitude = double.NaN;
+        private Vector3 syncedRadial;
         private Vector3 origScale = new Vector3(1, 1, 1);
 
         public List<StaticInstance> childInstances = new List<StaticInstance>();
@@ -157,7 +177,18 @@ namespace KerbalKonstructs.Core
             pqsCity.OnSetup();
             pqsCity.Orientate();
 
+            syncedLatitude = RefLatitude;
+            syncedLongitude = RefLongitude;
+            syncedRadial = RadialPosition;
+
+            anchor = new GameObject(Group + "_Anchor");
+            GameObject.DontDestroyOnLoad(anchor);
+
             UpdateRotation2Heading();
+
+            UpdateAnchorAltitude();
+            UpdateAnchor();
+            anchoredGroups.Add(this);
 
             StaticDatabase.AddGroupCenter(this);
 
@@ -200,7 +231,65 @@ namespace KerbalKonstructs.Core
                 pqsCity.reorientFinalAngle = newfinalAngle;
             }
             pqsCity.Orientate();
+            UpdateAnchor();
+        }
 
+
+        /// <summary>
+        /// Lat / lon are the group's position (saved in double), RadialPosition (the PQSCity's float position) follows
+        /// them. Code that only changes RadialPosition (older code, other mods) still works: lat / lon follow it then.
+        /// </summary>
+        internal void SyncPosition()
+        {
+            bool latLonChanged = (RefLatitude != syncedLatitude) || (RefLongitude != syncedLongitude);
+            if (!latLonChanged && RadialPosition != syncedRadial)
+            {
+                RefLatitude = KKMath.GetLatitudeInDeg(RadialPosition);
+                RefLongitude = KKMath.GetLongitudeInDeg(RadialPosition);
+            }
+            RadialPosition = KKMath.GetRadiadFromLatLng(CelestialBody, RefLatitude, RefLongitude);
+
+            syncedLatitude = RefLatitude;
+            syncedLongitude = RefLongitude;
+            syncedRadial = RadialPosition;
+        }
+
+
+        /// <summary>
+        /// The anchor's height above sea level, as the PQSCity places the group: RadiusOffset above the sea level or the terrain
+        /// </summary>
+        internal void UpdateAnchorAltitude()
+        {
+            if (CelestialBody == null || CelestialBody.pqsController == null || RefLatitude >= 361d || RefLongitude >= 361d)
+            {
+                return;
+            }
+            anchorAltitude = SeaLevelAsReference ? RadiusOffset : surfaceHeight + RadiusOffset;
+        }
+
+
+        /// <summary>
+        /// Puts the anchor at the group's lat / lon (double), with the rotation and scale of the PQSCity object. Active
+        /// when the PQSCity object is: the PQS deactivates its children, the anchor isn't one.
+        /// </summary>
+        internal void UpdateAnchor()
+        {
+            if (anchor == null || gameObject == null || CelestialBody == null)
+            {
+                return;
+            }
+            bool active = gameObject.activeInHierarchy;
+            if (anchor.activeSelf != active)
+            {
+                anchor.SetActive(active);
+            }
+            if (!active || RefLatitude >= 361d || RefLongitude >= 361d)
+            {
+                return;
+            }
+            Vector3d world = CelestialBody.GetWorldSurfacePosition(RefLatitude, RefLongitude, anchorAltitude);
+            anchor.transform.SetPositionAndRotation((Vector3)world, gameObject.transform.rotation);
+            anchor.transform.localScale = gameObject.transform.lossyScale;
         }
 
         public void RenameGroup(string newName)
@@ -208,6 +297,10 @@ namespace KerbalKonstructs.Core
             StaticDatabase.RemoveGroupCenter(this);
             Group = newName;
             StaticDatabase.AddGroupCenter(this);
+            if (anchor != null)
+            {
+                anchor.name = Group + "_Anchor";
+            }
 
             StaticInstance[] staticInstances = childInstances.ToArray();
 
@@ -246,6 +339,11 @@ namespace KerbalKonstructs.Core
             }
             Log.Normal("Setting Group " + Group + ": active state form: " + isActive + " to: " + isInRange);
             isActive = isInRange;
+            if (isActive)
+            {
+                // not updated while out of range
+                UpdateAnchor();
+            }
 
             foreach (StaticInstance instance in childInstances)
             {
@@ -335,16 +433,19 @@ namespace KerbalKonstructs.Core
 
                 pqsCity.transform.localScale = origScale * ModelScale;
 
-                RefLatitude = KKMath.GetLatitudeInDeg(RadialPosition);
-                RefLongitude = KKMath.GetLongitudeInDeg(RadialPosition);
+                // lat / lon (double) are the position, RadialPosition follows them
+                SyncPosition();
+                pqsCity.repositionRadial = RadialPosition;
 
                 SetReference();
 
                 pqsCity.Orientate();
+                UpdateAnchorAltitude();
+                UpdateAnchor();
             }
             Heading = heading;
-            // Notify modules about update
-            foreach (StaticModule module in gameObject.GetComponentsInChildren<StaticModule>((true)))
+            // Notify modules about update: the statics are children of the anchor
+            foreach (StaticModule module in anchorTransform.GetComponentsInChildren<StaticModule>((true)))
             {
                 module.StaticObjectUpdate();
             }
@@ -539,6 +640,11 @@ namespace KerbalKonstructs.Core
             StaticDatabase.RemoveGroupCenter(this);
             // check later when saving if this file is empty
 
+            anchoredGroups.Remove(this);
+            if (anchor != null)
+            {
+                GameObject.Destroy(anchor);
+            }
             GameObject.Destroy(gameObject);
 
             KerbalKonstructs.deletedGroups.Add(this);
