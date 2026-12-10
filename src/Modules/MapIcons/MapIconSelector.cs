@@ -596,6 +596,7 @@ namespace KerbalKonstructs.UI
             {
                 KerbalKonstructs.instance.defaultVABlaunchsite = selectedSite.LaunchSiteName;
             }
+            LaunchSiteManager.LaunchSitesChanged();
             MiscUtils.HUDMessage(Title() + " has been set as the default launch site of the " + EditorName(), 10, 0);
         }
 

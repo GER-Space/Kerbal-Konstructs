@@ -632,6 +632,7 @@ namespace KerbalKonstructs.Core
                 allLaunchSites = launchSites.OrderBy(ls => ls.staticInstance.Group).ThenBy(ls => ls.LaunchSiteName).ToArray();
                 launchSiteNames.Remove(site2delete.LaunchSiteName);
                 UnregisterLaunchSite(site2delete);
+                LaunchSitesChanged();
             }
         }
 
@@ -648,6 +649,7 @@ namespace KerbalKonstructs.Core
             });
             allLaunchSites = launchSites.OrderBy(ls => ls.staticInstance.Group).ThenBy(ls => ls.LaunchSiteName).ToArray();
             launchSiteNames.Add(site2add.LaunchSiteName);
+            LaunchSitesChanged();
         }
 
         internal static KKLaunchSite GetCurrentLaunchSite()
@@ -991,12 +993,56 @@ namespace KerbalKonstructs.Core
         /// Points what refers to a launch site by its name to another name: the default launch sites of KK and of the
         /// game, the last used one, and, when the site was renamed (not removed), the landedAt of vessels on it.
         /// </summary>
+        /// <summary>
+        /// KK's current launch site changed (setLaunchSite, a rename of it): its name
+        /// </summary>
+        internal static event System.Action<string> OnLaunchSiteChanged;
+
+        /// <summary>
+        /// What the launch site lists show changed: a site was added, removed, renamed, opened or closed, KK's launch
+        /// site or a default launch site of the editors changed. The handlers should only take note (it is fired many times while the
+        /// sites load) and update once later.
+        /// </summary>
+        internal static event System.Action OnLaunchSitesChanged;
+
+        internal static void LaunchSitesChanged()
+        {
+            try
+            {
+                OnLaunchSitesChanged?.Invoke();
+            }
+            catch (System.Exception e)
+            {
+                Log.UserWarning("Launch sites changed handler failed: " + e);
+            }
+        }
+
+
+        private static void FireLaunchSiteChanged()
+        {
+            try
+            {
+                OnLaunchSiteChanged?.Invoke(currentLaunchSite);
+            }
+            catch (System.Exception e)
+            {
+                Log.UserWarning("Launch site changed handler failed: " + e);
+            }
+            LaunchSitesChanged();
+        }
+
+
         internal static void UpdateSiteNameReferences(string oldName, string newName, bool siteRemoved = false)
         {
             KerbalKonstructs kk = KerbalKonstructs.instance;
             if (kk.defaultVABlaunchsite == oldName) kk.defaultVABlaunchsite = siteRemoved ? "LaunchPad" : newName;
             if (kk.defaultSPHlaunchsite == oldName) kk.defaultSPHlaunchsite = siteRemoved ? "Runway" : newName;
-            if (currentLaunchSite == oldName) currentLaunchSite = newName;
+            if (currentLaunchSite == oldName)
+            {
+                currentLaunchSite = newName;
+                FireLaunchSiteChanged();
+            }
+            LaunchSitesChanged();
 
             Game game = HighLogic.CurrentGame;
             if (game == null)
@@ -1277,6 +1323,7 @@ namespace KerbalKonstructs.Core
 
             Log.Normal("Setting LaunchSite to " + site.LaunchSiteName);
             currentLaunchSite = site.LaunchSiteName;
+            FireLaunchSiteChanged();
 
             // KSP's own last launch site of the editors: they start with it (EditorDriver.Start), also when the site was
             // chosen outside them (map, tracking station)
@@ -1372,6 +1419,7 @@ namespace KerbalKonstructs.Core
                         Log.UserError("DefaultSite is null");
                         defaultSite = GetLaunchSiteByName("LaunchPad");
                         KerbalKonstructs.instance.defaultVABlaunchsite = "LaunchPad";
+                        LaunchSitesChanged();
                         return defaultSite;
                     }
 
@@ -1382,6 +1430,7 @@ namespace KerbalKonstructs.Core
                     Log.Error("LaunchSite is broken");
                     defaultSite = GetLaunchSiteByName("LaunchPad");
                     KerbalKonstructs.instance.defaultVABlaunchsite = "LaunchPad";
+                    LaunchSitesChanged();
                     return defaultSite;
                 }
             }
@@ -1401,6 +1450,7 @@ namespace KerbalKonstructs.Core
                         Log.Error("LaunchSite is invalid");
                         defaultSite = GetLaunchSiteByName("Runway");
                         KerbalKonstructs.instance.defaultSPHlaunchsite = "Runway";
+                        LaunchSitesChanged();
                         return defaultSite;
                     }
                 }
@@ -1409,6 +1459,7 @@ namespace KerbalKonstructs.Core
                     Log.Error("LaunchSite is broken");
                     defaultSite = GetLaunchSiteByName("Runway");
                     KerbalKonstructs.instance.defaultSPHlaunchsite = "Runway";
+                    LaunchSitesChanged();
                     return defaultSite;
                 }
 

@@ -50,9 +50,27 @@ namespace KerbalKonstructs.Modules
         }
 
 
+        /// <summary>
+        /// A map filter (KerbalKonstructs.mapShow...) was switched: the lists and buttons that show them update
+        /// </summary>
+        internal static event Action OnFiltersChanged;
+
+        internal static void FiltersChanged()
+        {
+            try
+            {
+                OnFiltersChanged?.Invoke();
+            }
+            catch (Exception e)
+            {
+                Log.UserWarning("Map filters changed handler failed: " + e);
+            }
+        }
+
+
         private static DialogGUIButton Toggle(string iconName, string tooltip, Func<bool> getValue, Action<bool> setValue)
         {
-            DialogGUIButton button = KKControls.IconToggle(Icon(iconName), getValue, setValue, buttonSize, onColor, offColor);
+            DialogGUIButton button = KKControls.IconToggle(Icon(iconName), getValue, value => { setValue(value); FiltersChanged(); }, buttonSize, onColor, offColor);
             button.tooltipText = tooltip;
             return button;
         }

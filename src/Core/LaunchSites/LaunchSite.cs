@@ -166,6 +166,7 @@ namespace KerbalKonstructs.Core
                     //LaunchSiteManager.CloseLaunchSite(this);
                     OpenCloseState = "Closed";
                 }
+                LaunchSiteManager.LaunchSitesChanged();
             }
         }
         [CareerSetting]
