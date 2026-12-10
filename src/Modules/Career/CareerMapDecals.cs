@@ -53,7 +53,7 @@ namespace KerbalKonstructs.Modules.Career
                 if (!changedBodies.Contains(d.CelestialBody)) changedBodies.Add(d.CelestialBody);
             });
 
-            changedBodies.ForEach(b => b.pqsController.RebuildSphere());
+            changedBodies.ForEach(b => MapDecalUtils.RebuildSphere(b));
         }
 
         public static void LoadDecal(ConfigNode cfgNode)
@@ -92,8 +92,7 @@ namespace KerbalKonstructs.Modules.Career
             // Rebuild spheres on all plants with new MapDecals
             foreach (CelestialBody body in bodies2Update)
             {
-                Log.Normal("Rebuilding PQS sphere on: " + body.name);
-                body.pqsController.RebuildSphere();
+                MapDecalUtils.RebuildSphere(body);
             }
         }
     }

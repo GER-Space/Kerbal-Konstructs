@@ -192,6 +192,7 @@ namespace KerbalKonstructs
             #region Game Event Hooks
             GameEvents.onDominantBodyChange.Add(OnDominantBodyChange);
             GameEvents.onLevelWasLoaded.Add(OnLevelWasLoad);
+            GameEvents.onFlightReady.Add(OnFlightReadyTerrain);
             GameEvents.onGUIApplicationLauncherReady.Add(TbController.OnGUIAppLauncherReady);
             GameEvents.onVesselRecoveryProcessing.Add(OnProcessRecoveryProcessing);
             GameEvents.OnVesselRollout.Add(OnVesselLaunched);
@@ -439,6 +440,30 @@ namespace KerbalKonstructs
         }
 
 
+        /// <summary>
+        /// Terrain rebuilds for map decals that waited for the flight scene (texture atlas, see MapDecalUtils.RebuildSphere)
+        /// </summary>
+        internal void OnFlightReadyTerrain()
+        {
+            if (MapDecalUtils.HasPendingRebuilds)
+            {
+                StartCoroutine(RebuildPendingSpheresWhenReady());
+            }
+        }
+
+        /// <summary>
+        /// Waits (up to 10 s) until the texture atlas mod can set itself up (FlightGlobals.currentMainBody), then rebuilds
+        /// </summary>
+        private IEnumerator RebuildPendingSpheresWhenReady()
+        {
+            float end = Time.realtimeSinceStartup + 10f;
+            while (!MapDecalUtils.RebuildPendingSpheres() && Time.realtimeSinceStartup < end)
+            {
+                yield return null;
+            }
+        }
+
+
         void OnLevelWasLoad(GameScenes data)
         {
             // anchors held attached since the scene change request: released here, in flight when the vessel is spawned
@@ -528,6 +553,11 @@ namespace KerbalKonstructs
                 case GameScenes.SPACECENTER:
                     {
                         Log.PerfStart("SC Scene");
+                        // terrain rebuilds for map decals that waited for this scene (texture atlas, see MapDecalUtils.RebuildSphere)
+                        if (MapDecalUtils.HasPendingRebuilds)
+                        {
+                            StartCoroutine(RebuildPendingSpheresWhenReady());
+                        }
                         if (convertLegacyConfigs)
                         {
                             Log.UserWarning("KK converts your configs to a new format");
