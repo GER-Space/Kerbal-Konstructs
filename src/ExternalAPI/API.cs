@@ -291,6 +291,12 @@ namespace KerbalKonstructs
                     groupCenter.RefLatitude = vessel.latitude;
                     groupCenter.RefLongitude = vessel.longitude;
                     groupCenter.RadialPosition = KKMath.GetRadiadFromLatLng(groupCenter.CelestialBody, vessel.latitude, vessel.longitude);
+                    if (groupCenter.CelestialBody.pqsController == null)
+                    {
+                        // no terrain (gas giant): at the vessel's height above sea level
+                        groupCenter.SeaLevelAsReference = true;
+                        groupCenter.RadiusOffset = (float)vessel.altitude;
+                    }
                 }
                 else
                 {

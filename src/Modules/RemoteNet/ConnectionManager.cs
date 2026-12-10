@@ -260,7 +260,7 @@ namespace KerbalKonstructs.Modules
                 //lat = KKMath.GetLatitudeInDeg(objectPos);
                 //stationID = RemoteTechAddon.AddGroundstation((instance.CelestialBody.name) + " " + instance.Group, lat, lng, alt, instance.CelestialBody);
 
-                double altitude = instance.CelestialBody.pqsController.GetSurfaceHeight(instance.RadialPosition) - instance.CelestialBody.Radius + 15;
+                double altitude = (instance.CelestialBody.pqsController != null ? instance.CelestialBody.pqsController.GetSurfaceHeight(instance.RadialPosition) - instance.CelestialBody.Radius : instance.RadiusOffset) + 15;
                 stationID = RemoteTechAddon.AddGroundstation((instance.CelestialBody.name) + " " + instance.Group, instance.RefLatitude, instance.RefLongitude, altitude, instance.CelestialBody);
                 Log.Normal("Got RTStationID: " + stationID);
             }

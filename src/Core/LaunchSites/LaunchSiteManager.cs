@@ -308,6 +308,39 @@ namespace KerbalKonstructs.Core
         /// Registers the a created LaunchSite to the PSystemSetup and LaunchSiteManager
         /// </summary>
         /// <param name="site"></param>
+        private static readonly Dictionary<CelestialBody, PQS> standInPQS = new Dictionary<CelestialBody, PQS>();
+
+        /// <summary>
+        /// The PQS of a launch site's body for KSP's facility. A body without one (gas giant) gets a stand-in: KSP's launch
+        /// (FlightDriver) calls facilityPQS.SetTarget and PSystemSetup.SetPQSActive(facilityPQS), and GetLaunchSiteBody
+        /// finds the body with facilityPQS.GetComponentInParent&lt;CelestialBody&gt;(). The stand-in is a disabled PQS
+        /// under the body's transform: never started (SetPQSActive only starts the PQS it collected at load), SetTarget
+        /// only keeps the target.
+        /// </summary>
+        private static PQS FacilityPQS(CelestialBody body)
+        {
+            if (body.pqsController != null)
+            {
+                return body.pqsController;
+            }
+            PQS pqs;
+            if (standInPQS.TryGetValue(body, out pqs) && pqs != null)
+            {
+                return pqs;
+            }
+            // added while inactive and disabled: none of its Unity messages (Start, Update) run
+            GameObject holder = new GameObject(body.name);
+            holder.SetActive(false);
+            holder.transform.SetParent(body.transform, false);
+            pqs = holder.AddComponent<PQS>();
+            pqs.enabled = false;
+            holder.SetActive(true);
+            standInPQS[body] = pqs;
+            Log.Normal("Stand-in PQS for the launch sites on " + body.name + " (no terrain)");
+            return pqs;
+        }
+
+
         public static void RegisterLaunchSite(KKLaunchSite site)
         {
 
@@ -351,7 +384,7 @@ namespace KerbalKonstructs.Core
             spaceCenterFacility.name = site.LaunchSiteName;
             spaceCenterFacility.facilityDisplayName = site.LaunchSiteName;
             spaceCenterFacility.facilityName = site.LaunchSiteName;
-            spaceCenterFacility.facilityPQS = site.staticInstance.CelestialBody.pqsController;
+            spaceCenterFacility.facilityPQS = FacilityPQS(site.staticInstance.CelestialBody);
             spaceCenterFacility.hostBody = site.staticInstance.CelestialBody;
             spaceCenterFacility.facilityTransform = site.staticInstance.mesh.transform;
             if (site.LaunchSiteType == SiteType.VAB)
@@ -362,7 +395,7 @@ namespace KerbalKonstructs.Core
             {
                 spaceCenterFacility.editorFacility = EditorFacility.SPH;
             }
-            spaceCenterFacility.pqsName = site.body.pqsController.name;
+            spaceCenterFacility.pqsName = spaceCenterFacility.facilityPQS.gameObject.name;
 
 
             //if (site.staticInstance.groupCenter == null)

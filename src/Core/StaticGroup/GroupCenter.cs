@@ -72,6 +72,16 @@ namespace KerbalKonstructs.Core
         private static readonly Dictionary<Transform, GroupCenter> groupsByAnchor = new Dictionary<Transform, GroupCenter>();
         // above sea level, cached: PQS height queries are not free
         private double anchorAltitude;
+
+        /// <summary>
+        /// False on bodies without terrain (gas giants: no PQS). Their groups have no PQSCity: gameObject is a plain object
+        /// under the body's transform, placed by ManualOrientate at sea level + RadiusOffset, and shown only while the body
+        /// is the main body in the flight scene (UpdateGasGiantVisibility).
+        /// </summary>
+        internal bool HasPQS => CelestialBody != null && CelestialBody.pqsController != null;
+
+        // the radius the group's height counts from: the PQS's, or the body's without one
+        private double PlanetRadius => HasPQS ? CelestialBody.pqsController.radius : CelestialBody.Radius;
         // lat / lon and RadialPosition of the last sync, see SyncPosition
         private double syncedLatitude = double.NaN;
         private double syncedLongitude = double.NaN;
@@ -137,6 +147,12 @@ namespace KerbalKonstructs.Core
 
             gameObject.name = Group;
             //gameObject.name = "SpaceCenter";
+
+            if (!HasPQS)
+            {
+                SpawnWithoutPQS();
+                return;
+            }
 
             pqsCity = gameObject.AddComponent<PQSCity>();
 
@@ -205,12 +221,96 @@ namespace KerbalKonstructs.Core
 
         }
 
+        /// <summary>
+        /// Spawn on a body without a PQS (gas giant): the group's object hangs under the body's transform (it turns with the
+        /// body), at sea level + RadiusOffset (there's no terrain to stand on).
+        /// </summary>
+        private void SpawnWithoutPQS()
+        {
+            if ((RefLatitude == 361d) || (RefLongitude == 361d))
+            {
+                if (RadialPosition == Vector3.zero)
+                {
+                    Log.UserError("No Valid Position found for Group: " + Group);
+                }
+                RefLatitude = KKMath.GetLatitudeInDeg(RadialPosition);
+                RefLongitude = KKMath.GetLongitudeInDeg(RadialPosition);
+            }
+            SeaLevelAsReference = true;
+            RadialPosition = KKMath.GetRadiadFromLatLng(CelestialBody, RefLatitude, RefLongitude);
+            gameObject.transform.SetParent(CelestialBody.transform, false);
+            ManualOrientate();
+
+            syncedLatitude = RefLatitude;
+            syncedLongitude = RefLongitude;
+            syncedRadial = RadialPosition;
+
+            anchor = new GameObject(Group + "_Anchor");
+            GameObject.DontDestroyOnLoad(anchor);
+            groupsByAnchor[anchor.transform] = this;
+
+            UpdateRotation2Heading();
+
+            UpdateAnchorAltitude();
+            UpdateAnchor();
+            anchoredGroups.Add(this);
+
+            StaticDatabase.AddGroupCenter(this);
+            Log.Normal("Group " + Group + " on " + CelestialBody.name + " (no terrain): placed at sea level + " + RadiusOffset + " m");
+        }
+
+
+        /// <summary>
+        /// What PQSCity.Orientate does at sea level, for groups without a PQSCity: the position on the body (radius +
+        /// RadiusOffset), turned from Orientation to the body's "up" there, then by RotationAngle around it
+        /// </summary>
+        private void ManualOrientate()
+        {
+            Vector3 up = ((Vector3)CelestialBody.GetRelSurfaceNVector(RefLatitude, RefLongitude)).normalized;
+            gameObject.transform.localPosition = up * (float)(CelestialBody.Radius + RadiusOffset);
+            gameObject.transform.localRotation = Quaternion.FromToRotation(Orientation, up) * Quaternion.AngleAxis(RotationAngle, Vector3.up);
+        }
+
+
+        // PQSCity.Orientate, or ManualOrientate without a PQSCity
+        private void Orientate()
+        {
+            if (pqsCity != null)
+            {
+                pqsCity.Orientate();
+            }
+            else
+            {
+                ManualOrientate();
+            }
+        }
+
+
+        /// <summary>
+        /// Groups on a body without a PQS: shown only in the flight scene, while the body is the main body or the group is
+        /// near the floating origin (a launch puts the origin at the spawn point and drops the vessel onto the platform's
+        /// colliders before the main body changes). The PQS does this for the other groups (it switches its children off).
+        /// </summary>
+        private void UpdateGasGiantVisibility()
+        {
+            bool visible = HighLogic.LoadedSceneIsFlight && (FlightGlobals.currentMainBody == CelestialBody
+                || gameObject.transform.position.sqrMagnitude < 100000f * 100000f);
+            if (gameObject.activeSelf != visible)
+            {
+                gameObject.SetActive(visible);
+            }
+        }
+
+
         internal void UpdateRotation2Heading()
         {
             if (Heading >= 361f)
             {
                 // legacy configs
-                pqsCity.reorientFinalAngle = RotationAngle; //rotation x axis
+                if (pqsCity != null)
+                {
+                    pqsCity.reorientFinalAngle = RotationAngle; //rotation x axis
+                }
             }
             else
             {
@@ -239,9 +339,12 @@ namespace KerbalKonstructs.Core
                     newfinalAngle = (360 - newfinalAngle) % 360;
                 }
                 RotationAngle = newfinalAngle;
-                pqsCity.reorientFinalAngle = newfinalAngle;
+                if (pqsCity != null)
+                {
+                    pqsCity.reorientFinalAngle = newfinalAngle;
+                }
             }
-            pqsCity.Orientate();
+            Orientate();
             UpdateAnchor();
         }
 
@@ -271,11 +374,11 @@ namespace KerbalKonstructs.Core
         /// </summary>
         internal void UpdateAnchorAltitude()
         {
-            if (CelestialBody == null || CelestialBody.pqsController == null || RefLatitude >= 361d || RefLongitude >= 361d)
+            if (CelestialBody == null || RefLatitude >= 361d || RefLongitude >= 361d)
             {
                 return;
             }
-            anchorAltitude = SeaLevelAsReference ? RadiusOffset : surfaceHeight + RadiusOffset;
+            anchorAltitude = (SeaLevelAsReference || !HasPQS) ? RadiusOffset : surfaceHeight + RadiusOffset;
         }
 
 
@@ -290,6 +393,10 @@ namespace KerbalKonstructs.Core
             if (anchor == null || gameObject == null || CelestialBody == null)
             {
                 return;
+            }
+            if (!HasPQS)
+            {
+                UpdateGasGiantVisibility();
             }
             if (holdAnchors || !isActive || !gameObject.activeInHierarchy || RefLatitude >= 361d || RefLongitude >= 361d)
             {
@@ -340,7 +447,7 @@ namespace KerbalKonstructs.Core
         /// </summary>
         internal Vector3d AnchorPlanetPosition()
         {
-            return CelestialBody.GetRelSurfaceNVector(RefLatitude, RefLongitude).normalized * (CelestialBody.pqsController.radius + anchorAltitude);
+            return CelestialBody.GetRelSurfaceNVector(RefLatitude, RefLongitude).normalized * (PlanetRadius + anchorAltitude);
         }
 
 
@@ -509,6 +616,15 @@ namespace KerbalKonstructs.Core
                 SetReference();
 
                 pqsCity.Orientate();
+                UpdateAnchorAltitude();
+                UpdateAnchor();
+            }
+            else if (gameObject != null && !HasPQS)
+            {
+                // gas giant: no PQSCity
+                gameObject.transform.localScale = origScale * ModelScale;
+                SyncPosition();
+                ManualOrientate();
                 UpdateAnchorAltitude();
                 UpdateAnchor();
             }
@@ -725,6 +841,10 @@ namespace KerbalKonstructs.Core
 
         internal void SetReference()
         {
+            if (pqsCity == null)
+            {
+                return;
+            }
             pqsCity.repositionToSphere = SeaLevelAsReference;
             pqsCity.repositionToSphereSurface = !SeaLevelAsReference; //Snap to surface?
             pqsCity.repositionToSphereSurfaceAddHeight = !SeaLevelAsReference;
@@ -734,6 +854,11 @@ namespace KerbalKonstructs.Core
         {
             get
             {
+                if (!HasPQS)
+                {
+                    // no terrain: sea level
+                    return 0d;
+                }
                 return (CelestialBody.pqsController.GetSurfaceHeight(CelestialBody.GetRelSurfaceNVector(RefLatitude, RefLongitude).normalized * CelestialBody.Radius) - CelestialBody.pqsController.radius);
             }
         }

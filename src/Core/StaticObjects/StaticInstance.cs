@@ -489,7 +489,8 @@ namespace KerbalKonstructs.Core
 
             // Add them to the bodys objectlist, so they show up as anomalies
             // After we got a new Name from StaticDatabase.AddStatic()
-            if (isScanable)
+            // groups on bodies without a PQS (gas giants) have no PQSCity to list
+            if (isScanable && groupCenter.pqsCity != null)
             {
                 var pqsObjectList = CelestialBody.pqsSurfaceObjects.ToList();
                 if (!pqsObjectList.Contains((PQSSurfaceObject)groupCenter.pqsCity))
@@ -572,6 +573,11 @@ namespace KerbalKonstructs.Core
             get
             {
                 //return CelestialBody.pqsController.GetSurfaceHeight(CelestialBody.pqsController.GetRelativePosition(gameObject.transform.position));
+                if (CelestialBody.pqsController == null)
+                {
+                    // no terrain (gas giants): sea level
+                    return 0d;
+                }
                 return (CelestialBody.pqsController.GetSurfaceHeight(CelestialBody.GetRelSurfaceNVector(RefLatitude, RefLongitude).normalized * CelestialBody.Radius) - CelestialBody.pqsController.radius);
             }
         }
