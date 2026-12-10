@@ -114,7 +114,7 @@ namespace KerbalKonstructs.Core
             instance.groupCenter = newGroup;
             instance.Group = newGroup.Group;
 
-            instance.transform.parent = newGroup.gameObject.transform;
+            instance.transform.parent = newGroup.anchorTransform;
 
             SetNewName(instance);
             newGroup.AddInstance(instance);

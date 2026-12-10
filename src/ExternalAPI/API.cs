@@ -280,11 +280,22 @@ namespace KerbalKonstructs
             {
                 GroupCenter groupCenter = new GroupCenter
                 {
-                    RadialPosition = (RadialPosition == default(Vector3)) ? FlightGlobals.currentMainBody.transform.InverseTransformPoint(FlightGlobals.ActiveVessel.transform.position) : RadialPosition,
                     Group = groupName,
                     CelestialBody = FlightGlobals.currentMainBody,
                     Heading = heading
                 };
+                if (RadialPosition == default(Vector3))
+                {
+                    // the vessel's lat / lon (double), not its float position relative to the body center
+                    Vessel vessel = FlightGlobals.ActiveVessel;
+                    groupCenter.RefLatitude = vessel.latitude;
+                    groupCenter.RefLongitude = vessel.longitude;
+                    groupCenter.RadialPosition = KKMath.GetRadiadFromLatLng(groupCenter.CelestialBody, vessel.latitude, vessel.longitude);
+                }
+                else
+                {
+                    groupCenter.RadialPosition = RadialPosition;
+                }
                 groupCenter.Spawn();
                 KSPLog.print(groupCenter.Group);
                 return groupCenter.Group;

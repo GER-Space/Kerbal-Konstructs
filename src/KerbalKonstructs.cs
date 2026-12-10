@@ -200,6 +200,8 @@ namespace KerbalKonstructs
             GameEvents.OnMapExited.Add(OnMapExitedMapIcons);
             // the Space Center scene at the last launch site on another planet, see OffworldSpaceCenter
             GameEvents.onGameSceneLoadRequested.Add(OnGameSceneLoadRequestedOffworld);
+            GameEvents.onGameSceneLoadRequested.Add(OnGameSceneLoadRequestedAnchors);
+            GameEvents.onFlightReady.Add(OnFlightReadyAnchors);
             GameEvents.OnGameDatabaseLoaded.Add(OnGameDatabaseLoaded);
             GameEvents.onVesselGoOffRails.Add(FixWaterLaunch);
             GameEvents.onGameSceneSwitchRequested.Add(OnSceneSwitchRequested);
@@ -222,6 +224,8 @@ namespace KerbalKonstructs
             ConnectionManager.ScanForStockCommNet();
 
             DontDestroyOnLoad(this);
+            // keeps the groups' anchors (the parents of the statics) at their place
+            gameObject.AddComponent<GroupAnchorUpdater>();
 
             KKClassExtentions.FakeGameObjectTags();
 
@@ -328,6 +332,23 @@ namespace KerbalKonstructs
             OffworldSpaceCenter.OnSceneLoadRequested(scene);
         }
 
+        /// <summary>
+        /// The groups' anchors move with their planets through the scene change (KSP reads the spawn point early in the
+        /// flight scene). Released in OnLevelWasLoad, before the range check detaches the groups in range again.
+        /// </summary>
+        internal void OnGameSceneLoadRequestedAnchors(GameScenes scene)
+        {
+            GroupCenter.HoldAllAnchors();
+        }
+
+        /// <summary>
+        /// The flight scene is ready (the vessel is spawned): GroupAnchorUpdater detaches the anchors of the groups in range
+        /// </summary>
+        internal void OnFlightReadyAnchors()
+        {
+            GroupCenter.holdAnchors = false;
+        }
+
         internal void OnMapExitedMapIcons()
         {
             MapIconSelector.Close();
@@ -420,7 +441,12 @@ namespace KerbalKonstructs
 
         void OnLevelWasLoad(GameScenes data)
         {
-            
+            // anchors held attached since the scene change request: released here, in flight when the vessel is spawned
+            // (OnFlightReadyAnchors)
+            if (data != GameScenes.FLIGHT)
+            {
+                GroupCenter.holdAnchors = false;
+            }
 
             CameraController.ResetNearCam();
 

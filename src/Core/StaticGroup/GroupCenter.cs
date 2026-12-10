@@ -46,6 +46,36 @@ namespace KerbalKonstructs.Core
 
         public GameObject gameObject;
         internal PQSCity pqsCity;
+
+        /// <summary>
+        /// Carries the group's statics. Not a child of the PQS: positioned every frame from RefLatitude / RefLongitude
+        /// in double (GetWorldSurfacePosition), so it is precise to the millimeter also on big planets. The PQSCity object
+        /// (gameObject) sits at the body center's float localPosition: about 50 cm steps on a planet of Earth's size.
+        /// Same rotation and scale as gameObject, so the statics' RelativePosition keeps its meaning.
+        /// Out of range (isActive false) it is attached to gameObject: it moves with the planet like before (old precision),
+        /// so spawn points and distances of inactive groups stay right without updating them.
+        /// </summary>
+        public GameObject anchor;
+        /// <summary>
+        /// The parent of the group's statics: the anchor, or gameObject before the group is spawned
+        /// </summary>
+        public Transform anchorTransform => (anchor != null) ? anchor.transform : gameObject.transform;
+        /// <summary>Spawned groups, their anchors are updated by GroupAnchorUpdater</summary>
+        internal static readonly List<GroupCenter> anchoredGroups = new List<GroupCenter>();
+        /// <summary>
+        /// From a scene change request until KK's OnLevelWasLoad: all anchors stay attached. A detached anchor keeps the
+        /// old scene's world position until it is placed again, and KSP reads the spawn point (a static) early in the new
+        /// scene (launching from the pad in the Space Center scene).
+        /// </summary>
+        internal static bool holdAnchors = false;
+        // the groups by their anchor's transform (the terrain shader walks up from a static to the PQS)
+        private static readonly Dictionary<Transform, GroupCenter> groupsByAnchor = new Dictionary<Transform, GroupCenter>();
+        // above sea level, cached: PQS height queries are not free
+        private double anchorAltitude;
+        // lat / lon and RadialPosition of the last sync, see SyncPosition
+        private double syncedLatitude = double.NaN;
+        private double syncedLongitude = double.NaN;
+        private Vector3 syncedRadial;
         private Vector3 origScale = new Vector3(1, 1, 1);
 
         public List<StaticInstance> childInstances = new List<StaticInstance>();
@@ -157,7 +187,19 @@ namespace KerbalKonstructs.Core
             pqsCity.OnSetup();
             pqsCity.Orientate();
 
+            syncedLatitude = RefLatitude;
+            syncedLongitude = RefLongitude;
+            syncedRadial = RadialPosition;
+
+            anchor = new GameObject(Group + "_Anchor");
+            GameObject.DontDestroyOnLoad(anchor);
+            groupsByAnchor[anchor.transform] = this;
+
             UpdateRotation2Heading();
+
+            UpdateAnchorAltitude();
+            UpdateAnchor();
+            anchoredGroups.Add(this);
 
             StaticDatabase.AddGroupCenter(this);
 
@@ -200,14 +242,137 @@ namespace KerbalKonstructs.Core
                 pqsCity.reorientFinalAngle = newfinalAngle;
             }
             pqsCity.Orientate();
-
+            UpdateAnchor();
         }
+
+
+        /// <summary>
+        /// Lat / lon are the group's position (saved in double), RadialPosition (the PQSCity's float position) follows
+        /// them. Code that only changes RadialPosition (older code, other mods) still works: lat / lon follow it then.
+        /// </summary>
+        internal void SyncPosition()
+        {
+            bool latLonChanged = (RefLatitude != syncedLatitude) || (RefLongitude != syncedLongitude);
+            if (!latLonChanged && RadialPosition != syncedRadial)
+            {
+                RefLatitude = KKMath.GetLatitudeInDeg(RadialPosition);
+                RefLongitude = KKMath.GetLongitudeInDeg(RadialPosition);
+            }
+            RadialPosition = KKMath.GetRadiadFromLatLng(CelestialBody, RefLatitude, RefLongitude);
+
+            syncedLatitude = RefLatitude;
+            syncedLongitude = RefLongitude;
+            syncedRadial = RadialPosition;
+        }
+
+
+        /// <summary>
+        /// The anchor's height above sea level, as the PQSCity places the group: RadiusOffset above the sea level or the terrain
+        /// </summary>
+        internal void UpdateAnchorAltitude()
+        {
+            if (CelestialBody == null || CelestialBody.pqsController == null || RefLatitude >= 361d || RefLongitude >= 361d)
+            {
+                return;
+            }
+            anchorAltitude = SeaLevelAsReference ? RadiusOffset : surfaceHeight + RadiusOffset;
+        }
+
+
+        /// <summary>
+        /// Puts the anchor at the group's lat / lon (double), with the rotation and scale of the PQSCity object (gameObject).
+        /// Only in range (isActive) with gameObject active: otherwise the anchor is attached to gameObject and moves with
+        /// the planet (old precision), so spawn points and distances of inactive groups stay right. The PQS switches the
+        /// attached anchor on and off with gameObject.
+        /// </summary>
+        internal void UpdateAnchor()
+        {
+            if (anchor == null || gameObject == null || CelestialBody == null)
+            {
+                return;
+            }
+            if (holdAnchors || !isActive || !gameObject.activeInHierarchy || RefLatitude >= 361d || RefLongitude >= 361d)
+            {
+                AttachAnchor();
+                return;
+            }
+            if (anchor.transform.parent != null)
+            {
+                anchor.transform.SetParent(null, true);
+                GameObject.DontDestroyOnLoad(anchor);
+                UpdateAnchorAltitude();
+            }
+            Vector3d world = CelestialBody.GetWorldSurfacePosition(RefLatitude, RefLongitude, anchorAltitude);
+            anchor.transform.SetPositionAndRotation((Vector3)world, gameObject.transform.rotation);
+            anchor.transform.localScale = gameObject.transform.lossyScale;
+        }
+
+
+        /// <summary>
+        /// Scene change requested: every anchor is attached (moves with its planet) and held so until OnLevelWasLoad
+        /// </summary>
+        internal static void HoldAllAnchors()
+        {
+            holdAnchors = true;
+            foreach (GroupCenter group in anchoredGroups)
+            {
+                if (group != null && group.anchor != null && group.gameObject != null)
+                {
+                    group.AttachAnchor();
+                }
+            }
+        }
+
+
+        /// <summary>
+        /// The group whose detached anchor (a root object) this transform is
+        /// </summary>
+        internal static bool TryGetDetachedAnchorGroup(Transform transform, out GroupCenter group)
+        {
+            group = null;
+            return transform != null && transform.parent == null && groupsByAnchor.TryGetValue(transform, out group) &&
+                group != null && group.gameObject != null;
+        }
+
+
+        /// <summary>
+        /// The anchor's position in the frame of the PQS transform, in double: where UpdateAnchor places it
+        /// </summary>
+        internal Vector3d AnchorPlanetPosition()
+        {
+            return CelestialBody.GetRelSurfaceNVector(RefLatitude, RefLongitude).normalized * (CelestialBody.pqsController.radius + anchorAltitude);
+        }
+
+
+        /// <summary>
+        /// The anchor becomes a child of gameObject, at its place: where the statics were before the anchor (old precision).
+        /// Not keeping the anchor's world position: that may be from before a scene load or a floating origin shift.
+        /// </summary>
+        private void AttachAnchor()
+        {
+            if (anchor.transform.parent != gameObject.transform)
+            {
+                anchor.transform.SetParent(gameObject.transform, false);
+                anchor.transform.localPosition = Vector3.zero;
+                anchor.transform.localRotation = Quaternion.identity;
+                anchor.transform.localScale = Vector3.one;
+            }
+            if (!anchor.activeSelf)
+            {
+                anchor.SetActive(true);
+            }
+        }
+
 
         public void RenameGroup(string newName)
         {
             StaticDatabase.RemoveGroupCenter(this);
             Group = newName;
             StaticDatabase.AddGroupCenter(this);
+            if (anchor != null)
+            {
+                anchor.name = Group + "_Anchor";
+            }
 
             StaticInstance[] staticInstances = childInstances.ToArray();
 
@@ -246,6 +411,8 @@ namespace KerbalKonstructs.Core
             }
             Log.Normal("Setting Group " + Group + ": active state form: " + isActive + " to: " + isInRange);
             isActive = isInRange;
+            // in range: detached and placed from lat / lon; out of range: attached to gameObject
+            UpdateAnchor();
 
             foreach (StaticInstance instance in childInstances)
             {
@@ -335,16 +502,19 @@ namespace KerbalKonstructs.Core
 
                 pqsCity.transform.localScale = origScale * ModelScale;
 
-                RefLatitude = KKMath.GetLatitudeInDeg(RadialPosition);
-                RefLongitude = KKMath.GetLongitudeInDeg(RadialPosition);
+                // lat / lon (double) are the position, RadialPosition follows them
+                SyncPosition();
+                pqsCity.repositionRadial = RadialPosition;
 
                 SetReference();
 
                 pqsCity.Orientate();
+                UpdateAnchorAltitude();
+                UpdateAnchor();
             }
             Heading = heading;
-            // Notify modules about update
-            foreach (StaticModule module in gameObject.GetComponentsInChildren<StaticModule>((true)))
+            // Notify modules about update: the statics are children of the anchor
+            foreach (StaticModule module in anchorTransform.GetComponentsInChildren<StaticModule>((true)))
             {
                 module.StaticObjectUpdate();
             }
@@ -539,6 +709,12 @@ namespace KerbalKonstructs.Core
             StaticDatabase.RemoveGroupCenter(this);
             // check later when saving if this file is empty
 
+            anchoredGroups.Remove(this);
+            if (anchor != null)
+            {
+                groupsByAnchor.Remove(anchor.transform);
+                GameObject.Destroy(anchor);
+            }
             GameObject.Destroy(gameObject);
 
             KerbalKonstructs.deletedGroups.Add(this);

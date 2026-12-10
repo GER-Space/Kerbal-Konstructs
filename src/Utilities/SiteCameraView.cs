@@ -292,7 +292,7 @@ namespace KerbalKonstructs.Core
                     }
                     else
                     {
-                        point = group.gameObject.transform.TransformPoint(instance.RelativePosition);
+                        point = group.anchorTransform.TransformPoint(instance.RelativePosition);
                         weight = 10f;
                     }
                     if (Vector3.Distance(point, siteCenter) > groupRange)

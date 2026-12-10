@@ -466,15 +466,15 @@ namespace KerbalKonstructs.Core
             {
                 Log.Normal("LegacySpawnInstance called for " + groupCenterName + "_" + model.name);
                 LegacySpawnInstance();
-                gameObject.transform.parent = groupCenter.gameObject.transform;
+                gameObject.transform.parent = groupCenter.anchorTransform;
                 RelativePosition = gameObject.transform.localPosition;
                 Orientation = gameObject.transform.localEulerAngles;
 
             }
             else
             {
-                gameObject.transform.position = groupCenter.gameObject.transform.position + RelativePosition; ;
-                gameObject.transform.parent = groupCenter.gameObject.transform;
+                gameObject.transform.position = groupCenter.anchorTransform.position + RelativePosition;
+                gameObject.transform.parent = groupCenter.anchorTransform;
                 gameObject.transform.localEulerAngles = Orientation;
                 gameObject.transform.localPosition = RelativePosition;
 

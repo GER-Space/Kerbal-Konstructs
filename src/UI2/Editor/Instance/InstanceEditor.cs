@@ -847,7 +847,7 @@ namespace KerbalKonstructs.UI2
             instance.Group = groupCenter.Group;
 
             instance.transform.position = position;
-            instance.transform.parent = groupCenter.gameObject.transform;
+            instance.transform.parent = groupCenter.anchorTransform;
 
             instance.RelativePosition = instance.transform.localPosition;
             instance.Orientation = rotation;
@@ -1040,7 +1040,7 @@ namespace KerbalKonstructs.UI2
             }
             else
             {
-                Transform groupTransform = selectedInstance.groupCenter.gameObject.transform;
+                Transform groupTransform = selectedInstance.groupCenter.anchorTransform;
                 if (direction.x != 0)
                 {
                     selectedInstance.transform.localPosition += groupTransform.InverseTransformDirection(selectedInstance.transform.right * direction.x);

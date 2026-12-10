@@ -373,9 +373,7 @@ namespace KerbalKonstructs.Core
             Transform current = transform;
             while (current != null && current != planet)
             {
-                Vector3 scaled = Vector3.Scale(current.localScale, (Vector3)result);
-                result = (Vector3d)(current.localRotation * scaled) + (Vector3d)current.localPosition;
-                current = current.parent;
+                current = StepToParent(current, ref result);
             }
             position = result;
             return current == planet;
