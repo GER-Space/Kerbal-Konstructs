@@ -62,6 +62,12 @@ namespace KerbalKonstructs.Core
         public Transform anchorTransform => (anchor != null) ? anchor.transform : gameObject.transform;
         /// <summary>Spawned groups, their anchors are updated by GroupAnchorUpdater</summary>
         internal static readonly List<GroupCenter> anchoredGroups = new List<GroupCenter>();
+        /// <summary>
+        /// From a scene change request until KK's OnLevelWasLoad: all anchors stay attached. A detached anchor keeps the
+        /// old scene's world position until it is placed again, and KSP reads the spawn point (a static) early in the new
+        /// scene (launching from the pad in the Space Center scene).
+        /// </summary>
+        internal static bool holdAnchors = false;
         // the groups by their anchor's transform (the terrain shader walks up from a static to the PQS)
         private static readonly Dictionary<Transform, GroupCenter> groupsByAnchor = new Dictionary<Transform, GroupCenter>();
         // above sea level, cached: PQS height queries are not free
@@ -285,7 +291,7 @@ namespace KerbalKonstructs.Core
             {
                 return;
             }
-            if (!isActive || !gameObject.activeInHierarchy || RefLatitude >= 361d || RefLongitude >= 361d)
+            if (holdAnchors || !isActive || !gameObject.activeInHierarchy || RefLatitude >= 361d || RefLongitude >= 361d)
             {
                 AttachAnchor();
                 return;
@@ -299,6 +305,22 @@ namespace KerbalKonstructs.Core
             Vector3d world = CelestialBody.GetWorldSurfacePosition(RefLatitude, RefLongitude, anchorAltitude);
             anchor.transform.SetPositionAndRotation((Vector3)world, gameObject.transform.rotation);
             anchor.transform.localScale = gameObject.transform.lossyScale;
+        }
+
+
+        /// <summary>
+        /// Scene change requested: every anchor is attached (moves with its planet) and held so until OnLevelWasLoad
+        /// </summary>
+        internal static void HoldAllAnchors()
+        {
+            holdAnchors = true;
+            foreach (GroupCenter group in anchoredGroups)
+            {
+                if (group != null && group.anchor != null && group.gameObject != null)
+                {
+                    group.AttachAnchor();
+                }
+            }
         }
 
 
