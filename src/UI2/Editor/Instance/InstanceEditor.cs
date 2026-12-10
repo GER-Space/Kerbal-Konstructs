@@ -703,7 +703,7 @@ namespace KerbalKonstructs.UI2
             }
             CelestialBody body = selectedInstance.CelestialBody;
             body.GetLatLonAlt(center.gameObject.transform.position, out double latitude, out double longitude, out double _);
-            double height = body.pqsController.GetSurfaceHeight(body.GetRelSurfaceNVector(latitude, longitude)) - body.Radius;
+            double height = body.pqsController != null ? body.pqsController.GetSurfaceHeight(body.GetRelSurfaceNVector(latitude, longitude)) - body.Radius : center.RadiusOffset;
             selectedInstance.transform.position = body.GetWorldSurfacePosition(latitude, longitude, height);
             ApplySettings();
             MiscUtils.HUDMessage("Moved to the center of " + center.Group, 10, 2);

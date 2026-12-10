@@ -68,7 +68,9 @@ namespace KerbalKonstructs.Core
         public static Vector3 GetRadiadFromLatLng(CelestialBody body, double lat, double lng)
         {
             //Log.Normal("Body Radius is: " +body.pqsController.radius);
-            return (body.GetRelSurfaceNVector(lat, lng).normalized * body.pqsController.radius);
+            // bodies without a PQS (gas giants): their radius
+            double radius = body.pqsController != null ? body.pqsController.radius : body.Radius;
+            return (body.GetRelSurfaceNVector(lat, lng).normalized * radius);
 
         }
     }

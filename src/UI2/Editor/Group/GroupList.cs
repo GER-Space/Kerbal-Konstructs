@@ -172,6 +172,12 @@ namespace KerbalKonstructs.UI2
                 Group = "NewGroup",
                 CelestialBody = FlightGlobals.currentMainBody
             };
+            if (FlightGlobals.currentMainBody.pqsController == null)
+            {
+                // no terrain (gas giant): at the vessel's height above sea level
+                groupCenter.SeaLevelAsReference = true;
+                groupCenter.RadiusOffset = (float)vessel.altitude;
+            }
             groupCenter.Spawn();
 
             GroupEditor.selectedGroup = groupCenter;
