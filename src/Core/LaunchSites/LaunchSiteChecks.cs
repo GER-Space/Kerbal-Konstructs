@@ -392,14 +392,15 @@ namespace KerbalKonstructs.Core
                     {
                         Log.Normal($"Vessel ({vessel.vesselName}) has same position as Launchsite, probably floating point error. Using gps checks instead.");
 
-                        Vector2d tol = GetLatLonTolerance(launchSite.staticInstance.groupCenter.RefLatitude, launchSite.staticInstance.groupCenter.RefLongitude, maxDistance, body.Radius + launchSite.staticInstance.groupCenter.RadiusOffset);
+                        GetStaticLatLon(launchSite.staticInstance, out double siteLatitude, out double siteLongitude);
+                        Vector2d tol = GetLatLonTolerance(siteLatitude, siteLongitude, maxDistance, body.Radius + launchSite.staticInstance.groupCenter.RadiusOffset);
 
-                        if (Math.Abs(vessel.latitude - launchSite.staticInstance.groupCenter.RefLatitude) > tol.y || Math.Abs(vessel.longitude - launchSite.staticInstance.groupCenter.RefLongitude) > tol.x)
+                        if (Math.Abs(vessel.latitude - siteLatitude) > tol.y || Math.Abs(vessel.longitude - siteLongitude) > tol.x)
                         {
                             Log.Normal($"Vessel ({vessel.vesselName}) is outside lat/lon tolerance");
                             Log.Debug($"Lat/Lon tolerance: {tol.y}, {tol.x}");
                             Log.Debug($"Vessel Lat/Lon: {vessel.latitude}, {vessel.longitude}");
-                            Log.Debug($"Launchsite Lat/Lon: {launchSite.staticInstance.groupCenter.RefLatitude}, {launchSite.staticInstance.groupCenter.RefLongitude}");
+                            Log.Debug($"Launchsite Lat/Lon: {siteLatitude}, {siteLongitude}");
                             return false;
                         }
                         else
@@ -407,7 +408,7 @@ namespace KerbalKonstructs.Core
                             Log.Normal($"Found Vessel ({vessel.vesselName}) at Launchsite inside lat/lon tolerance");
                             Log.Debug($"Lat/Lon tolerance: {tol.y}, {tol.x}");
                             Log.Debug($"Vessel Lat/Lon: {vessel.latitude}, {vessel.longitude}");
-                            Log.Debug($"Launchsite Lat/Lon: {launchSite.staticInstance.groupCenter.RefLatitude}, {launchSite.staticInstance.groupCenter.RefLongitude}");
+                            Log.Debug($"Launchsite Lat/Lon: {siteLatitude}, {siteLongitude}");
                             return true;
                         }
                     }
@@ -420,6 +421,21 @@ namespace KerbalKonstructs.Core
             }
             return false;
         }
+
+        /// <summary>
+        /// The lat / lon of a static: its group center's (double) plus its position relative to the group center, turned
+        /// and scaled like the group
+        /// </summary>
+        private static void GetStaticLatLon(StaticInstance instance, out double latitude, out double longitude)
+        {
+            GroupCenter center = instance.groupCenter;
+            CelestialBody body = center.CelestialBody;
+            Transform groupTransform = center.gameObject.transform;
+            Vector3d centerPosition = body.GetWorldSurfacePosition(center.RefLatitude, center.RefLongitude, center.RadiusOffset);
+            Vector3d offset = groupTransform.rotation * Vector3.Scale(groupTransform.lossyScale, instance.RelativePosition);
+            body.GetLatLonAlt(centerPosition + offset, out latitude, out longitude, out double _);
+        }
+
 
         public static Vector2d GetLatLonTolerance(double lat, double lon, double squareSize, double bodySize)
         {
