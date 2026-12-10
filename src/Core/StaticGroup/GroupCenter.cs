@@ -52,6 +52,8 @@ namespace KerbalKonstructs.Core
         /// in double (GetWorldSurfacePosition), so it is precise to the millimeter also on big planets. The PQSCity object
         /// (gameObject) sits at the body center's float localPosition: about 50 cm steps on a planet of Earth's size.
         /// Same rotation and scale as gameObject, so the statics' RelativePosition keeps its meaning.
+        /// Out of range (isActive false) it is attached to gameObject: it moves with the planet like before (old precision),
+        /// so spawn points and distances of inactive groups stay right without updating them.
         /// </summary>
         public GameObject anchor;
         /// <summary>
@@ -269,8 +271,10 @@ namespace KerbalKonstructs.Core
 
 
         /// <summary>
-        /// Puts the anchor at the group's lat / lon (double), with the rotation and scale of the PQSCity object. Active
-        /// when the PQSCity object is: the PQS deactivates its children, the anchor isn't one.
+        /// Puts the anchor at the group's lat / lon (double), with the rotation and scale of the PQSCity object (gameObject).
+        /// Only in range (isActive) with gameObject active: otherwise the anchor is attached to gameObject and moves with
+        /// the planet (old precision), so spawn points and distances of inactive groups stay right. The PQS switches the
+        /// attached anchor on and off with gameObject.
         /// </summary>
         internal void UpdateAnchor()
         {
@@ -278,19 +282,42 @@ namespace KerbalKonstructs.Core
             {
                 return;
             }
-            bool active = gameObject.activeInHierarchy;
-            if (anchor.activeSelf != active)
+            if (!isActive || !gameObject.activeInHierarchy || RefLatitude >= 361d || RefLongitude >= 361d)
             {
-                anchor.SetActive(active);
-            }
-            if (!active || RefLatitude >= 361d || RefLongitude >= 361d)
-            {
+                AttachAnchor();
                 return;
+            }
+            if (anchor.transform.parent != null)
+            {
+                anchor.transform.SetParent(null, true);
+                GameObject.DontDestroyOnLoad(anchor);
+                UpdateAnchorAltitude();
             }
             Vector3d world = CelestialBody.GetWorldSurfacePosition(RefLatitude, RefLongitude, anchorAltitude);
             anchor.transform.SetPositionAndRotation((Vector3)world, gameObject.transform.rotation);
             anchor.transform.localScale = gameObject.transform.lossyScale;
         }
+
+
+        /// <summary>
+        /// The anchor becomes a child of gameObject, at its place: where the statics were before the anchor (old precision).
+        /// Not keeping the anchor's world position: that may be from before a scene load or a floating origin shift.
+        /// </summary>
+        private void AttachAnchor()
+        {
+            if (anchor.transform.parent != gameObject.transform)
+            {
+                anchor.transform.SetParent(gameObject.transform, false);
+                anchor.transform.localPosition = Vector3.zero;
+                anchor.transform.localRotation = Quaternion.identity;
+                anchor.transform.localScale = Vector3.one;
+            }
+            if (!anchor.activeSelf)
+            {
+                anchor.SetActive(true);
+            }
+        }
+
 
         public void RenameGroup(string newName)
         {
@@ -339,11 +366,8 @@ namespace KerbalKonstructs.Core
             }
             Log.Normal("Setting Group " + Group + ": active state form: " + isActive + " to: " + isInRange);
             isActive = isInRange;
-            if (isActive)
-            {
-                // not updated while out of range
-                UpdateAnchor();
-            }
+            // in range: detached and placed from lat / lon; out of range: attached to gameObject
+            UpdateAnchor();
 
             foreach (StaticInstance instance in childInstances)
             {
