@@ -10,10 +10,10 @@ namespace KerbalKonstructs.UI2
     /// Career placement editor: places a static that another mod spawned through the API
     /// (API.SpawnObject) within maxEditorRange of where it was spawned. UI2 version of the old IMGUI window.
     /// </summary>
-    internal class CareerEditor : KKEditorWindow
+    public class CareerEditor : KKEditorWindow
     {
         private static CareerEditor _instance = null;
-        internal static CareerEditor instance
+        public static CareerEditor instance
         {
             get
             {

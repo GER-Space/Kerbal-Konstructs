@@ -13,7 +13,7 @@ namespace KerbalKonstructs.UI2
     /// choice buttons, increment buttons).
     /// Subclasses fill CreateContent() and react to OnUpdate() (called every frame while the window is open).
     /// </summary>
-    internal abstract class KKEditorWindow
+    public abstract class KKEditorWindow
     {
         protected PopupDialog dialog;
         protected MultiOptionDialog optionDialog;
@@ -30,6 +30,8 @@ namespace KerbalKonstructs.UI2
 
         /// <summary>Text in the title bar</summary>
         protected abstract string WindowTitle { get; }
+
+        protected virtual string WindowBrand => "-KK-";
 
         protected virtual float WindowWidth => 340f;
 
@@ -135,7 +137,7 @@ namespace KerbalKonstructs.UI2
         private DialogGUIBase TitleBar()
         {
             return new DialogGUIHorizontalLayout(
-                new DialogGUILabel("-KK-", KKStyle.windowTitle),
+                new DialogGUILabel(WindowBrand, KKStyle.windowTitle),
                 new DialogGUIFlexibleSpace(),
                 new DialogGUILabel(delegate { return WindowTitle; }, KKStyle.windowTitle),
                 new DialogGUIFlexibleSpace(),

@@ -11,7 +11,7 @@ namespace KerbalKonstructs.UI2
     /// Group editor: moves, rotates and renames a group center (or, in "static offset" mode, moves all statics
     /// of the group without moving the group). UI2 version of the old IMGUI window.
     /// </summary>
-    internal class GroupEditor : KKEditorWindow
+    public class GroupEditor : KKEditorWindow
     {
         public enum GroupEditorMode
         {
@@ -20,7 +20,7 @@ namespace KerbalKonstructs.UI2
         }
 
         private static GroupEditor _instance = null;
-        internal static GroupEditor instance
+        public static GroupEditor instance
         {
             get
             {
@@ -77,7 +77,7 @@ namespace KerbalKonstructs.UI2
 
         #region Window handling
 
-        internal void Open()
+        public virtual void Open()
         {
             if (selectedGroup == null || dialog != null)
             {
@@ -240,6 +240,12 @@ namespace KerbalKonstructs.UI2
             content.Add(SwitchRow("Sea level as reference:", delegate { return selectedGroup.SeaLevelAsReference; }, delegate (bool value) { selectedGroup.SeaLevelAsReference = value; ApplySettings(); },
                 "On: the altitude is above sea level. Off: above the terrain."));
 
+            CreateActions();
+        }
+
+
+        protected virtual void CreateActions()
+        {
             // save; destroying asks first and sits apart
             Separator();
             DialogGUIButton saveButton = new DialogGUIButton("Save", SaveGroup, 100f, itemHeight, false);

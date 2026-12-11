@@ -652,8 +652,9 @@ namespace KerbalKonstructs.Core
 
         internal static KKLaunchSite GetCurrentLaunchSite()
         {
-            Log.Normal("retuning CurrentSite: " + currentLaunchSite);
-            return GetLaunchSiteByName(currentLaunchSite);
+            string site = getCurrentLaunchSite();
+            Log.Normal("retuning CurrentSite: " + site);
+            return GetLaunchSiteByName(site);
         }
 
 
@@ -1233,7 +1234,8 @@ namespace KerbalKonstructs.Core
 
         public static void ResetLaunchSiteFacilityName()
         {
-            if (currentLaunchSite == "Runway" || currentLaunchSite == "LaunchPad" || currentLaunchSite == "KSC" || currentLaunchSite.Length == 0)
+            string site = getCurrentLaunchSite();
+            if (site == "Runway" || site == "LaunchPad" || site == "KSC" || string.IsNullOrEmpty(site))
             {
                 return;
             }
@@ -1254,6 +1256,14 @@ namespace KerbalKonstructs.Core
         // This only works because they use multiple variables to store the same value, basically its black magic
         // Original author: medsouz
         public static void setLaunchSite(KKLaunchSite site)
+        {
+            setLaunchSite(site, false);
+        }
+
+        /// <param name="overrideStaticSpaceCenterTarget">
+        /// Set true only when this launch-site selection should replace a stored static Space Center target regardless of game settings.
+        /// </param>
+        public static void setLaunchSite(KKLaunchSite site, bool overrideStaticSpaceCenterTarget)
         {
 
             ResetLaunchSiteFacilityName();
@@ -1276,7 +1286,10 @@ namespace KerbalKonstructs.Core
             //}
 
             Log.Normal("Setting LaunchSite to " + site.LaunchSiteName);
-            currentLaunchSite = site.LaunchSiteName;
+            if (overrideStaticSpaceCenterTarget || !OffworldSpaceCenter.IsStaticTarget(currentLaunchSite))
+            {
+                currentLaunchSite = site.LaunchSiteName;
+            }
 
             // KSP's own last launch site of the editors: they start with it (EditorDriver.Start), also when the site was
             // chosen outside them (map, tracking station)
@@ -1304,6 +1317,10 @@ namespace KerbalKonstructs.Core
         /// </summary>
         private static void SelectInEditor(string siteName)
         {
+            if (OffworldSpaceCenter.IsStaticTarget(siteName))
+            {
+                siteName = "LaunchPad";
+            }
             if (EditorLogic.fetch == null)
             {
                 return;
@@ -1326,7 +1343,7 @@ namespace KerbalKonstructs.Core
         // Returns the internal launchSite that KSP has been told is the launchsite
         public static string getCurrentLaunchSite()
         {
-            return currentLaunchSite;
+            return OffworldSpaceCenter.IsStaticTarget(currentLaunchSite) ? "LaunchPad" : currentLaunchSite;
 
         }
 
