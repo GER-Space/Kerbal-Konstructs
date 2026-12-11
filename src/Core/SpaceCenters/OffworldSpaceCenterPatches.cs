@@ -168,7 +168,7 @@ namespace KerbalKonstructs.Core
                     current.Add(entry.Key, entry.Value);
                 }
             }
-            Log.Normal("Building picker at " + OffworldSpaceCenter.Site.LaunchSiteName + ": " + string.Join(", ", current.Keys));
+            Log.Normal("Building picker at " + OffworldSpaceCenter.TargetName + ": " + string.Join(", ", current.Keys));
             return new List<SpaceCenterBuilding>(current.Values).ToArray();
         }
 
@@ -583,7 +583,7 @@ namespace KerbalKonstructs.Core
                 }
                 stockDismiss(vessel, action);
             };
-            StaticInstance site = OffworldSpaceCenter.Site.staticInstance;
+            StaticInstance site = OffworldSpaceCenter.FocusStatic;
             CelestialBody body = OffworldSpaceCenter.Body;
             double range = Math.Max(RecoveryZones.Radius, minRange);
             foreach (Vessel vessel in FlightGlobals.Vessels)
@@ -651,7 +651,7 @@ namespace KerbalKonstructs.Core
                 return false;
             }
             CelestialBody body = OffworldSpaceCenter.Body;
-            StaticInstance site = OffworldSpaceCenter.Site.staticInstance;
+            StaticInstance site = OffworldSpaceCenter.FocusStatic;
             localTime = Sun.Instance.GetLocalTimeAtPosition(site.RefLatitude, site.RefLongitude, body);
             day = SolarDay(body);
             return !double.IsNaN(localTime) && !double.IsNaN(day) && !double.IsInfinity(day) && day > 0d;

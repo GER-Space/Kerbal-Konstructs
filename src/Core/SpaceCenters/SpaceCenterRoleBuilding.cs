@@ -218,7 +218,7 @@ namespace KerbalKonstructs.Core
                     UI2.BaseManager.Open();
                     return;
                 }
-                LaunchSiteManager.setLaunchSite(site);
+                LaunchSiteManager.setLaunchSite(site, true);
             }
             Highlight(false);
             Log.Normal("Entering " + role.title + " from " + staticInstance?.model?.name + " (" + staticInstance?.Group + ")");

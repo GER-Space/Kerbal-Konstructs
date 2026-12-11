@@ -374,6 +374,11 @@ namespace KerbalKonstructs
         {
 
             string sitename = LaunchSiteManager.getCurrentLaunchSite();
+            OffworldSpaceCenter.ConsumeTargetOverride();
+            if (OffworldSpaceCenter.IsStaticTarget(instance.lastLaunchSiteUsed))
+            {
+                instance.lastLaunchSiteUsed = sitename;
+            }
             FlightGlobals.ActiveVessel.SetLandedAt(sitename);
             FlightGlobals.ActiveVessel.protoVessel.landedAt = sitename;
 
@@ -590,10 +595,12 @@ namespace KerbalKonstructs
                         {
                             CameraController.SaveStockSpaceCenterCam();
                         }
-                        if (scCamWasAltered || focusLastLaunchSite)
+                        if (OffworldSpaceCenter.Active || OffworldSpaceCenter.HasSceneTargetOverride ||
+                            OffworldSpaceCenter.HasPendingTargetOverride || scCamWasAltered || focusLastLaunchSite)
                         {
                             CameraController.SetSpaceCenterCam(currentSite);
                         }
+                        SiteCameraView.ApplyLimits(CameraController.GetSceneSpaceCenterCam());
                         UpdateCache();
                         Log.PerfStop("SC Scene");
                         // LaunchSiteManager.AlterMHSelector();
