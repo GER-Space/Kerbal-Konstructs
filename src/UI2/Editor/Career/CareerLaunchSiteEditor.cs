@@ -5,8 +5,8 @@ namespace KerbalKonstructs.UI2
 {
     /// <summary>
     /// Career launch site editor: gives the static being placed in the career placement editor a launch site, or
-    /// renames, retypes or removes its site. Only what makes sense in a running career game: name, category and
-    /// site type. Size and mass limits and the launch pad transform come from the model; the site is open and free
+    /// renames, retypes or removes its site. Only what makes sense in a running career game: name, category, site
+    /// type and the Space Center camera view (as in the full launch site editor). Size and mass limits and the launch pad transform come from the model; the site is open and free
     /// (the mod that placed the static handles any cost); costs, hiding and ILS are left to the full launch site editor.
     /// Uses the same LaunchSiteManager functions as the API (AddLaunchSiteToStatic, RenameLaunchSite, ...).
     /// The site is saved with the static in the save game.
@@ -37,6 +37,10 @@ namespace KerbalKonstructs.UI2
         private string siteName = "";
         private LaunchSiteCategory category = LaunchSiteCategory.RocketPad;
         private SiteType siteType = SiteType.VAB;
+        // the Space Center camera's view, relative to the static (zero: none, chosen automatically, see SiteCameraView)
+        private Vector3 cameraPosition = Vector3.zero;
+        private Vector3 cameraDirection = Vector3.zero;
+        private Texture2D cameraPreview = null;
 
 
         /// <summary>
@@ -88,13 +92,17 @@ namespace KerbalKonstructs.UI2
                 siteName = site.LaunchSiteName;
                 category = site.sitecategory;
                 siteType = site.LaunchSiteType;
+                cameraPosition = site.CameraPosition;
+                cameraDirection = site.CameraDirection;
             }
             else
             {
                 siteName = LaunchSiteManager.GetUniqueLaunchSiteName(staticInstance.model.title);
                 category = LaunchSiteCategory.RocketPad;
                 siteType = SiteType.VAB;
+                cameraPosition = cameraDirection = Vector3.zero;
             }
+            cameraPreview = null;
         }
 
 
@@ -125,6 +133,13 @@ namespace KerbalKonstructs.UI2
             content.Add(SiteTypeRow(delegate { return siteType; }, delegate (SiteType t) { siteType = t; }));
 
             Separator();
+            DialogGUIButton viewButton = new DialogGUIButton("Save camera view", SaveCameraView, 140f, itemHeight, false);
+            viewButton.tooltipText = "The space center scene starts with the current camera's position and direction at this site";
+            DialogGUIButton clearViewButton = new DialogGUIButton("Clear", ClearCameraView, delegate { return cameraDirection != Vector3.zero; }, 60f, itemHeight, false);
+            clearViewButton.tooltipText = "No saved view: the camera faces the site and shows as many of its group's buildings as possible";
+            content.Add(new DialogGUIHorizontalLayout(Label(delegate { return cameraDirection != Vector3.zero ? "Camera view: saved" : "Camera view: automatic"; }), new DialogGUIFlexibleSpace(), viewButton, clearViewButton));
+
+            Separator();
             if (HasSite)
             {
                 DialogGUIButton saveButton = new DialogGUIButton("Save", delegate { SaveSite(); }, delegate { return !string.IsNullOrEmpty(siteName); }, 110f, itemHeight, false);
@@ -139,7 +154,48 @@ namespace KerbalKonstructs.UI2
                 addButton.tooltipText = "Vessels can be launched from this building once it is placed";
                 content.Add(new DialogGUIHorizontalLayout(addButton, new DialogGUIFlexibleSpace(), new DialogGUIButton("Cancel", Close, 80f, itemHeight, false)));
             }
-            content.Add(Label("Size and mass limits come from the model. The site is open right away."));
+            content.Add(Label("Size and mass limits come from the model. The site is open right away. The camera view is the first view of the space center scene at this site."));
+        }
+
+
+        /// <summary>
+        /// The flight camera's position and direction, relative to the static: kept with the site when it is saved
+        /// </summary>
+        private void SaveCameraView()
+        {
+            Camera camera = FlightCamera.fetch != null ? FlightCamera.fetch.mainCamera : null;
+            if (camera == null || staticInstance == null || staticInstance.gameObject == null)
+            {
+                MiscUtils.HUDMessage("No camera to take the view from", 10, 3);
+                return;
+            }
+            SiteCameraView.Capture(staticInstance.transform, camera.transform, out cameraPosition, out cameraDirection);
+            cameraPreview = SitePreview.Render(camera.transform.position, camera.transform.rotation);
+            MiscUtils.HUDMessage("Camera view taken: press " + (HasSite ? "Save" : "Add launch site") + " to keep it", 10, 2);
+        }
+
+
+        private void ClearCameraView()
+        {
+            cameraPosition = cameraDirection = Vector3.zero;
+            cameraPreview = null;
+        }
+
+
+        /// <summary>
+        /// The camera view goes with the site (saved with the static in the save game). Its picture becomes the site's
+        /// preview in KK's preview cache, unless the site has a logo of its own: a save game's building writes nothing
+        /// into GameData.
+        /// </summary>
+        private void ApplyCameraView(KKLaunchSite site)
+        {
+            site.CameraPosition = cameraPosition;
+            site.CameraDirection = cameraDirection;
+            if (cameraPreview != null && SitePreview.NeedsPreview(site))
+            {
+                SitePreview.StoreCached(site, cameraPreview);
+            }
+            cameraPreview = null;
         }
 
 
@@ -156,6 +212,7 @@ namespace KerbalKonstructs.UI2
                 MiscUtils.HUDMessage("The launch site could not be added", 10, 3);
                 return;
             }
+            ApplyCameraView(site);
             MiscUtils.HUDMessage("Launch site added: " + site.LaunchSiteName, 10, 2);
             Close();
         }
@@ -192,6 +249,8 @@ namespace KerbalKonstructs.UI2
             {
                 LaunchSiteManager.ReRegisterLaunchSite(site);
             }
+            // after a rename: the preview is cached under the new name
+            ApplyCameraView(site);
             Close();
         }
 
