@@ -13,6 +13,9 @@ namespace KerbalKonstructs.Core
     ///   the site's logo (LaunchSiteLogo), if the site has no logo of its own
     /// - sites without a logo get one when they are seen: in the Space Center scene at the site, or in flight within
     ///   2.5 km of it. Those are kept in KerbalKonstructs/Cache/SitePreviews (not loaded by KSP's database).
+    /// - sites of a save game's statics (career buildings, statics spawned through the API) keep theirs in a folder of
+    ///   that save game, Cache/SitePreviews/&lt;save game&gt;: two save games can have sites of the same name. Nothing of a
+    ///   save game's site is written next to the configs in GameData.
     /// </summary>
     internal static class SitePreview
     {
@@ -35,12 +38,36 @@ namespace KerbalKonstructs.Core
 
         private static string CacheFile(KKLaunchSite site)
         {
-            string name = site.body.name + "_" + site.LaunchSiteName;
+            return Path.Combine(CacheFolderOf(site), FileName(site.body.name + "_" + site.LaunchSiteName) + fileExtension);
+        }
+
+
+        /// <summary>
+        /// The cache folder, for a save game's site the save game's folder in it
+        /// </summary>
+        private static string CacheFolderOf(KKLaunchSite site)
+        {
+            if (IsInSavegame(site) && !string.IsNullOrEmpty(HighLogic.SaveFolder))
+            {
+                return Path.Combine(CacheFolder, FileName(HighLogic.SaveFolder));
+            }
+            return CacheFolder;
+        }
+
+
+        private static bool IsInSavegame(KKLaunchSite site)
+        {
+            return site.staticInstance != null && site.staticInstance.isInSavegame;
+        }
+
+
+        private static string FileName(string name)
+        {
             foreach (char invalid in Path.GetInvalidFileNameChars())
             {
                 name = name.Replace(invalid, '_');
             }
-            return Path.Combine(CacheFolder, name + fileExtension);
+            return name;
         }
 
 
@@ -82,8 +109,9 @@ namespace KerbalKonstructs.Core
         {
             try
             {
-                Directory.CreateDirectory(CacheFolder);
-                File.WriteAllBytes(CacheFile(site), texture.EncodeToPNG());
+                string file = CacheFile(site);
+                Directory.CreateDirectory(Path.GetDirectoryName(file));
+                File.WriteAllBytes(file, texture.EncodeToPNG());
                 site.logo = texture;
                 site.hasCachedPreview = true;
                 Log.Normal("Preview of " + site.LaunchSiteName + " rendered");
@@ -105,6 +133,12 @@ namespace KerbalKonstructs.Core
             if (ownLogo)
             {
                 Log.Normal("The site " + site.LaunchSiteName + " has its own logo: the preview is not used");
+                return;
+            }
+            if (IsInSavegame(site))
+            {
+                // a save game's site: in the save game's cache folder, not next to the configs
+                StoreCached(site, texture);
                 return;
             }
             try

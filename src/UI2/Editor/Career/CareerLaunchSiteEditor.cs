@@ -184,8 +184,7 @@ namespace KerbalKonstructs.UI2
 
         /// <summary>
         /// The camera view goes with the site (saved with the static in the save game). Its picture becomes the site's
-        /// preview in KK's preview cache, unless the site has a logo of its own: a save game's building writes nothing
-        /// into GameData.
+        /// preview in the save game's folder of KK's preview cache, unless the site has a logo of its own.
         /// </summary>
         private void ApplyCameraView(KKLaunchSite site)
         {
