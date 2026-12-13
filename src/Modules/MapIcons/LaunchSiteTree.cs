@@ -41,54 +41,39 @@ namespace KerbalKonstructs.Modules
         private readonly BodyRowMaker bodyRow;
         private readonly SiteRowMaker siteRow;
         private readonly Func<KKLaunchSite, bool> shows;
-        private readonly Func<int> state;
 
         private Dictionary<CelestialBody, List<KKLaunchSite>> sitesByBody = new Dictionary<CelestialBody, List<KKLaunchSite>>();
 
-        /// <summary>
-        /// The state (by default the map filters) the list was built with
-        /// </summary>
-        internal int BuiltFilters { get; private set; } = -1;
-
-
         /// <param name="shows">the sites in the list (by default those the map filters let through)</param>
-        /// <param name="state">what the list depends on, to build it again when it changes (by default the map filters)</param>
-        internal LaunchSiteTree(float rowHeight, float spacing, BodyRowMaker bodyRow, SiteRowMaker siteRow, Func<KKLaunchSite, bool> shows = null, Func<int> state = null)
+        internal LaunchSiteTree(float rowHeight, float spacing, BodyRowMaker bodyRow, SiteRowMaker siteRow, Func<KKLaunchSite, bool> shows = null)
         {
             this.rowHeight = rowHeight;
             this.spacing = spacing;
             this.bodyRow = bodyRow;
             this.siteRow = siteRow;
             this.shows = shows ?? MapIconDraw.ShowsLaunchSite;
-            this.state = state ?? FilterState;
         }
 
 
-        #region filters
+        #region updates
 
         /// <summary>
-        /// The map filters as bits, to notice changes
+        /// Calls changed when what the lists show may have changed: the map filters (MapIconManager.OnFiltersChanged),
+        /// a site added, removed, opened or closed, KK's launch site or a default launch site
+        /// (LaunchSiteManager.OnLaunchSitesChanged)
         /// </summary>
-        internal static int FilterState()
+        internal static void Subscribe(Action changed)
         {
-            KerbalKonstructs kk = KerbalKonstructs.instance;
-            bool[] filters = { kk.mapShowOpen, kk.mapShowClosed, kk.mapShowRocketbases, kk.mapShowRunways, kk.mapShowHelipads, kk.mapShowWaterLaunch, kk.mapShowOther };
-            int state = 0;
-            for (int i = 0; i < filters.Length; i++)
-            {
-                if (filters[i])
-                {
-                    state |= 1 << i;
-                }
-            }
-            return state;
+            MapIconManager.OnFiltersChanged += changed;
+            LaunchSiteManager.OnLaunchSitesChanged += changed;
         }
 
 
-        /// <summary>
-        /// Whether the map filters (or what else the list depends on) changed since the list was built
-        /// </summary>
-        internal bool FiltersChanged => state() != BuiltFilters;
+        internal static void Unsubscribe(Action changed)
+        {
+            MapIconManager.OnFiltersChanged -= changed;
+            LaunchSiteManager.OnLaunchSitesChanged -= changed;
+        }
 
         #endregion
 
@@ -100,7 +85,6 @@ namespace KerbalKonstructs.Modules
         /// </summary>
         internal void Build(Transform list)
         {
-            BuiltFilters = state();
             for (int i = list.childCount - 1; i >= 0; i--)
             {
                 GameObject old = list.GetChild(i).gameObject;

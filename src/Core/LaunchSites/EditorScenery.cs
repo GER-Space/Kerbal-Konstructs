@@ -50,9 +50,12 @@ namespace KerbalKonstructs.Core
         private bool changed;
 
 
+        /// <summary>
+        /// Shows the site when KSP has set the editor up (onEditorStarted: also after a restart of the editor) and when
+        /// KK's launch site changes (LaunchSiteManager.OnLaunchSiteChanged)
+        /// </summary>
         private void Start()
         {
-            root = (sceneryRootField?.GetValue(EditorDriver.fetch) as Transform) ?? (sceneryRootField?.GetValue(EditorDriver.fetch) as GameObject)?.transform;
             foreach (Camera camera in Camera.allCameras)
             {
                 if (camera.name == "sceneryCam")
@@ -60,15 +63,35 @@ namespace KerbalKonstructs.Core
                     sceneryCamera = camera;
                 }
             }
+            GameEvents.onEditorStarted.Add(OnEditorStarted);
+            LaunchSiteManager.OnLaunchSiteChanged += OnLaunchSiteChanged;
         }
 
 
-        private void Update()
+        private void OnEditorStarted()
         {
-            // after KSP set the editor up (it sets the building up after the scene loaded)
-            if (EditorLogic.fetch == null || Time.timeSinceLevelLoad < 2f)
+            Refresh();
+        }
+
+
+        private void OnLaunchSiteChanged(string site)
+        {
+            Refresh();
+        }
+
+
+        /// <summary>
+        /// Shows KK's current launch site outside the doors, once the editor is set up
+        /// </summary>
+        private void Refresh()
+        {
+            if (EditorLogic.fetch == null || EditorDriver.fetch == null)
             {
                 return;
+            }
+            if (root == null)
+            {
+                root = (sceneryRootField?.GetValue(EditorDriver.fetch) as Transform) ?? (sceneryRootField?.GetValue(EditorDriver.fetch) as GameObject)?.transform;
             }
             string site = LaunchSiteManager.getCurrentLaunchSite();
             if (root == null || site == shownSite)
@@ -469,6 +492,8 @@ namespace KerbalKonstructs.Core
 
         private void OnDestroy()
         {
+            GameEvents.onEditorStarted.Remove(OnEditorStarted);
+            LaunchSiteManager.OnLaunchSiteChanged -= OnLaunchSiteChanged;
             Restore();
         }
 

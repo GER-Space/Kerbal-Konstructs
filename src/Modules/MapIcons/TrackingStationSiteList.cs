@@ -42,6 +42,8 @@ namespace KerbalKonstructs.Modules
         private float rowHeight = 50f;
         private float spacing = 2f;
         private LaunchSiteTree tree;
+        // what the list shows changed (LaunchSiteTree.Subscribe): built again once, at the end of the frame, if shown
+        private bool rebuildPending;
         // a temporary inactive parent while rows are made: the rows' KSP component is removed before it wakes up
         private Transform holder;
 
@@ -176,6 +178,7 @@ namespace KerbalKonstructs.Modules
             list.gameObject.SetActive(false);
 
             tree = new LaunchSiteTree(rowHeight, spacing, AddBodyRow, AddSiteRow);
+            LaunchSiteTree.Subscribe(OnListChanged);
         }
 
 
@@ -311,8 +314,15 @@ namespace KerbalKonstructs.Modules
 
         #region rows
 
+        private void OnListChanged()
+        {
+            rebuildPending = true;
+        }
+
+
         private void Rebuild()
         {
+            rebuildPending = false;
             GameObject holderObject = new GameObject("KK_RowHolder");
             holderObject.SetActive(false);
             holder = holderObject.transform;
@@ -472,7 +482,7 @@ namespace KerbalKonstructs.Modules
                 releaseOnLateUpdate.isOn = false;
                 releaseOnLateUpdate = null;
             }
-            if (list != null && tree != null && list.gameObject.activeSelf && tree.FiltersChanged)
+            if (rebuildPending && list != null && tree != null && list.gameObject.activeSelf)
             {
                 Rebuild();
             }
@@ -483,6 +493,7 @@ namespace KerbalKonstructs.Modules
 
         private void OnDestroy()
         {
+            LaunchSiteTree.Unsubscribe(OnListChanged);
             foreach (GameObject item in created)
             {
                 if (item != null)

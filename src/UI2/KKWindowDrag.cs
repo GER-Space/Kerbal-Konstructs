@@ -5,15 +5,15 @@ namespace KerbalKonstructs.UI2
 {
     /// <summary>
     /// Drag handling for PopupDialog windows.
-    /// KSP's own dragging stops the window some distance before the screen border.
-    /// This component runs alongside it and sets the final position in LateUpdate
-    /// (after KSP has handled the drag), so a window can be moved right up to the
+    /// KSP's own dragging (DragPanel) keeps the window 60 units away from the screen border.
+    /// This component runs alongside it and gives the position to the window's KKWindowPlacement,
+    /// which sets it after KSP has handled the drag, so a window can be moved right up to the
     /// screen border. The window is always kept completely on screen.
     /// </summary>
     internal class KKWindowDrag : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
     {
         private RectTransform windowTransform;
-        private RectTransform parentTransform;
+        private KKWindowPlacement placement;
         private Camera eventCamera;
 
         private bool isDragging = false;
@@ -28,7 +28,8 @@ namespace KerbalKonstructs.UI2
 
 
         /// <summary>
-        /// Call right after PopupDialog.SpawnPopupDialog
+        /// Call right after PopupDialog.SpawnPopupDialog. Also keeps the window where it was spawned, completely on
+        /// screen (KKWindowPlacement).
         /// </summary>
         internal static void Attach(PopupDialog dialog)
         {
@@ -36,6 +37,7 @@ namespace KerbalKonstructs.UI2
             {
                 return;
             }
+            KKWindowPlacement.Attach(dialog);
 
             // Unity sends drag events to every handler on the object that receives the drag.
             // That is the window itself or the child that holds KSP's own drag handler,
@@ -66,6 +68,7 @@ namespace KerbalKonstructs.UI2
             }
             KKWindowDrag drag = target.AddComponent<KKWindowDrag>();
             drag.windowTransform = window;
+            drag.placement = window.GetComponent<KKWindowPlacement>();
         }
 
 
@@ -75,7 +78,10 @@ namespace KerbalKonstructs.UI2
             {
                 windowTransform = transform as RectTransform;
             }
-            parentTransform = windowTransform.parent as RectTransform;
+            if (placement == null)
+            {
+                placement = windowTransform.GetComponent<KKWindowPlacement>();
+            }
             eventCamera = eventData.pressEventCamera;
 
             pointerStart = eventData.position;
@@ -107,6 +113,7 @@ namespace KerbalKonstructs.UI2
             target.y = Mathf.Clamp(target.y, extentMin.y, Screen.height - extentMax.y);
 
             desiredScreenPos = target;
+            placement?.MoveTo(desiredScreenPos);
         }
 
 
@@ -117,32 +124,7 @@ namespace KerbalKonstructs.UI2
                 return;
             }
             OnDrag(eventData);
-            ApplyPosition();
             isDragging = false;
-        }
-
-
-        private void LateUpdate()
-        {
-            if (isDragging)
-            {
-                ApplyPosition();
-            }
-        }
-
-
-        private void ApplyPosition()
-        {
-            if (windowTransform == null)
-            {
-                return;
-            }
-            RectTransform reference = (parentTransform != null) ? parentTransform : windowTransform;
-            Vector3 worldPos;
-            if (RectTransformUtility.ScreenPointToWorldPointInRectangle(reference, desiredScreenPos, eventCamera, out worldPos))
-            {
-                windowTransform.position = new Vector3(worldPos.x, worldPos.y, windowTransform.position.z);
-            }
         }
     }
 }

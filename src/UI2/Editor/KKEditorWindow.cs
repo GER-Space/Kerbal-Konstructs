@@ -7,16 +7,44 @@ using UnityEngine;
 namespace KerbalKonstructs.UI2
 {
     /// <summary>
-    /// Base class for the KK editor windows (UI2 / PopupDialog). It gives every editor the same look and behaviour:
-    /// a "-KK-  title  X" bar, a saved window position, dragging to the screen border, tooltips, switches and
-    /// repeat buttons, plus the rows the editors share (number field with &lt;&lt; &lt; &gt; &gt;&gt;, on/off switch,
-    /// choice buttons, increment buttons).
+    /// Base class for the KK editor windows. The window itself is a KKWindowFrame (spawning, the "-KK-  title  X"
+    /// bar, the saved window position, dragging to the screen border, tooltips, switches and repeat buttons, reload,
+    /// a safe per-frame update); this class adds the rows the editors share (number field with
+    /// &lt;&lt; &lt; &gt; &gt;&gt;, on/off switch, choice buttons, increment buttons).
     /// Subclasses fill CreateContent() and react to OnUpdate() (called every frame while the window is open).
     /// </summary>
     public abstract class KKEditorWindow
     {
-        protected PopupDialog dialog;
-        protected MultiOptionDialog optionDialog;
+        private KKWindowFrame frame;
+
+        /// <summary>The window's frame, made when it is first needed (it reads the subclass' name, title, ...)</summary>
+        private KKWindowFrame Frame
+        {
+            get
+            {
+                if (frame == null)
+                {
+                    frame = new KKWindowFrame(new WindowSpec
+                    {
+                        Name = WindowName,
+                        TitleText = delegate { return WindowTitle; },
+                        Width = WindowWidth,
+                        DefaultPosition = DefaultPosition,
+                    }, delegate (List<DialogGUIBase> list) { content = list; CreateContent(); });
+                    frame.OnUpdate = OnUpdate;
+                    frame.OnCloseButton = OnCloseButton;
+                    frame.OnBuilt = OnBuilt;
+                    // through Close(): subclasses clean up there
+                    frame.OnUpdateFailed = Close;
+                }
+                return frame;
+            }
+        }
+
+        /// <summary>The open dialog, null while the window is closed</summary>
+        protected PopupDialog dialog => frame != null ? frame.Dialog : null;
+
+        /// <summary>The rows of the window while CreateContent() adds them</summary>
         protected List<DialogGUIBase> content;
 
         // shared sizes, so all editors line up the same
@@ -44,6 +72,9 @@ namespace KerbalKonstructs.UI2
         /// <summary>Called every frame while the window is open</summary>
         protected virtual void OnUpdate() { }
 
+        /// <summary>Called after the window was built (opened or rebuilt), e.g. for UI added to KSP's controls</summary>
+        protected virtual void OnBuilt() { }
+
         /// <summary>What the red X in the title bar does</summary>
         protected virtual void OnCloseButton()
         {
@@ -58,65 +89,40 @@ namespace KerbalKonstructs.UI2
 
         public bool IsOpen()
         {
-            return (dialog != null);
+            return frame != null && frame.IsOpen;
         }
 
 
         #region Window handling
 
+        /// <summary>
+        /// Opens the window, or builds it again if it is open (e.g. for another selection)
+        /// </summary>
         protected void Build()
         {
-            KKStyle.Init();
-            content = new List<DialogGUIBase>();
-            content.Add(TitleBar());
-            CreateContent();
-
-            Rect windowRect = new Rect(WindowManager2.GetPosition(WindowName, DefaultPosition), new Vector2(WindowWidth, 50f));
-            optionDialog = new MultiOptionDialog(WindowName, null, WindowTitle, null, windowRect, content.ToArray());
-            dialog = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), optionDialog, false, null, false);
-            // allow dragging the window up to the screen border
-            KKWindowDrag.Attach(dialog);
-            dialog.gameObject.GetChild("Title").SetActive(false);
-            dialog.dialogToDisplay.OnUpdate += SafeUpdate;
-            KKStyle.ApplyIconButtons(content);
-            KKControls.ApplyControls(content);
-            KKStyle.AttachTooltips(content);
-        }
-
-
-        private void SafeUpdate()
-        {
-            if (dialog == null)
+            // the width can follow the content (e.g. the texture picker's columns)
+            Frame.Spec.Brand = WindowBrand;
+            Frame.Spec.Width = WindowWidth;
+            if (Frame.IsOpen)
             {
-                return;
+                Frame.Reload();
             }
-            try
+            else
             {
-                if (reloadPending)
-                {
-                    reloadPending = false;
-                    Reload();
-                    return;
-                }
-                OnUpdate();
-            }
-            catch (Exception e)
-            {
-                Log.UserError(WindowName + ": " + e);
-                Close();
+                Frame.Open();
             }
         }
 
 
+        /// <summary>
+        /// Closes the window (saves its position); subclasses' Close() calls this after cleaning up
+        /// </summary>
         protected void DismissDialog()
         {
-            if (dialog != null)
+            if (frame != null)
             {
-                WindowManager2.SavePosition(dialog);
-                dialog.Dismiss();
+                frame.Close();
             }
-            dialog = null;
-            optionDialog = null;
         }
 
 
@@ -125,24 +131,11 @@ namespace KerbalKonstructs.UI2
         /// </summary>
         protected void Reload()
         {
-            if (dialog == null)
+            if (frame != null)
             {
-                return;
+                frame.Spec.Brand = WindowBrand;
+                frame.Reload();
             }
-            DismissDialog();
-            Build();
-        }
-
-
-        private DialogGUIBase TitleBar()
-        {
-            return new DialogGUIHorizontalLayout(
-                new DialogGUILabel(WindowBrand, KKStyle.windowTitle),
-                new DialogGUIFlexibleSpace(),
-                new DialogGUILabel(delegate { return WindowTitle; }, KKStyle.windowTitle),
-                new DialogGUIFlexibleSpace(),
-                new DialogGUIButton("X", delegate { OnCloseButton(); }, 21f, 21.0f, false, KKStyle.DeadButtonRed)
-                );
         }
 
         #endregion
@@ -281,11 +274,8 @@ namespace KerbalKonstructs.UI2
         /// </summary>
         protected DialogGUIBase SectionHeader(string title, Func<bool> isOpen, Action<bool> setOpen, Func<string> summary)
         {
-            return KKRows.SectionHeader(title, isOpen, delegate { setOpen(!isOpen()); reloadPending = true; }, summary);
+            return KKRows.SectionHeader(title, isOpen, delegate { setOpen(!isOpen()); Frame.ReloadLater(); }, summary);
         }
-
-        /// <summary>set to rebuild the window in the next frame (e.g. a section was opened)</summary>
-        protected bool reloadPending = false;
 
 
         /// <summary>

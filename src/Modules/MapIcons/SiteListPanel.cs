@@ -47,6 +47,8 @@ namespace KerbalKonstructs.Modules
 
         private RectTransform content;
         private LaunchSiteTree tree;
+        // what the list shows changed (LaunchSiteTree.Subscribe): built again once, at the end of the frame
+        private bool rebuildPending;
         private bool inputLocked;
 
 
@@ -202,8 +204,9 @@ namespace KerbalKonstructs.Modules
             scroll.verticalScrollbar = NewScrollbar(scrollObject.transform, skin);
             scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
 
-            tree = InEditor ? new LaunchSiteTree(rowHeight, rowSpacing, AddBodyRow, AddSiteRow, ShowsInEditor, EditorState) : new LaunchSiteTree(rowHeight, rowSpacing, AddBodyRow, AddSiteRow);
+            tree = InEditor ? new LaunchSiteTree(rowHeight, rowSpacing, AddBodyRow, AddSiteRow, ShowsInEditor) : new LaunchSiteTree(rowHeight, rowSpacing, AddBodyRow, AddSiteRow);
             tree.Build(content);
+            LaunchSiteTree.Subscribe(OnListChanged);
         }
 
 
@@ -342,22 +345,6 @@ namespace KerbalKonstructs.Modules
         }
 
 
-        /// <summary>
-        /// What the editor's list shows: which sites are open, the active and the default launch site
-        /// </summary>
-        private static int EditorState()
-        {
-            int state = 17;
-            foreach (KKLaunchSite site in LaunchSiteManager.allLaunchSites)
-            {
-                state = state * 31 + (site.isOpen ? 1 : 0);
-            }
-            state = state * 31 + (LaunchSiteManager.getCurrentLaunchSite() ?? string.Empty).GetHashCode();
-            state = state * 31 + (EditorDefaultSite() ?? string.Empty).GetHashCode();
-            return state;
-        }
-
-
         internal static string EditorDefaultSite()
         {
             return (EditorDriver.editorFacility == EditorFacility.SPH) ? KerbalKonstructs.instance.defaultSPHlaunchsite : KerbalKonstructs.instance.defaultVABlaunchsite;
@@ -431,13 +418,20 @@ namespace KerbalKonstructs.Modules
 
         #region update
 
+        private void OnListChanged()
+        {
+            rebuildPending = true;
+        }
+
+
         /// <summary>
         /// The list follows the map filters (in the editors: open sites, the active and the default site)
         /// </summary>
         private void LateUpdate()
         {
-            if (tree != null && content != null && tree.FiltersChanged)
+            if (rebuildPending && tree != null && content != null)
             {
+                rebuildPending = false;
                 tree.Build(content);
             }
         }
@@ -472,6 +466,7 @@ namespace KerbalKonstructs.Modules
 
         private void OnDestroy()
         {
+            LaunchSiteTree.Unsubscribe(OnListChanged);
             ReleaseInputLock();
             KKFlightRow.selected = null;
             if (instance == this)

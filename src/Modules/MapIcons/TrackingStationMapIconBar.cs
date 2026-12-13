@@ -73,6 +73,8 @@ namespace KerbalKonstructs.Modules
             try
             {
                 AddButtons();
+                Refresh();
+                MapIconManager.OnFiltersChanged += Refresh;
             }
             catch (Exception e)
             {
@@ -245,15 +247,16 @@ namespace KerbalKonstructs.Modules
             }
 
             BarButton barButton = new BarButton { button = button, icon = icon, getValue = getValue, setValue = setValue, available = available };
-            button.OnClickLeft.AddListener(delegate { barButton.setValue(barButton.button.state); });
+            button.OnClickLeft.AddListener(delegate { barButton.setValue(barButton.button.state); MapIconManager.FiltersChanged(); });
             buttons.Add(barButton);
         }
 
 
         /// <summary>
-        /// Follows the settings (also when changed elsewhere) and shows on / off like KSP: white or dark
+        /// Follows the settings (also when changed elsewhere: MapIconManager.OnFiltersChanged) and shows on / off like
+        /// KSP: white or dark
         /// </summary>
-        private void LateUpdate()
+        private void Refresh()
         {
             foreach (BarButton barButton in buttons)
             {
@@ -322,6 +325,7 @@ namespace KerbalKonstructs.Modules
 
         private void OnDestroy()
         {
+            MapIconManager.OnFiltersChanged -= Refresh;
             foreach (GameObject item in created)
             {
                 if (item != null)
