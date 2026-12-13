@@ -15,22 +15,22 @@ namespace KerbalKonstructs.UI2
         private static Dictionary<string, Vector2> lastPositions = new Dictionary<string, Vector2>();
 
 
+        /// <summary>
+        /// Keeps where the window is (its pivot, as a fraction of the screen), for the next time it opens: the position
+        /// KK keeps it at (KKWindowPlacement), else where it is on screen
+        /// </summary>
         internal static void SavePosition(PopupDialog dialog)
         {
-            if (dialog == null)
+            if (dialog == null || dialog.dialogToDisplay == null)
             {
                 return;
             }
 
-            string name = dialog.dialogToDisplay.name;
-            if (lastPositions.ContainsKey(name))
-            {
-                lastPositions[name] = ConvertPosition(dialog.RTrf.position);
-            }
-            else
-            {
-                lastPositions.Add(name, ConvertPosition(dialog.RTrf.position));
-            }
+            KKWindowPlacement placement = dialog.GetComponent<KKWindowPlacement>();
+            Vector2 position = (placement != null) ? placement.Fraction : KKWindowPlacement.ScreenFraction(dialog.RTrf);
+            position.x = Mathf.Clamp01(position.x);
+            position.y = Mathf.Clamp01(position.y);
+            lastPositions[dialog.dialogToDisplay.name] = position;
         }
 
 
@@ -54,17 +54,6 @@ namespace KerbalKonstructs.UI2
             }
         }
 
-
-        internal static Vector2 ConvertPosition(Vector3 rawPos)
-        {
-            float x = rawPos.x;
-            float y = rawPos.y;
-
-            x = (x + Screen.width / 2) / Screen.width;
-            y = (y + Screen.height / 2) / Screen.height;
-
-            return new Vector2(x, y);
-        }
 
         internal static void Initialize()
         {
