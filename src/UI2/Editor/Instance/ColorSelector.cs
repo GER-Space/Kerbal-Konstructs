@@ -228,8 +228,14 @@ namespace KerbalKonstructs.UI2
                 SetColor(color, false);
                 CreateTextures();
                 Build();
-                AttachPickers();
                 Refresh();
+            }
+
+
+            // also after a rebuild: the pickers live on KSP's controls
+            protected override void OnBuilt()
+            {
+                AttachPickers();
             }
 
 

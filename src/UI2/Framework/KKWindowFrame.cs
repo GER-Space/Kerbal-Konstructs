@@ -14,6 +14,8 @@ namespace KerbalKonstructs.UI2
         internal string Name;
         /// <summary>Text in the "-KK-  title  X" bar</summary>
         internal string Title = "";
+        /// <summary>A title that changes while the window is open (instead of Title)</summary>
+        internal Func<string> TitleText = null;
         internal float Width = 340f;
         /// <summary>Minimum height: the window grows with its content</summary>
         internal float MinHeight = 50f;
@@ -51,6 +53,10 @@ namespace KerbalKonstructs.UI2
         internal Action OnCloseButton = null;
         /// <summary>Called after the window was closed (not on Reload)</summary>
         internal Action OnClosed = null;
+        /// <summary>Called after the window was built (opened or reloaded): for UI added to KSP's controls</summary>
+        internal Action OnBuilt = null;
+        /// <summary>What happens when onUpdate throws (after the exception was logged); null: Close()</summary>
+        internal Action OnUpdateFailed = null;
 
         private List<DialogGUIBase> content;
         private bool reloadPending = false;
@@ -151,7 +157,7 @@ namespace KerbalKonstructs.UI2
             createContent?.Invoke(content);
 
             Rect windowRect = new Rect(WindowManager2.GetPosition(spec.Name, spec.DefaultPosition), new Vector2(spec.Width, spec.MinHeight));
-            MultiOptionDialog optionDialog = new MultiOptionDialog(spec.Name, null, spec.Title, null, windowRect, content.ToArray());
+            MultiOptionDialog optionDialog = new MultiOptionDialog(spec.Name, null, TitleNow(), null, windowRect, content.ToArray());
             Dialog = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), optionDialog, false, null, spec.Modal);
             // dragging up to the screen border, kept on screen at its saved position
             KKWindowDrag.Attach(Dialog);
@@ -167,6 +173,13 @@ namespace KerbalKonstructs.UI2
             KKStyle.ApplyIconButtons(content);
             KKControls.ApplyControls(content);
             KKStyle.AttachTooltips(content);
+            OnBuilt?.Invoke();
+        }
+
+
+        private string TitleNow()
+        {
+            return spec.TitleText != null ? spec.TitleText() : spec.Title;
         }
 
 
@@ -219,7 +232,14 @@ namespace KerbalKonstructs.UI2
             catch (Exception e)
             {
                 Log.UserError(spec.Name + ": " + e);
-                Close();
+                if (OnUpdateFailed != null)
+                {
+                    OnUpdateFailed();
+                }
+                else
+                {
+                    Close();
+                }
             }
         }
 
@@ -229,7 +249,7 @@ namespace KerbalKonstructs.UI2
             return new DialogGUIHorizontalLayout(
                 new DialogGUILabel("-KK-", KKStyle.windowTitle),
                 new DialogGUIFlexibleSpace(),
-                new DialogGUILabel(delegate { return spec.Title; }, KKStyle.windowTitle),
+                new DialogGUILabel(delegate { return TitleNow(); }, KKStyle.windowTitle),
                 new DialogGUIFlexibleSpace(),
                 new DialogGUIButton("X", delegate { if (OnCloseButton != null) { OnCloseButton(); } else { Close(); } }, 21f, 21.0f, false, KKStyle.DeadButtonRed)
                 );
