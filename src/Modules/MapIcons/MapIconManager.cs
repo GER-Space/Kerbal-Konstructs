@@ -63,7 +63,7 @@ namespace KerbalKonstructs.Modules
             }
             catch (Exception e)
             {
-                Log.UserWarning("Map filters changed handler failed: " + e);
+                global::KerbalKonstructs.Core.Log.UserWarning("Map filters changed handler failed: " + e);
             }
         }
 

@@ -41,6 +41,9 @@ namespace KerbalKonstructs.UI2
             content.Add(new DialogGUILabel("Action from the KSC", HighLogic.UISkin.label));
             content.Add(new DialogGUIButton("Show Stored Vessels", delegate { HangarKSCGUI.Open(); } , HangarKSCGUI.IsClosed, false));
             content.Add(new DialogGUIButton("Repair All Buildings", RepairAllBuildings, 140.0f, 30.0f, true));
+            DialogGUIButton resetButton = new DialogGUIButton("Reset Window Positions", ResetWindowPositions, 140.0f, 30.0f, false);
+            resetButton.tooltipText = "All Kerbal Konstructs windows open at their default positions again";
+            content.Add(resetButton);
             content.Add(new DialogGUIButton("Close", delegate { Close(); }, 140.0f, 30.0f, false));
         }
 
@@ -177,6 +180,23 @@ namespace KerbalKonstructs.UI2
                 Open();
             }
         }
+
+        /// <summary>
+        /// Forgets the saved positions of all KK windows; this window opens again at its default position
+        /// </summary>
+        internal static void ResetWindowPositions()
+        {
+            if (dialog != null)
+            {
+                dialog.Dismiss();
+            }
+            dialog = null;
+            optionDialog = null;
+            WindowManager2.ResetPositions();
+            Open();
+            MiscUtils.HUDMessage("Window positions reset: windows open at their default positions", 10, 2);
+        }
+
 
         internal static void RepairAllBuildings()
         {
