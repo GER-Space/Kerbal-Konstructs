@@ -355,7 +355,10 @@ namespace KerbalKonstructs.Core
                         else if (!grassColor2InsteadOfTerrain)
                         {
                             // (a GrassColor2 in place of a KKTerrain has no KKTerrain fields)
-                            Log.UserWarning("Field " + fieldName + " does not exist in " + module.moduleClassname);
+                            // debug only: many model configs still set fields of older module versions (e.g.
+                            // mathHorizontalAngle and horizonAngleOffset of AnimateOnSunRise, dropped in 2019), for
+                            // every static that spawns
+                            Log.Debug("Field " + fieldName + " does not exist in " + module.moduleClassname + " (" + model.name + ")");
                         }
                     }
                     //myStaticModules.Add(mod);
