@@ -34,6 +34,18 @@ namespace KerbalKonstructs.UI2
         }
 
 
+        /// <summary>
+        /// Forgets all saved window positions (also in WindowPositions.cfg): every window opens at its default
+        /// position again. A window that is open keeps its place until it is closed (then its position is saved again).
+        /// </summary>
+        internal static void ResetPositions()
+        {
+            lastPositions.Clear();
+            SavePresets();
+            Log.Normal("Window positions reset");
+        }
+
+
         internal static Vector2 GetPosition(string name)
         {
             return GetPosition(name, new Vector2(0.5f, 0.5f));
