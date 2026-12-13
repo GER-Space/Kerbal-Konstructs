@@ -991,12 +991,34 @@ namespace KerbalKonstructs.Core
         /// Points what refers to a launch site by its name to another name: the default launch sites of KK and of the
         /// game, the last used one, and, when the site was renamed (not removed), the landedAt of vessels on it.
         /// </summary>
+        /// <summary>
+        /// KK's current launch site changed (setLaunchSite, a rename of it): its name
+        /// </summary>
+        internal static event System.Action<string> OnLaunchSiteChanged;
+
+        private static void FireLaunchSiteChanged()
+        {
+            try
+            {
+                OnLaunchSiteChanged?.Invoke(currentLaunchSite);
+            }
+            catch (System.Exception e)
+            {
+                Log.UserWarning("Launch site changed handler failed: " + e);
+            }
+        }
+
+
         internal static void UpdateSiteNameReferences(string oldName, string newName, bool siteRemoved = false)
         {
             KerbalKonstructs kk = KerbalKonstructs.instance;
             if (kk.defaultVABlaunchsite == oldName) kk.defaultVABlaunchsite = siteRemoved ? "LaunchPad" : newName;
             if (kk.defaultSPHlaunchsite == oldName) kk.defaultSPHlaunchsite = siteRemoved ? "Runway" : newName;
-            if (currentLaunchSite == oldName) currentLaunchSite = newName;
+            if (currentLaunchSite == oldName)
+            {
+                currentLaunchSite = newName;
+                FireLaunchSiteChanged();
+            }
 
             Game game = HighLogic.CurrentGame;
             if (game == null)
@@ -1277,6 +1299,7 @@ namespace KerbalKonstructs.Core
 
             Log.Normal("Setting LaunchSite to " + site.LaunchSiteName);
             currentLaunchSite = site.LaunchSiteName;
+            FireLaunchSiteChanged();
 
             // KSP's own last launch site of the editors: they start with it (EditorDriver.Start), also when the site was
             // chosen outside them (map, tracking station)
