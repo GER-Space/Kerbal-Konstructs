@@ -210,7 +210,6 @@ namespace KerbalKonstructs
             GameEvents.onEditorStarted.Add(OnEditorStarted);
             // KSP's launch site list (picker, launch checks) is base game, not Making History: kept up to date also when
             // Making History isn't installed or is switched off (e.g. by MakingLessHistory)
-            GameEvents.onGUILaunchScreenSpawn.Add(OnSelectorLoaded);
             GameEvents.onEditorRestart.Add(OnEditorRestart);
             #endregion
 
@@ -626,34 +625,34 @@ namespace KerbalKonstructs
         }
 
 
-        public void OnSelectorLoaded(GameEvents.VesselSpawnInfo info)
+        /// <summary>
+        /// The launch dialog of a launch site facility (LaunchSiteFacility) is being set up: KSP filled its list of valid
+        /// sites (LaunchScreenSpawnPatch). KK's open sites of that facility are added before the dialog's launch site
+        /// picker lists them.
+        /// </summary>
+        internal void OnLaunchScreenSpawned(GameEvents.VesselSpawnInfo info)
         {
             if (!HighLogic.CurrentGame.Parameters.Difficulty.AllowOtherLaunchSites)
             {
                 return;
             }
-            Log.Normal("Reseting LaunchSite Lists on Selector spawn");
-            IEnumerator coroutine = WaitAndReset(info);
-            StartCoroutine(coroutine);
-        }
-
-
-        public IEnumerator WaitAndReset(GameEvents.VesselSpawnInfo info)
-        {
-            yield return new WaitForSeconds(2);
-            //LaunchSiteManager.ResetLaunchSites();
+            Log.Normal("Adding KK's launch sites to the launch dialog");
             LaunchSiteManager.RegisterMHLaunchSites(info.callingFacility.facilityType);
 
-            KSP.UI.UILaunchsiteController uILaunchsiteController = Resources.FindObjectsOfTypeAll<KSP.UI.UILaunchsiteController>().FirstOrDefault();
-            if (uILaunchsiteController == null)
+            // the picker lists the sites in its Start, a frame after the dialog was added. Should it be set up already
+            // (its list exists), it lists them again.
+            foreach (KSP.UI.UILaunchsiteController picker in FindObjectsOfType<KSP.UI.UILaunchsiteController>())
             {
-                Log.UserWarning("LaunchSitecontroller not found");
-            }
-            else
-            {
-                uILaunchsiteController.GetType().GetMethod("resetItems", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(uILaunchsiteController, null);
+                if (pickerItems?.GetValue(picker) != null)
+                {
+                    pickerReset?.Invoke(picker, null);
+                }
             }
         }
+
+        private static readonly FieldInfo pickerItems = typeof(KSP.UI.UILaunchsiteController).GetField("launchPadItems", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly MethodInfo pickerReset = typeof(KSP.UI.UILaunchsiteController).GetMethod("resetItems", BindingFlags.Instance | BindingFlags.NonPublic);
+
 
         public void OnEditorRestart()
         {
