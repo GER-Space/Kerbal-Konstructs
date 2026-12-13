@@ -30,10 +30,10 @@ namespace KerbalKonstructs.UI2
                         TitleText = delegate { return WindowTitle; },
                         Width = WindowWidth,
                         DefaultPosition = DefaultPosition,
-                    }, delegate (List<DialogGUIBase> list) { content = list; CreateContent(); });
+                    }, delegate (List<DialogGUIBase> list) { content = list; shownItems.Clear(); shownConditions.Clear(); CreateContent(); });
                     frame.OnUpdate = OnUpdate;
                     frame.OnCloseButton = OnCloseButton;
-                    frame.OnBuilt = OnBuilt;
+                    frame.OnBuilt = delegate { RefreshVisibility(); OnBuilt(); };
                     // through Close(): subclasses clean up there
                     frame.OnUpdateFailed = Close;
                 }
@@ -265,8 +265,99 @@ namespace KerbalKonstructs.UI2
             return KKRows.StepSizeRow(getIncrement, setIncrement, values);
         }
 
+        #region Rows shown in place
+
+        // rows that are shown only while their condition holds (ShowWhen), and the conditions
+        private readonly List<DialogGUIBase> shownItems = new List<DialogGUIBase>();
+        private readonly List<Func<bool>> shownConditions = new List<Func<bool>>();
+
+
         /// <summary>
-        /// A foldable section's header (see KKRows.SectionHeader): opening or closing it rebuilds the window
+        /// The item is only shown while visible() is true. It is switched in place by RefreshVisibility() (after the
+        /// window was built, when a section opens or closes; call it when what the conditions depend on changed, e.g.
+        /// another selection), without rebuilding the window. KSP still updates hidden rows, so their getters must
+        /// work while they are hidden.
+        /// </summary>
+        protected DialogGUIBase ShowWhen(Func<bool> visible, DialogGUIBase item)
+        {
+            shownItems.Add(item);
+            shownConditions.Add(visible);
+            return item;
+        }
+
+
+        /// <summary>
+        /// Rows shown only while visible() is true (see ShowWhen)
+        /// </summary>
+        protected DialogGUIBase ShowWhen(Func<bool> visible, params DialogGUIBase[] rows)
+        {
+            return ShowWhen(visible, Rows(rows));
+        }
+
+
+        /// <summary>
+        /// Rows stacked like the window's own rows, as one item
+        /// </summary>
+        protected static DialogGUIBase Rows(params DialogGUIBase[] rows)
+        {
+            return new DialogGUIVerticalLayout(true, false, 4f, new RectOffset(), TextAnchor.UpperLeft, rows);
+        }
+
+
+        /// <summary>
+        /// A foldable section, opened and closed in place: its header (see KKRows.SectionHeader) and its rows
+        /// </summary>
+        protected void AddSection(string title, Func<bool> isOpen, Action<bool> setOpen, Func<string> summary, params DialogGUIBase[] rows)
+        {
+            AddSection(null, title, isOpen, setOpen, summary, rows);
+        }
+
+
+        /// <summary>
+        /// A foldable section that is only there while available() is true (e.g. for some statics only)
+        /// </summary>
+        protected void AddSection(Func<bool> available, string title, Func<bool> isOpen, Action<bool> setOpen, Func<string> summary, params DialogGUIBase[] rows)
+        {
+            DialogGUIBase header = KKRows.SectionHeader(title, isOpen, delegate { setOpen(!isOpen()); RefreshVisibility(); }, summary);
+            if (available != null)
+            {
+                content.Add(ShowWhen(available, header));
+                content.Add(ShowWhen(delegate { return available() && isOpen(); }, rows));
+            }
+            else
+            {
+                content.Add(header);
+                content.Add(ShowWhen(isOpen, rows));
+            }
+        }
+
+
+        /// <summary>
+        /// Shows and hides the rows added with ShowWhen / AddSection by their conditions
+        /// </summary>
+        protected void RefreshVisibility()
+        {
+            for (int i = 0; i < shownItems.Count; i++)
+            {
+                GameObject item = shownItems[i].uiItem;
+                if (item == null)
+                {
+                    continue;
+                }
+                bool visible = shownConditions[i]();
+                if (item.activeSelf != visible)
+                {
+                    item.SetActive(visible);
+                }
+            }
+        }
+
+        #endregion
+
+
+        /// <summary>
+        /// A foldable section's header (see KKRows.SectionHeader): opening or closing it rebuilds the window. AddSection
+        /// opens and closes it in place.
         /// </summary>
         protected DialogGUIBase SectionHeader(string title, Func<bool> isOpen, Action<bool> setOpen, Func<string> summary)
         {
