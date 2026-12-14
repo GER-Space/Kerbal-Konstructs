@@ -179,98 +179,85 @@ namespace KerbalKonstructs.UI2
 
             // the ground (black areas of the blend mask)
             Separator();
-            content.Add(SectionHeader("Grass (mask black)", delegate { return showGrass; }, delegate (bool open) { showGrass = open; },
-                delegate { return (terrain && !((KKTerrain)selectedMod).OverwriteColor) ? "terrain color" : ConfigNode.WriteColor(ShownGrassColor(selectedMod)); }));
-            if (showGrass)
+            List<DialogGUIBase> grassRows = new List<DialogGUIBase>();
+            if (terrain)
             {
-                if (terrain)
-                {
-                    content.Add(SwitchRow("Terrain color:", delegate { KKTerrain t = selectedMod as KKTerrain; return t != null && !t.OverwriteColor; },
-                        delegate (bool v) { KKTerrain t = selectedMod as KKTerrain; if (t != null) { t.SetOverwriteColor(!v); } },
-                        "On: the grass takes the color of the terrain at the static. Off: the color below."));
-                }
-                DialogGUIButton surfaceButton = new DialogGUIButton("Surface", PickSurfaceColor, 60f, itemHeight, false);
-                surfaceButton.tooltipText = "Use the color of the terrain below the static";
-                content.Add(ColorRow("Grass color:", delegate { return ShownGrassColor(selectedMod); }, delegate (Color c) { if (!SameColor(c, ShownGrassColor(selectedMod))) { selectedMod.grassColor = c; selectedMod.OnUserColorChange(); } }, surfaceButton));
-                if (terrain)
-                {
-                    content.Add(new DialogGUIHorizontalLayout(Label("Grass textures:"), new DialogGUIFlexibleSpace(), Label("the planet's")));
-                }
-                else
-                {
-                    content.Add(TextureRow("Near texture:", "Near Grass Texture", TextureUsage.Texture, delegate { return selectedMod.nearGrassTextureName; }, delegate (string t) { selectedMod.nearGrassTextureName = t; }));
-                    content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
-                        Label("Tiling:"), SmallFloatField(delegate { return selectedMod.nearGrassTiling; }, delegate (float v) { selectedMod.nearGrassTiling = v; }),
-                        new DialogGUIFlexibleSpace(),
-                        Label("Gray:"), KKControls.Switch(delegate { return selectedMod.nearGrassTextureGray; }, delegate (bool v) { selectedMod.nearGrassTextureGray = v; selectedMod.ApplySettings(); })));
-                    content.Add(TextureRow("Far texture:", "Far Grass Texture", TextureUsage.Texture, delegate { return selectedMod.farGrassTextureName; }, delegate (string t) { selectedMod.farGrassTextureName = t; }));
-                    content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
-                        Label("Tiling:"), SmallFloatField(delegate { return selectedMod.farGrassTiling; }, delegate (float v) { selectedMod.farGrassTiling = v; }),
-                        new DialogGUIFlexibleSpace(),
-                        Label("Gray:"), KKControls.Switch(delegate { return selectedMod.farGrassTextureGray; }, delegate (bool v) { selectedMod.farGrassTextureGray = v; selectedMod.ApplySettings(); })));
-                    content.Add(TextRow("Far from (m):", delegate { return selectedMod.farGrassBlendDistance.ToString(CultureInfo.InvariantCulture); },
-                        delegate (string s) { float value; if (TryParseFloat(s, out value)) { selectedMod.farGrassBlendDistance = value; selectedMod.ApplySettings(); } }, 10, numberWidth));
-                }
+                grassRows.Add(SwitchRow("Terrain color:", delegate { KKTerrain t = selectedMod as KKTerrain; return t != null && !t.OverwriteColor; },
+                    delegate (bool v) { KKTerrain t = selectedMod as KKTerrain; if (t != null) { t.SetOverwriteColor(!v); } },
+                    "On: the grass takes the color of the terrain at the static. Off: the color below."));
             }
+            DialogGUIButton surfaceButton = new DialogGUIButton("Surface", PickSurfaceColor, 60f, itemHeight, false);
+            surfaceButton.tooltipText = "Use the color of the terrain below the static";
+            grassRows.Add(ColorRow("Grass color:", delegate { return ShownGrassColor(selectedMod); }, delegate (Color c) { if (!SameColor(c, ShownGrassColor(selectedMod))) { selectedMod.grassColor = c; selectedMod.OnUserColorChange(); } }, surfaceButton));
+            if (terrain)
+            {
+                grassRows.Add(new DialogGUIHorizontalLayout(Label("Grass textures:"), new DialogGUIFlexibleSpace(), Label("the planet's")));
+            }
+            else
+            {
+                grassRows.Add(TextureRow("Near texture:", "Near Grass Texture", TextureUsage.Texture, delegate { return selectedMod.nearGrassTextureName; }, delegate (string t) { selectedMod.nearGrassTextureName = t; }));
+                grassRows.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
+                    Label("Tiling:"), SmallFloatField(delegate { return selectedMod.nearGrassTiling; }, delegate (float v) { selectedMod.nearGrassTiling = v; }),
+                    new DialogGUIFlexibleSpace(),
+                    Label("Gray:"), KKControls.Switch(delegate { return selectedMod.nearGrassTextureGray; }, delegate (bool v) { selectedMod.nearGrassTextureGray = v; selectedMod.ApplySettings(); })));
+                grassRows.Add(TextureRow("Far texture:", "Far Grass Texture", TextureUsage.Texture, delegate { return selectedMod.farGrassTextureName; }, delegate (string t) { selectedMod.farGrassTextureName = t; }));
+                grassRows.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
+                    Label("Tiling:"), SmallFloatField(delegate { return selectedMod.farGrassTiling; }, delegate (float v) { selectedMod.farGrassTiling = v; }),
+                    new DialogGUIFlexibleSpace(),
+                    Label("Gray:"), KKControls.Switch(delegate { return selectedMod.farGrassTextureGray; }, delegate (bool v) { selectedMod.farGrassTextureGray = v; selectedMod.ApplySettings(); })));
+                grassRows.Add(TextRow("Far from (m):", delegate { return selectedMod.farGrassBlendDistance.ToString(CultureInfo.InvariantCulture); },
+                    delegate (string s) { float value; if (TryParseFloat(s, out value)) { selectedMod.farGrassBlendDistance = value; selectedMod.ApplySettings(); } }, 10, numberWidth));
+            }
+            AddSection("Grass (mask black)", delegate { return showGrass; }, delegate (bool open) { showGrass = open; },
+                delegate { return (terrain && !((KKTerrain)selectedMod).OverwriteColor) ? "terrain color" : ConfigNode.WriteColor(ShownGrassColor(selectedMod)); },
+                grassRows.ToArray());
 
             // the blend mask: which layer goes where
-            content.Add(SectionHeader("Blend mask", delegate { return showMask; }, delegate (bool open) { showMask = open; },
-                delegate { return TexturePicker.ShortName(selectedMod.blendMaskTextureName); }));
-            if (showMask)
-            {
-                DialogGUIButton reloadButton = new DialogGUIButton("Reload", ReloadBlendMask, 60f, itemHeight, false);
-                reloadButton.tooltipText = "Load the blend mask file again (after editing it outside of KSP)";
-                content.Add(new DialogGUIHorizontalLayout(
+            DialogGUIButton reloadButton = new DialogGUIButton("Reload", ReloadBlendMask, 60f, itemHeight, false);
+            reloadButton.tooltipText = "Load the blend mask file again (after editing it outside of KSP)";
+            AddSection("Blend mask", delegate { return showMask; }, delegate (bool open) { showMask = open; },
+                delegate { return TexturePicker.ShortName(selectedMod.blendMaskTextureName); },
+                new DialogGUIHorizontalLayout(
                     Label("Mask:"),
                     new DialogGUIFlexibleSpace(),
                     TextureButton("Blend Mask", TextureUsage.BlendMask, delegate { return selectedMod.blendMaskTextureName; }, delegate (string t) { selectedMod.blendMaskTextureName = t; }, textureButtonWidth - 64f),
                     reloadButton
-                    ));
-                content.Add(new DialogGUIHorizontalLayout(Label("Red: tarmac, green: third, blue: fourth texture")));
-            }
+                    ),
+                new DialogGUIHorizontalLayout(Label("Red: tarmac, green: third, blue: fourth texture")));
 
             // the layers on the mask
-            content.Add(SectionHeader("Tarmac (mask red)", delegate { return showTarmac; }, delegate (bool open) { showTarmac = open; },
-                delegate { return LayerSummary(selectedMod.tarmacTextureName, selectedMod.tarmacColor); }));
-            if (showTarmac)
-            {
-                content.Add(TextureRow("Texture:", "Tarmac Texture", TextureUsage.Texture, delegate { return selectedMod.tarmacTextureName; }, delegate (string t) { selectedMod.tarmacTextureName = t; }));
-                content.Add(ColorRow("Color:", delegate { return selectedMod.tarmacColor; }, delegate (Color c) { selectedMod.tarmacColor = c; }));
-                content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
+            AddSection("Tarmac (mask red)", delegate { return showTarmac; }, delegate (bool open) { showTarmac = open; },
+                delegate { return LayerSummary(selectedMod.tarmacTextureName, selectedMod.tarmacColor); },
+                TextureRow("Texture:", "Tarmac Texture", TextureUsage.Texture, delegate { return selectedMod.tarmacTextureName; }, delegate (string t) { selectedMod.tarmacTextureName = t; }),
+                ColorRow("Color:", delegate { return selectedMod.tarmacColor; }, delegate (Color c) { selectedMod.tarmacColor = c; }),
+                new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
                     Label("Tiling U:"),
                     TextField(delegate { return selectedMod.tarmacTiling.x.ToString(CultureInfo.InvariantCulture); }, delegate (string s) { float u; if (TryParseFloat(s, out u)) { selectedMod.tarmacTiling = new Vector2(u, selectedMod.tarmacTiling.y); selectedMod.ApplySettings(); } }, 10, 60f),
                     new DialogGUIFlexibleSpace(),
                     Label("V:"),
                     TextField(delegate { return selectedMod.tarmacTiling.y.ToString(CultureInfo.InvariantCulture); }, delegate (string s) { float v; if (TryParseFloat(s, out v)) { selectedMod.tarmacTiling = new Vector2(selectedMod.tarmacTiling.x, v); selectedMod.ApplySettings(); } }, 10, 60f)
-                    ));
-                content.Add(TwoSwitchRow(
+                    ),
+                TwoSwitchRow(
                     "Random:", delegate { return selectedMod.tarmacTileRandom; }, delegate (bool v) { selectedMod.tarmacTileRandom = v; selectedMod.ApplySettings(); },
                     "Gray:", delegate { return selectedMod.tarmacTextureGray; }, delegate (bool v) { selectedMod.tarmacTextureGray = v; selectedMod.ApplySettings(); }));
-            }
 
-            content.Add(SectionHeader("Third texture (mask green)", delegate { return showThird; }, delegate (bool open) { showThird = open; },
-                delegate { return LayerSummary(selectedMod.thirdTextureName, selectedMod.thirdTextureColor); }));
-            if (showThird)
-            {
+            AddSection("Third texture (mask green)", delegate { return showThird; }, delegate (bool open) { showThird = open; },
+                delegate { return LayerSummary(selectedMod.thirdTextureName, selectedMod.thirdTextureColor); },
                 LayerRows("Third Texture", terrain,
                     delegate { return selectedMod.thirdTextureName; }, delegate (string t) { selectedMod.thirdTextureName = t; },
                     delegate { return selectedMod.thirdTextureColor; }, delegate (Color c) { selectedMod.thirdTextureColor = c; },
                     delegate { return selectedMod.thirdTextureTiling; }, delegate (float v) { selectedMod.thirdTextureTiling = v; },
                     delegate { return selectedMod.thirdTextureTileRandom; }, delegate (bool v) { selectedMod.thirdTextureTileRandom = v; },
-                    delegate { return selectedMod.thirdTextureGray; }, delegate (bool v) { selectedMod.thirdTextureGray = v; });
-            }
+                    delegate { return selectedMod.thirdTextureGray; }, delegate (bool v) { selectedMod.thirdTextureGray = v; }));
 
-            content.Add(SectionHeader("Fourth texture (mask blue)", delegate { return showFourth; }, delegate (bool open) { showFourth = open; },
-                delegate { return LayerSummary(selectedMod.fourthTextureName, selectedMod.fourthTextureColor); }));
-            if (showFourth)
-            {
+            AddSection("Fourth texture (mask blue)", delegate { return showFourth; }, delegate (bool open) { showFourth = open; },
+                delegate { return LayerSummary(selectedMod.fourthTextureName, selectedMod.fourthTextureColor); },
                 LayerRows("Fourth Texture", terrain,
                     delegate { return selectedMod.fourthTextureName; }, delegate (string t) { selectedMod.fourthTextureName = t; },
                     delegate { return selectedMod.fourthTextureColor; }, delegate (Color c) { selectedMod.fourthTextureColor = c; },
                     delegate { return selectedMod.fourthTextureTiling; }, delegate (float v) { selectedMod.fourthTextureTiling = v; },
                     delegate { return selectedMod.fourthTextureTileRandom; }, delegate (bool v) { selectedMod.fourthTextureTileRandom = v; },
-                    delegate { return selectedMod.fourthTextureGray; }, delegate (bool v) { selectedMod.fourthTextureGray = v; });
-            }
+                    delegate { return selectedMod.fourthTextureGray; }, delegate (bool v) { selectedMod.fourthTextureGray = v; }));
 
             Separator();
             DialogGUIButton saveButton = new DialogGUIButton("Save", SaveStatic, 100f, itemHeight, false);
@@ -280,14 +267,12 @@ namespace KerbalKonstructs.UI2
 
 
         /// <summary>
-        /// The rows of the third / fourth texture: texture, color (alpha = strength), tiling, random (grass shader
+        /// The rows of the third / fourth texture (for its section): texture, color (alpha = strength), tiling, random (grass shader
         /// only: the terrain shader maps it like the terrain) and grayscale
         /// </summary>
-        private void LayerRows(string pickerTitle, bool terrain, Func<string> getTexture, Action<string> setTexture, Func<Color> getColor, Action<Color> setColor,
+        private DialogGUIBase[] LayerRows(string pickerTitle, bool terrain, Func<string> getTexture, Action<string> setTexture, Func<Color> getColor, Action<Color> setColor,
             Func<float> getTiling, Action<float> setTiling, Func<bool> getRandom, Action<bool> setRandom, Func<bool> getGray, Action<bool> setGray)
         {
-            content.Add(TextureRow("Texture:", pickerTitle, TextureUsage.Texture, getTexture, setTexture));
-            content.Add(ColorRow("Color:", getColor, setColor));
             List<DialogGUIBase> row = new List<DialogGUIBase>
             {
                 Label("Tiling:"),
@@ -301,7 +286,12 @@ namespace KerbalKonstructs.UI2
             }
             row.Add(Label("Gray:"));
             row.Add(KKControls.Switch(getGray, delegate (bool v) { setGray(v); selectedMod.ApplySettings(); }));
-            content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft, row.ToArray()));
+            return new DialogGUIBase[]
+            {
+                TextureRow("Texture:", pickerTitle, TextureUsage.Texture, getTexture, setTexture),
+                ColorRow("Color:", getColor, setColor),
+                new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft, row.ToArray())
+            };
         }
 
 
