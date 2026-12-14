@@ -273,13 +273,16 @@ namespace KerbalKonstructs.UI2
 
 
         /// <summary>
-        /// The item is only shown while visible() is true. It is switched in place by RefreshVisibility() (after the
-        /// window was built, when a section opens or closes; call it when what the conditions depend on changed, e.g.
-        /// another selection), without rebuilding the window. KSP still updates hidden rows, so their getters must
-        /// work while they are hidden.
+        /// The item is only shown while visible() is true, without rebuilding the window. It is KSP's own
+        /// OptionEnabledCondition: KSP checks it every frame for every item (by default "() => true", which also means
+        /// a row can't be hidden with SetActive alone: KSP switches it on again in the next frame). RefreshVisibility()
+        /// applies the conditions at once (after the window was built, when a section opens or closes, e.g. on another
+        /// selection), so nothing shows for a frame. KSP still updates hidden rows, so their getters must work while
+        /// they are hidden.
         /// </summary>
         protected DialogGUIBase ShowWhen(Func<bool> visible, DialogGUIBase item)
         {
+            item.OptionEnabledCondition = visible;
             shownItems.Add(item);
             shownConditions.Add(visible);
             return item;
@@ -333,7 +336,8 @@ namespace KerbalKonstructs.UI2
 
 
         /// <summary>
-        /// Shows and hides the rows added with ShowWhen / AddSection by their conditions
+        /// Shows and hides the rows added with ShowWhen / AddSection by their conditions now (KSP does it in its next
+        /// update)
         /// </summary>
         protected void RefreshVisibility()
         {
