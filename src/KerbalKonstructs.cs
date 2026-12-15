@@ -451,15 +451,53 @@ namespace KerbalKonstructs
         }
 
         /// <summary>
-        /// Waits (up to 10 s) until the texture atlas mod can set itself up (FlightGlobals.currentMainBody), then rebuilds
+        /// Waits (up to 10 s) until the texture atlas mod can set itself up (FlightGlobals.currentMainBody) and, in the
+        /// Space Center, until the KSC buildings are set up, then rebuilds.
+        /// A rebuild resets the sphere, which switches the KSC (a PQSCity) off and on again. SpaceCenterBuilding sets
+        /// itself up in a coroutine (Start) when the KSC is first switched on, which is about when currentMainBody is
+        /// set; switched off then, the coroutine stops and the buildings never get their hover colliders
+        /// (SpaceCenterBuildingCollider): no mouse-overs and clicks on the KSC until the next scene change.
         /// </summary>
         private IEnumerator RebuildPendingSpheresWhenReady()
         {
             float end = Time.realtimeSinceStartup + 10f;
-            while (!MapDecalUtils.RebuildPendingSpheres() && Time.realtimeSinceStartup < end)
+            while (Time.realtimeSinceStartup < end)
             {
+                if (HighLogic.LoadedScene != GameScenes.SPACECENTER || KSCBuildingsReady())
+                {
+                    if (MapDecalUtils.RebuildPendingSpheres())
+                    {
+                        yield break;
+                    }
+                }
                 yield return null;
             }
+            Log.UserWarning("Map decals: the terrain was rebuilt late (the scene took more than 10 s to set up)");
+            MapDecalUtils.RebuildPendingSpheres();
+        }
+
+
+        /// <summary>
+        /// All KSC buildings that are shown have finished their setup: SpaceCenterBuilding.Start adds the hover colliders
+        /// (SpaceCenterBuildingCollider) to the colliders of the building it stands for, its parent
+        /// </summary>
+        private static bool KSCBuildingsReady()
+        {
+            SpaceCenterBuilding[] buildings = FindObjectsOfType<SpaceCenterBuilding>();
+            if (buildings.Length == 0)
+            {
+                // the KSC isn't shown yet
+                return false;
+            }
+            foreach (SpaceCenterBuilding building in buildings)
+            {
+                Transform facility = building.transform.parent;
+                if (facility == null || facility.GetComponentInChildren<SpaceCenterBuildingCollider>(true) == null)
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
 
