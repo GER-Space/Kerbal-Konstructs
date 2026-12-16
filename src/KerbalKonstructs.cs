@@ -564,6 +564,12 @@ namespace KerbalKonstructs
                         {
                             currentSite = LaunchSiteManager.GetLaunchSiteByName("LaunchPad");
                         }
+                        // a site a mod asked for (API.SetNextSpaceCenterLaunchSite): shown this once
+                        KKLaunchSite requestedSite = SpaceCenterFocus.RequestedSite;
+                        if (requestedSite != null)
+                        {
+                            currentSite = requestedSite;
+                        }
 
                         //currentBody = currentSite.body;
                         // the Space Center scene runs on another body when the last launch site is there
@@ -579,10 +585,11 @@ namespace KerbalKonstructs
                         {
                             CameraController.SaveStockSpaceCenterCam();
                         }
-                        if (scCamWasAltered || focusLastLaunchSite)
+                        if (scCamWasAltered || focusLastLaunchSite || requestedSite != null)
                         {
-                            CameraController.SetSpaceCenterCam(currentSite);
+                            CameraController.SetSpaceCenterCam(currentSite, requestedSite != null);
                         }
+                        SpaceCenterFocus.Clear();
                         UpdateCache();
                         Log.PerfStop("SC Scene");
                         // LaunchSiteManager.AlterMHSelector();
@@ -591,6 +598,8 @@ namespace KerbalKonstructs
                 case GameScenes.MAINMENU:
                     {
                         gameTime = -1f;
+                        // a request of the last game is not for the next
+                        SpaceCenterFocus.Clear();
                         CareerState.ResetFacilitiesOpenState();
                         scCamWasAltered = false;
                         // reset this for the next Newgame
