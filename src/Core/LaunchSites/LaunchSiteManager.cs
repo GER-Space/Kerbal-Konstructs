@@ -1,4 +1,5 @@
 ﻿using KerbalKonstructs.UI;
+using KSP.Localization;
 using KSP.UI.Screens;
 using System.Collections.Generic;
 using System.Linq;
@@ -117,6 +118,7 @@ namespace KerbalKonstructs.Core
 
             runway.staticInstance = rwInstance;
             runway.isSquad = true;
+            runway.isStockSite = true;
             runway.LaunchSiteName = "Runway";
             runway.LaunchSiteAuthor = "Squad";
             runway.LaunchSiteType = SiteType.SPH;
@@ -135,6 +137,7 @@ namespace KerbalKonstructs.Core
 
             launchpad.staticInstance = padInstance;
             launchpad.isSquad = true;
+            launchpad.isStockSite = true;
             launchpad.LaunchSiteName = "LaunchPad";
             launchpad.LaunchSiteAuthor = "Squad";
             launchpad.LaunchSiteType = SiteType.VAB;
@@ -221,7 +224,114 @@ namespace KerbalKonstructs.Core
         {
             AddKSC();
             AddKSC2();
+            AddKSPLaunchSites();
         }
+
+
+        /// <summary>
+        /// KSP's own launch sites (PSystemSetup.LaunchSites: Making History's Desert Airfield, Desert Launch Site and
+        /// Woomerang Launch Site, and sites other mods define the same way) as KK sites, like the KSC's LaunchPad and
+        /// Runway: in KK's lists, map icons and features, but launched from by KSP (isStockSite: no KSP facility, so
+        /// KSP's launch site picker doesn't list them twice; KSP decides when they are valid). Their statics are KSP's
+        /// PQSCity2 (or PQSCity) objects, in their built-in groups.
+        /// </summary>
+        private static void AddKSPLaunchSites()
+        {
+            if (PSystemSetup.Instance == null || PSystemSetup.Instance.LaunchSites == null)
+            {
+                return;
+            }
+            foreach (LaunchSite stockSite in PSystemSetup.Instance.LaunchSites)
+            {
+                if (stockSite == null || string.IsNullOrEmpty(stockSite.name) || launchSiteNames.Contains(stockSite.name))
+                {
+                    continue;
+                }
+                try
+                {
+                    AddKSPLaunchSite(stockSite);
+                }
+                catch (System.Exception e)
+                {
+                    Log.UserWarning("Could not add KSP's launch site " + stockSite.name + ": " + e);
+                }
+            }
+        }
+
+
+        private static void AddKSPLaunchSite(LaunchSite stockSite)
+        {
+            GameObject siteObject = (stockSite.pqsCity2 != null) ? stockSite.pqsCity2.gameObject : (stockSite.pqsCity != null ? stockSite.pqsCity.gameObject : null);
+            CelestialBody body = (siteObject != null) ? siteObject.GetComponentInParent<CelestialBody>() : null;
+            if (body == null && !string.IsNullOrEmpty(stockSite.pqsName))
+            {
+                body = ConfigUtil.GetCelestialBody(stockSite.pqsName);
+            }
+            if (siteObject == null || body == null || body.pqsController == null)
+            {
+                Log.Normal("KSP's launch site " + stockSite.name + " has no object or body: not added");
+                return;
+            }
+
+            double latitude, longitude;
+            if (stockSite.pqsCity2 != null)
+            {
+                latitude = stockSite.pqsCity2.lat;
+                longitude = stockSite.pqsCity2.lon;
+            }
+            else
+            {
+                latitude = KKMath.GetLatitudeInDeg(stockSite.pqsCity.repositionRadial);
+                longitude = KKMath.GetLongitudeInDeg(stockSite.pqsCity.repositionRadial);
+            }
+            double altitude = body.pqsController.GetSurfaceHeight(body.GetRelSurfaceNVector(latitude, longitude)) - body.Radius;
+
+            GroupCenter group = (stockSite.pqsCity2 != null)
+                ? BuiltinCenters.GetOrAddPQSCity2Center(stockSite.pqsCity2, body)
+                : StaticDatabase.GetGroupCenter(body.name + "_" + siteObject.name + "_Builtin");
+            if (group == null)
+            {
+                Log.Normal("KSP's launch site " + stockSite.name + " has no built-in group: not added");
+                return;
+            }
+
+            StaticInstance instance = new StaticInstance();
+            instance.gameObject = siteObject;
+            instance.mesh = siteObject;
+            instance.hasLauchSites = true;
+            instance.CelestialBody = body;
+            instance.RefLatitude = latitude;
+            instance.RefLongitude = longitude;
+            instance.RadialPosition = KKMath.GetRadiadFromLatLng(body, latitude, longitude);
+            instance.groupCenter = group;
+
+            KKLaunchSite site = new KKLaunchSite();
+            site.staticInstance = instance;
+            site.isSquad = true;
+            site.isStockSite = true;
+            site.LaunchSiteName = stockSite.name;
+            site.LaunchSiteAuthor = "Squad";
+            site.LaunchSiteType = (stockSite.editorFacility == EditorFacility.SPH) ? SiteType.SPH : SiteType.VAB;
+            site.sitecategory = (site.LaunchSiteType == SiteType.SPH) ? LaunchSiteCategory.Runway : LaunchSiteCategory.RocketPad;
+            site.logo = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/DefaultSiteLogo", false);
+            site.LaunchSiteDescription = string.IsNullOrEmpty(stockSite.launchSiteName) ? stockSite.name : Localizer.Format(stockSite.launchSiteName);
+            site.body = body;
+            site.refLat = (float)latitude;
+            site.refLon = (float)longitude;
+            site.refAlt = (float)altitude;
+            if (stockSite.spawnPoints != null && stockSite.spawnPoints.Length > 0 && stockSite.spawnPoints[0] != null)
+            {
+                site.LaunchPadTransform = stockSite.spawnPoints[0].spawnTransformURL;
+            }
+            site.InitialCameraRotation = (stockSite.pqsCity2 != null) ? (float)stockSite.pqsCity2.rotation : 0f;
+            site.SetOpen();
+
+            instance.launchSite = site;
+            AddLaunchSite(site);
+            group.launchsites.Add(site);
+            Log.Normal("KSP's launch site " + site.LaunchSiteName + " (" + site.LaunchSiteDescription + ", " + site.LaunchSiteType + ") added on " + body.name + " in " + group.Group);
+        }
+
 
 
         /// <summary>
@@ -491,7 +601,8 @@ namespace KerbalKonstructs.Core
                     continue;
                 }
 
-                if (site.LaunchSiteName == "LaunchPad" || site.LaunchSiteName == "Runway")
+                // KSP's own sites (KSC, Making History): KSP decides whether they are valid
+                if (site.isStockSite || site.spaceCenterFacility == null)
                 {
                     continue;
                 }
@@ -1285,7 +1396,7 @@ namespace KerbalKonstructs.Core
             }
             // reset the name to the site, so it can be fetched again
             KKLaunchSite lastSite = LaunchSiteManager.GetCurrentLaunchSite();
-            if (lastSite != null)
+            if (lastSite != null && lastSite.spaceCenterFacility != null)
             {
                 lastSite.spaceCenterFacility.name = lastSite.LaunchSiteName;
             }
