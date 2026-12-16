@@ -115,7 +115,9 @@ namespace KerbalKonstructs.UI2
             if (selectedObjectPrevious != selectedGroup)
             {
                 SetupSelection();
-                Reload();
+                // the rows follow the selection; the rename row closes
+                showNameField = false;
+                RefreshVisibility();
                 return;
             }
             if (history != null)
@@ -170,7 +172,7 @@ namespace KerbalKonstructs.UI2
             }
 
             // name (the button opens the rename row), unsaved mark, undo and redo
-            DialogGUIButton nameButton = new DialogGUIButton(delegate { return selectedGroup.Group; }, delegate { showNameField = true; newGroupName = selectedGroup.Group; Reload(); }, delegate { return !showNameField; }, 200f, itemHeight, false);
+            DialogGUIButton nameButton = new DialogGUIButton(delegate { return selectedGroup.Group; }, delegate { showNameField = true; newGroupName = selectedGroup.Group; RefreshVisibility(); }, delegate { return !showNameField; }, 200f, itemHeight, false);
             nameButton.tooltipText = "Rename the group";
             DialogGUIButton undoButton = IconOrTextButton(undoStyle, "Undo", "Undo the last change of position, altitude or heading (Ctrl+Z)", Undo);
             DialogGUIButton redoButton = IconOrTextButton(redoStyle, "Redo", "Redo (Ctrl+Y)", Redo);
@@ -182,12 +184,11 @@ namespace KerbalKonstructs.UI2
                 Label(delegate { return HasUnsavedChanges(selectedGroup) ? "unsaved" : ""; }),
                 undoButton, redoButton));
 
-            if (showNameField)
-            {
-                content.Add(TextRow("New name:", delegate { return newGroupName; }, delegate (string s) { newGroupName = s; }, 60, 200f));
-                DialogGUIButton okButton = new DialogGUIButton("OK", delegate { selectedGroup.RenameGroup(newGroupName); showNameField = false; Reload(); }, delegate { return !string.IsNullOrEmpty(newGroupName); }, 120f, itemHeight, false);
-                content.Add(new DialogGUIHorizontalLayout(okButton, new DialogGUIFlexibleSpace(), new DialogGUIButton("Cancel", delegate { showNameField = false; Reload(); }, 120f, itemHeight, false)));
-            }
+            // the rename row: shown by the name button
+            DialogGUIButton okButton = new DialogGUIButton("OK", delegate { selectedGroup.RenameGroup(newGroupName); showNameField = false; RefreshVisibility(); }, delegate { return !string.IsNullOrEmpty(newGroupName); }, 120f, itemHeight, false);
+            content.Add(ShowWhen(delegate { return showNameField; },
+                TextRow("New name:", delegate { return newGroupName ?? ""; }, delegate (string s) { newGroupName = s; }, 60, 200f),
+                new DialogGUIHorizontalLayout(okButton, new DialogGUIFlexibleSpace(), new DialogGUIButton("Cancel", delegate { showNameField = false; RefreshVisibility(); }, 120f, itemHeight, false))));
 
             // step, what moves and along which axes
             content.Add(StepSizeRow(delegate { return increment; }, delegate (float value) { increment = value; }, 0.01f, 0.1f, 1f, 10f, 25f));
@@ -196,28 +197,21 @@ namespace KerbalKonstructs.UI2
                     new KeyValuePair<string, GroupEditorMode>("Group", GroupEditorMode.Group),
                     new KeyValuePair<string, GroupEditorMode>("Statics only", GroupEditorMode.StaticOffset)
                 }, delegate { return editorMode; }, SetEditorMode, 100f));
-            if (editorMode == GroupEditorMode.StaticOffset)
-            {
-                content.Add(Label("Moves all statics of the group, the group center stays."));
-            }
+            content.Add(ShowWhen(delegate { return editorMode == GroupEditorMode.StaticOffset; }, Label("Moves all statics of the group, the group center stays.")));
             content.Add(SwitchRow(delegate { return (referenceSystem == Space.Self) ? "Reference: group axes" : "Reference: north / east"; },
                 delegate { return referenceSystem == Space.Self; },
-                delegate (bool useModel) { referenceSystem = useModel ? Space.Self : Space.World; UpdateVectors(); Reload(); },
+                delegate (bool useModel) { referenceSystem = useModel ? Space.Self : Space.World; UpdateVectors(); RefreshVisibility(); },
                 "On: move along the group's own axes. Off: move along north / east."));
 
             Separator();
 
-            // position
-            if (referenceSystem == Space.Self)
-            {
-                content.Add(KKRows.StepMoveRow("Back / Fwd (m):", delegate { SetTransform(Vector3.back * Step); }, delegate { SetTransform(Vector3.forward * Step); }, "Move back / forward (keys: S / W)"));
-                content.Add(KKRows.StepMoveRow("Left / Right (m):", delegate { SetTransform(Vector3.left * Step); }, delegate { SetTransform(Vector3.right * Step); }, "Move left / right (keys: A / D)"));
-            }
-            else
-            {
-                content.Add(KKRows.StepMoveRow("West / East (m):", delegate { Setlatlng(0d, -Step); }, delegate { Setlatlng(0d, Step); }, "Move west / east"));
-                content.Add(KKRows.StepMoveRow("South / North (m):", delegate { Setlatlng(-Step, 0d); }, delegate { Setlatlng(Step, 0d); }, "Move south / north"));
-            }
+            // position: along the group's axes or north / east, by the reference
+            content.Add(ShowWhen(delegate { return referenceSystem == Space.Self; },
+                KKRows.StepMoveRow("Back / Fwd (m):", delegate { SetTransform(Vector3.back * Step); }, delegate { SetTransform(Vector3.forward * Step); }, "Move back / forward (keys: S / W)"),
+                KKRows.StepMoveRow("Left / Right (m):", delegate { SetTransform(Vector3.left * Step); }, delegate { SetTransform(Vector3.right * Step); }, "Move left / right (keys: A / D)")));
+            content.Add(ShowWhen(delegate { return referenceSystem != Space.Self; },
+                KKRows.StepMoveRow("West / East (m):", delegate { Setlatlng(0d, -Step); }, delegate { Setlatlng(0d, Step); }, "Move west / east"),
+                KKRows.StepMoveRow("South / North (m):", delegate { Setlatlng(-Step, 0d); }, delegate { Setlatlng(Step, 0d); }, "Move south / north")));
             content.Add(new DialogGUIHorizontalLayout(
                 Label("Lat (°)"),
                 TextField(delegate { return Math.Round(selectedGroup.RefLatitude, 6).ToString(CultureInfo.InvariantCulture); }, SetLatitude, 14, 105f),
@@ -308,7 +302,7 @@ namespace KerbalKonstructs.UI2
             // "Statics only" can't rotate: the move gizmo
             UpdateMoveGizmo();
             // the static offset note appears / disappears
-            Reload();
+            RefreshVisibility();
         }
 
 
