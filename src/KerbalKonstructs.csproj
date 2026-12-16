@@ -149,6 +149,7 @@
 		<Compile Include="Core\KKMouseUtility.cs" />
 		<Compile Include="Core\SpaceCenters\ScExtention.cs" />
 		<Compile Include="Core\SpaceCenters\SpaceCenterFocus.cs" />
+		<Compile Include="Core\LaunchSites\BuiltinSiteViews.cs" />
 		<Compile Include="Core\SquadStatics.cs" />
 		<Compile Include="Core\StaticGroup\BuiltinCenters.cs" />
 		<Compile Include="Core\StaticGroup\GroupCenter.cs" />

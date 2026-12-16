@@ -225,6 +225,8 @@ namespace KerbalKonstructs.Core
             AddKSC();
             AddKSC2();
             AddKSPLaunchSites();
+            // their camera views and previews, which ship with KK
+            BuiltinSiteViews.LoadAll();
         }
 
 
