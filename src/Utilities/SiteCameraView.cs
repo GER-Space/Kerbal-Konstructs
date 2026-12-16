@@ -231,11 +231,29 @@ namespace KerbalKonstructs.Core
         ///   into the picture), looking down 25 to 40 degrees,
         /// - only as far away as the subject and the base's main cluster of buildings need to fit; only structures count
         ///   (flat statics like taxiways, ground tiles and approach lights and small ones like vehicles and flags don't).
+        /// A site that is a whole KSP city (KSC2, Making History's sites: no KK model) is its launch pad's part of the
+        /// city (the first part of LaunchPadTransform), and the city's other buildings are its base.
         /// </summary>
         internal static void AutomaticView(KKLaunchSite site, out Vector3 position, out Vector3 direction)
         {
             StaticInstance siteInstance = site.staticInstance;
             Transform siteTransform = siteInstance.transform;
+
+            // a KSP city: the launch pad's part of it
+            Transform city = CityOf(siteInstance);
+            Transform siteRoot = siteTransform;
+            Transform pad = null;
+            if (city != null && !string.IsNullOrEmpty(site.LaunchPadTransform))
+            {
+                pad = siteTransform.Find(site.LaunchPadTransform);
+                if (pad != null)
+                {
+                    string first = site.LaunchPadTransform.Split('/')[0];
+                    Transform part = siteTransform.Find(first);
+                    siteRoot = part != null ? part : pad;
+                }
+            }
+
             Vector3 up = (siteTransform.position - site.body.transform.position).normalized;
             Vector3 north = Vector3.ProjectOnPlane(site.body.transform.up, up).normalized;
             if (north.sqrMagnitude < 0.5f)
@@ -244,14 +262,18 @@ namespace KerbalKonstructs.Core
             }
 
             // the site: its model's middle and its long axis
-            Vector3 siteCenter = siteTransform.position;
-            Vector3 siteAxis = Vector3.ProjectOnPlane(siteTransform.forward, up).normalized;
+            Vector3 siteCenter = pad != null ? pad.position : siteTransform.position;
+            Vector3 siteAxis = Vector3.ProjectOnPlane((pad != null ? pad : siteTransform).forward, up).normalized;
+            if (siteAxis.sqrMagnitude < 0.5f)
+            {
+                siteAxis = north;
+            }
             float halfLength = 10f, halfWidth = 10f;
-            if (Measure(siteInstance, out Vector3 center, out Vector3 extents))
+            if (Measure(siteRoot, out Vector3 center, out Vector3 extents))
             {
                 siteCenter = center;
-                Vector3 alongX = siteTransform.TransformVector(new Vector3(extents.x, 0f, 0f));
-                Vector3 alongZ = siteTransform.TransformVector(new Vector3(0f, 0f, extents.z));
+                Vector3 alongX = siteRoot.TransformVector(new Vector3(extents.x, 0f, 0f));
+                Vector3 alongZ = siteRoot.TransformVector(new Vector3(0f, 0f, extents.z));
                 bool xLonger = alongX.magnitude > alongZ.magnitude;
                 halfLength = Mathf.Max(alongX.magnitude, alongZ.magnitude);
                 halfWidth = Mathf.Min(alongX.magnitude, alongZ.magnitude);
@@ -302,6 +324,12 @@ namespace KerbalKonstructs.Core
                     points.Add(point);
                     weights.Add(weight);
                 }
+            }
+            // a KSP city's own buildings (each of its meshes), but not the launch pad's part
+            int cityStructures = 0;
+            if (city != null)
+            {
+                cityStructures = AddCityStructures(city, pad != null ? siteRoot : null, up, siteCenter, points, weights);
             }
             Vector3 baseCenter = WeightedCenter(points, weights, siteCenter);
 
@@ -414,7 +442,8 @@ namespace KerbalKonstructs.Core
             }
             position = bestPosition;
             direction = bestDirection;
-            Log.Normal("Automatic camera view of " + site.LaunchSiteName + ": " + points.Count + " structures around (" + cluster.Count + " framed), " +
+            Log.Normal("Automatic camera view of " + site.LaunchSiteName + ": " + points.Count + " structures around (" + cluster.Count + " framed" +
+                (city != null ? ", " + cityStructures + " of the city " + city.name + (pad != null ? ", pad " + site.LaunchPadTransform : ", no pad found") : "") + "), " +
                 (bestVisible * 100f).ToString("F0") + " % in view, elevation " + bestElevation + ", " + bestDistance.ToString("F0") + " m from the focus" +
                 (linear ? ", subject " + Vector3.Distance(hero, siteCenter).ToString("F0") + " m from the runway's middle" : ""));
         }
@@ -453,6 +482,91 @@ namespace KerbalKonstructs.Core
 
 
         /// <summary>
+        /// The KSP city (PQSCity2 or PQSCity) a static without a KK model is (KSC2, Making History's sites), or null
+        /// </summary>
+        private static Transform CityOf(StaticInstance instance)
+        {
+            if (instance.model != null || instance.gameObject == null)
+            {
+                return null;
+            }
+            PQSCity2 city2 = instance.gameObject.GetComponentInParent<PQSCity2>();
+            if (city2 != null)
+            {
+                return city2.transform;
+            }
+            PQSCity city = instance.gameObject.GetComponentInParent<PQSCity>();
+            return city != null ? city.transform : null;
+        }
+
+
+        /// <summary>
+        /// A KSP city's structures (each of its meshes, as KSP's cities have no statics), without the launch pad's part,
+        /// near the site; returns how many were added
+        /// </summary>
+        private static int AddCityStructures(Transform city, Transform padPart, Vector3 up, Vector3 siteCenter,
+            System.Collections.Generic.List<Vector3> points, System.Collections.Generic.List<float> weights)
+        {
+            int added = 0;
+            foreach (MeshFilter filter in city.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (filter.sharedMesh != null && filter.GetComponent<MeshRenderer>() != null &&
+                    AddCityStructure(filter.transform, filter.sharedMesh.bounds, padPart, up, siteCenter, points, weights))
+                {
+                    added++;
+                }
+            }
+            foreach (SkinnedMeshRenderer skinned in city.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (AddCityStructure(skinned.transform, skinned.localBounds, padPart, up, siteCenter, points, weights))
+                {
+                    added++;
+                }
+            }
+            return added;
+        }
+
+
+        /// <summary>
+        /// One mesh of a KSP city as a structure, if it is one (high and big enough, near the site, not the pad's part)
+        /// </summary>
+        private static bool AddCityStructure(Transform part, Bounds local, Transform padPart, Vector3 up, Vector3 siteCenter,
+            System.Collections.Generic.List<Vector3> points, System.Collections.Generic.List<float> weights)
+        {
+            if (padPart != null && part.IsChildOf(padPart))
+            {
+                return false;
+            }
+            // its world bounds: its middle, its height (along up) and its size
+            Vector3 min = local.min, max = local.max;
+            Vector3 sum = Vector3.zero;
+            float low = float.MaxValue, high = float.MinValue;
+            Vector3[] corners = new Vector3[8];
+            for (int corner = 0; corner < 8; corner++)
+            {
+                corners[corner] = part.TransformPoint(new Vector3((corner & 1) == 0 ? min.x : max.x, (corner & 2) == 0 ? min.y : max.y, (corner & 4) == 0 ? min.z : max.z));
+                sum += corners[corner];
+                float height = Vector3.Dot(corners[corner], up);
+                low = Mathf.Min(low, height);
+                high = Mathf.Max(high, height);
+            }
+            Vector3 middle = sum / 8f;
+            float size = 0f;
+            foreach (Vector3 point in corners)
+            {
+                size = Mathf.Max(size, (point - middle).magnitude);
+            }
+            if (high - low < structureHeight || size < structureSize || Vector3.Distance(middle, siteCenter) > groupRange)
+            {
+                return false;
+            }
+            points.Add(middle);
+            weights.Add(Mathf.Clamp(size, 2f, 80f));
+            return true;
+        }
+
+
+        /// <summary>
         /// A static's model in its own space (its meshes' bounds): the middle (in world space, at the height of its
         /// origin) and the half size (unscaled, along its own axes)
         /// </summary>
@@ -464,7 +578,18 @@ namespace KerbalKonstructs.Core
             {
                 return false;
             }
-            Transform root = instance.gameObject.transform;
+            return Measure(instance.gameObject.transform, out center, out extents);
+        }
+
+
+        /// <summary>
+        /// A transform's meshes (with its children's) in its own space: the middle (in world space, at the height of its
+        /// origin) and the half size (unscaled, along its own axes)
+        /// </summary>
+        private static bool Measure(Transform root, out Vector3 center, out Vector3 extents)
+        {
+            center = Vector3.zero;
+            extents = Vector3.zero;
             Bounds bounds = new Bounds();
             bool any = false;
             void Add(Transform part, Bounds local)
@@ -485,14 +610,14 @@ namespace KerbalKonstructs.Core
                     }
                 }
             }
-            foreach (MeshFilter filter in instance.gameObject.GetComponentsInChildren<MeshFilter>(true))
+            foreach (MeshFilter filter in root.GetComponentsInChildren<MeshFilter>(true))
             {
                 if (filter.sharedMesh != null && filter.GetComponent<MeshRenderer>() != null)
                 {
                     Add(filter.transform, filter.sharedMesh.bounds);
                 }
             }
-            foreach (SkinnedMeshRenderer skinned in instance.gameObject.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            foreach (SkinnedMeshRenderer skinned in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
                 Add(skinned.transform, skinned.localBounds);
             }
