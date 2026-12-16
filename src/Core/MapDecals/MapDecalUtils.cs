@@ -7,17 +7,17 @@ namespace KerbalKonstructs.Core
 {
     class MapDecalUtils
     {
-        // bodies whose running terrain waits for a rebuild in the flight or Space Center scene (RebuildSphere)
-        private static readonly System.Collections.Generic.HashSet<CelestialBody> pendingRebuilds = new System.Collections.Generic.HashSet<CelestialBody>();
-
         /// <summary>
-        /// Rebuilds a body's terrain after its map decals changed. Only a running sphere needs it: a sphere that hasn't
-        /// started yet (main menu) collects its mods, the decals with them, when KSP starts it (PQS.SetupMods).
-        /// A rebuild of a sphere that hasn't started starts it in the scene it runs in, and KSP's texture atlas mod
-        /// (PQSMod_TextureAtlas, the terrain textures of the Ultra terrain shader) only sets itself up in the flight and
-        /// Space Center scenes (CanTextureAtlasModBeUsed needs FlightGlobals.currentMainBody): started in the main menu
-        /// the terrain stayed untextured. A running sphere outside those scenes is rebuilt when the next one is ready
-        /// (RebuildPendingSpheres).
+        /// Rebuilds a body's terrain after its map decals changed (placed, moved, deleted while the scene runs).
+        /// KSP restarts the sphere of the body a scene is on when the scene loads (PSystemSetup.SetPQSActive:
+        /// ForceStart, StartSphere(force) -> SetupMods: the Space Center scene, the flight when a vessel is loaded or
+        /// launched) and resets all others (ResetAndWait), which collect their mods when they start again. So decals
+        /// that exist before a scene loads (KK's configs, loaded in the main menu, and the save game's, see
+        /// CareerMapDecals.PreloadDecals) are part of the terrain without a rebuild. Only a sphere that is running in
+        /// the flight or Space Center scene, where the decal tools are, is rebuilt here. A rebuild elsewhere would be
+        /// wasted (the next scene restarts the sphere) or harmful: started outside those scenes KSP's texture atlas mod
+        /// (PQSMod_TextureAtlas, the Ultra terrain shader's textures) doesn't set itself up, and the terrain stays
+        /// untextured.
         /// </summary>
         internal static void RebuildSphere(CelestialBody body)
         {
@@ -27,40 +27,9 @@ namespace KerbalKonstructs.Core
             }
             if (HighLogic.LoadedScene == GameScenes.FLIGHT || HighLogic.LoadedScene == GameScenes.SPACECENTER)
             {
-                pendingRebuilds.Remove(body);
+                Log.Normal("Rebuilding PQS sphere on: " + body.name);
                 body.pqsController.RebuildSphere();
-                return;
             }
-            pendingRebuilds.Add(body);
-        }
-
-
-        internal static bool HasPendingRebuilds => pendingRebuilds.Count > 0;
-
-        /// <summary>
-        /// The rebuilds of running spheres that waited for the flight (when it is ready) or Space Center scene. Returns
-        /// false while the texture atlas mod can't set itself up yet (no FlightGlobals.currentMainBody): they keep waiting.
-        /// </summary>
-        internal static bool RebuildPendingSpheres()
-        {
-            if (pendingRebuilds.Count == 0)
-            {
-                return true;
-            }
-            if (FlightGlobals.currentMainBody == null)
-            {
-                return false;
-            }
-            foreach (CelestialBody body in pendingRebuilds)
-            {
-                if (body != null && body.pqsController != null)
-                {
-                    Log.Normal("Rebuilding PQS sphere on: " + body.name);
-                    body.pqsController.RebuildSphere();
-                }
-            }
-            pendingRebuilds.Clear();
-            return true;
         }
 
 
