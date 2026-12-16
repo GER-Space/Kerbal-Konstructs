@@ -200,6 +200,12 @@ namespace KerbalKonstructs.Core
         internal PSystemSetup.SpaceCenterFacility spaceCenterFacility = null;
 
         internal bool isSquad = false;
+        /// <summary>
+        /// The launch site itself is KSP's (the KSC's LaunchPad and Runway, PSystemSetup.LaunchSites like Making
+        /// History's): KK only shows it, KSP launches from it. KK registers no KSP facility for it (spaceCenterFacility
+        /// stays null), so KSP's launch site picker doesn't list it twice.
+        /// </summary>
+        internal bool isStockSite = false;
 
         // The space center camera's own start position, saved for the KSC launch sites (LaunchPad and Runway)
         // by CameraController.SaveStockSpaceCenterCam(). InitialCameraRotation holds the heading.

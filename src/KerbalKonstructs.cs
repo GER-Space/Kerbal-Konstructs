@@ -377,7 +377,8 @@ namespace KerbalKonstructs
             FlightGlobals.ActiveVessel.SetLandedAt(sitename);
             FlightGlobals.ActiveVessel.protoVessel.landedAt = sitename;
 
-            if (sitename == "Runway" || sitename == "LaunchPad" || sitename == "KSC" || string.IsNullOrEmpty(sitename))
+            // KSP's own sites (KSC, Making History): no KK career handling
+            if (sitename == "Runway" || sitename == "LaunchPad" || sitename == "KSC" || string.IsNullOrEmpty(sitename) || LaunchSiteManager.GetLaunchSiteByName(sitename)?.isStockSite == true)
             {
                 return;
             }
