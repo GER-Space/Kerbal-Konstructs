@@ -31,6 +31,16 @@ namespace KerbalKonstructs.Core
             return EditorModeSelector.IsOpen();
         }
 
+
+        /// <summary>
+        /// True while the editor (Ctrl+K) or the career toolbar (Ctrl+L, debug mode) is open: windows both use (the
+        /// group selector, the group markers) stay open with either.
+        /// </summary>
+        internal static bool IsAnyEditorOpen()
+        {
+            return EditorModeSelector.IsOpen() || CareerToolbar.IsOpen();
+        }
+
         internal static string GetMainMode()
         {
             return currentMode.ToString();

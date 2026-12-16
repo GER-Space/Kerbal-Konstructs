@@ -23,7 +23,8 @@ namespace KerbalKonstructs.Career
             // check if we have been in the mainmenue before (gameTime == -1)
             if (KerbalKonstructs.gameTime != -1d) return;
 
-            CareerMapDecals.LoadDecals(node);
+            // (placed before the scene loaded, unless KK couldn't: see CareerMapDecals.PreloadDecals)
+            CareerMapDecals.LoadDecalsOnce(node);
 
             CareerGroups.LoadGroups(node);
 

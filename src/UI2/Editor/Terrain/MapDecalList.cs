@@ -165,6 +165,16 @@ namespace KerbalKonstructs.UI2
         /// </summary>
         internal static void SpawnNewDecal()
         {
+            SpawnNewDecal(false);
+        }
+
+
+        /// <summary>
+        /// A new map decal at the active group (or vessel), in the terrain editor; inSavegame: stored in the save game,
+        /// not in a config file (career toolbar)
+        /// </summary>
+        internal static void SpawnNewDecal(bool inSavegame)
+        {
             InstanceEditor.instance.Close();
             InstanceEditor.selectedInstance = null;
 
@@ -175,6 +185,7 @@ namespace KerbalKonstructs.UI2
                 Log.UserError("No MapDecalInstance created");
                 return;
             }
+            TerrainEditor.selectedDecal.isInSavegame = inSavegame;
 
             TerrainEditor.Instance.Open();
             Log.Normal("Terrain Editor spawned");

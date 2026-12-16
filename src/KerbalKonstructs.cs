@@ -192,7 +192,8 @@ namespace KerbalKonstructs
             #region Game Event Hooks
             GameEvents.onDominantBodyChange.Add(OnDominantBodyChange);
             GameEvents.onLevelWasLoaded.Add(OnLevelWasLoad);
-            GameEvents.onFlightReady.Add(OnFlightReadyTerrain);
+            // the save game's map decals are placed before the scene's terrain starts (see CareerMapDecals.PreloadDecals)
+            GameEvents.onGameSceneLoadRequested.Add(OnGameSceneLoadRequestedDecals);
             GameEvents.onGUIApplicationLauncherReady.Add(TbController.OnGUIAppLauncherReady);
             GameEvents.onVesselRecoveryProcessing.Add(OnProcessRecoveryProcessing);
             GameEvents.OnVesselRollout.Add(OnVesselLaunched);
@@ -440,26 +441,20 @@ namespace KerbalKonstructs
 
 
         /// <summary>
-        /// Terrain rebuilds for map decals that waited for the flight scene (texture atlas, see MapDecalUtils.RebuildSphere)
+        /// A save game is loaded (the first scene after the main menu): its map decals are placed now, before the new
+        /// scene starts its terrain (PSystemSetup.SetPQSActive), so they are part of it without a rebuild
         /// </summary>
-        internal void OnFlightReadyTerrain()
+        internal void OnGameSceneLoadRequestedDecals(GameScenes scene)
         {
-            if (MapDecalUtils.HasPendingRebuilds)
+            if (gameTime != -1d || HighLogic.CurrentGame == null)
             {
-                StartCoroutine(RebuildPendingSpheresWhenReady());
+                return;
             }
-        }
-
-        /// <summary>
-        /// Waits (up to 10 s) until the texture atlas mod can set itself up (FlightGlobals.currentMainBody), then rebuilds
-        /// </summary>
-        private IEnumerator RebuildPendingSpheresWhenReady()
-        {
-            float end = Time.realtimeSinceStartup + 10f;
-            while (!MapDecalUtils.RebuildPendingSpheres() && Time.realtimeSinceStartup < end)
+            if (scene != GameScenes.SPACECENTER && scene != GameScenes.FLIGHT && scene != GameScenes.EDITOR && scene != GameScenes.TRACKSTATION)
             {
-                yield return null;
+                return;
             }
+            global::KerbalKonstructs.Modules.Career.CareerMapDecals.PreloadDecals(HighLogic.CurrentGame);
         }
 
 
@@ -552,11 +547,6 @@ namespace KerbalKonstructs
                 case GameScenes.SPACECENTER:
                     {
                         Log.PerfStart("SC Scene");
-                        // terrain rebuilds for map decals that waited for this scene (texture atlas, see MapDecalUtils.RebuildSphere)
-                        if (MapDecalUtils.HasPendingRebuilds)
-                        {
-                            StartCoroutine(RebuildPendingSpheresWhenReady());
-                        }
                         if (convertLegacyConfigs)
                         {
                             Log.UserWarning("KK converts your configs to a new format");
@@ -853,10 +843,11 @@ namespace KerbalKonstructs
                 //    StaticsEditorGUI.instance.SelectMouseObject();
                 //}
 
-                //if (KerbalKonstructs.instance.debugMode && (Input.GetKeyDown(KeyCode.L) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))))
-                //{
-                //    API.SpawnObject("KKflagDemo");
-                //}
+                // Ctrl+L, in debug mode: the career toolbar (save-game statics, groups and map decals, as mods place them)
+                if (!typing && debugMode && Input.GetKeyDown(KeyCode.L) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)))
+                {
+                    CareerToolbar.Toggle();
+                }
 
                 // the camera pivot follows the selection (not its rotation)
                 camControl.Follow();
@@ -892,8 +883,8 @@ namespace KerbalKonstructs
 
             if (HighLogic.LoadedSceneIsGame)
             {
-                // Don't update visiblility when Editor is open
-                if (KKEditorLogic.IsEditorOpen())
+                // Don't update visiblility when Editor (or the career toolbar) is open
+                if (KKEditorLogic.IsAnyEditorOpen())
                 {
                     return;
                 }

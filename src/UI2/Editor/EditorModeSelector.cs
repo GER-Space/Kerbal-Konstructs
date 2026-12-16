@@ -399,6 +399,8 @@ namespace KerbalKonstructs.UI2
         internal static void Open()
         {
             //windowRect = new Rect(CreateBesidesMainwindow(), new Vector2(windowWidth, windowHeight));
+            // one editor at a time: the career toolbar (Ctrl+L) shares the model list and the editors
+            CareerToolbar.Close();
             // without a group nearby the editor starts with the Group Editor
             KKEditorLogic.HasLocalGroup(true);
             KKEditorLogic.SelectAvailableMode(false);

@@ -54,6 +54,11 @@ namespace KerbalKonstructs.UI2
         internal static bool checkForParent = true;
         internal static Func<bool> parentWindow = InstanceEditorToolbar.IsOpen;
 
+        // what a left-click does and whether a right-click edits the model: the instance editor's by default, the
+        // career toolbar's while it opened the list (OpenFor; Close goes back to the default)
+        private static Action<StaticModel> spawnAction = SpawnModel;
+        private static bool editModels = true;
+
         private const string allCategories = "All";
 
         private static string selectedCategory = allCategories;
@@ -112,7 +117,7 @@ namespace KerbalKonstructs.UI2
 
             // hint
             content.Add(new DialogGUIHorizontalLayout(
-                new DialogGUILabel("Left-click: spawn   Right-click: edit model", KKStyle.whiteLabel),
+                new DialogGUILabel(editModels ? "Left-click: spawn   Right-click: edit model" : "Left-click: spawn", KKStyle.whiteLabel),
                 new DialogGUIFlexibleSpace()
                 ));
         }
@@ -187,11 +192,11 @@ namespace KerbalKonstructs.UI2
             StaticModel model = staticModel;
 
             DialogGUIImage preview = KKStyle.ClickableImage(previewRenderer.GetTexture(slot),
-                delegate { SpawnModel(model); },
-                delegate { EditModel(model); },
+                delegate { spawnAction(model); },
+                delegate { if (editModels) { EditModel(model); } },
                 previewSize, previewSize);
             preview.tooltipText = model.title + "\nCategory: " + model.category + "\nMesh: " + model.mesh +
-                "\nLeft-click: spawn, right-click: edit model";
+                (editModels ? "\nLeft-click: spawn, right-click: edit model" : "\nLeft-click: spawn");
 
             DialogGUILabel title = new DialogGUILabel(Shorten(model.title, 20), KKStyle.whiteLabel);
 
@@ -404,6 +409,29 @@ namespace KerbalKonstructs.UI2
         }
 
 
+        /// <summary>
+        /// Opens the list for another window (e.g. the career toolbar): a left-click calls spawn, the list closes with
+        /// parent, editModels: whether a right-click opens the model editor
+        /// </summary>
+        internal static void OpenFor(Action<StaticModel> spawn, Func<bool> parent, bool allowModelEdit)
+        {
+            Close();
+            spawnAction = spawn ?? SpawnModel;
+            parentWindow = parent;
+            editModels = allowModelEdit;
+            Open();
+        }
+
+
+        /// <summary>
+        /// The list is open for this window (OpenFor)
+        /// </summary>
+        internal static bool IsOpenFor(Func<bool> parent)
+        {
+            return dialog != null && parentWindow == parent;
+        }
+
+
         internal static void Close()
         {
             if (dialog != null)
@@ -413,6 +441,10 @@ namespace KerbalKonstructs.UI2
             }
             dialog = null;
             optionDialog = null;
+            // back to the instance editor's list
+            spawnAction = SpawnModel;
+            parentWindow = InstanceEditorToolbar.IsOpen;
+            editModels = true;
             if (previewRenderer != null)
             {
                 GameObject.Destroy(previewRenderer.gameObject);
