@@ -153,7 +153,8 @@ namespace KerbalKonstructs.UI2
 
         private void OnUpdate()
         {
-            if (!KKEditorLogic.IsEditorOpen())
+            // also used by the editors of the career toolbar (e.g. the terrain editor's group of a save-game decal)
+            if (!KKEditorLogic.IsAnyEditorOpen())
             {
                 Close();
             }

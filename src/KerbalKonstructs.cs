@@ -883,8 +883,8 @@ namespace KerbalKonstructs
 
             if (HighLogic.LoadedSceneIsGame)
             {
-                // Don't update visiblility when Editor is open
-                if (KKEditorLogic.IsEditorOpen())
+                // Don't update visiblility when Editor (or the career toolbar) is open
+                if (KKEditorLogic.IsAnyEditorOpen())
                 {
                     return;
                 }

@@ -107,7 +107,7 @@ namespace KerbalKonstructs.Core
 
         private void Refresh()
         {
-            bool show = KKEditorLogic.IsEditorOpen() && FlightGlobals.ActiveVessel != null;
+            bool show = KKEditorLogic.IsAnyEditorOpen() && FlightGlobals.ActiveVessel != null;
             HashSet<GroupCenter> wanted = new HashSet<GroupCenter>();
             if (show)
             {
