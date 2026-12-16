@@ -261,34 +261,55 @@ namespace KerbalKonstructs.Core
 
         private static void AddKSPLaunchSite(LaunchSite stockSite)
         {
-            GameObject siteObject = (stockSite.pqsCity2 != null) ? stockSite.pqsCity2.gameObject : (stockSite.pqsCity != null ? stockSite.pqsCity.gameObject : null);
+            // the static: KSP's launch site transform (its spawn points' URLs are relative to it), else its city
+            PQSCity2 city2 = stockSite.pqsCity2;
+            PQSCity city = stockSite.pqsCity;
+            GameObject siteObject = null;
+            if (stockSite.launchSiteTransform != null)
+            {
+                siteObject = stockSite.launchSiteTransform.gameObject;
+                if (city2 == null && city == null)
+                {
+                    city2 = siteObject.GetComponentInParent<PQSCity2>();
+                    city = (city2 == null) ? siteObject.GetComponentInParent<PQSCity>() : null;
+                }
+            }
+            else if (city2 != null)
+            {
+                siteObject = city2.gameObject;
+            }
+            else if (city != null)
+            {
+                siteObject = city.gameObject;
+            }
             CelestialBody body = (siteObject != null) ? siteObject.GetComponentInParent<CelestialBody>() : null;
             if (body == null && !string.IsNullOrEmpty(stockSite.pqsName))
             {
                 body = ConfigUtil.GetCelestialBody(stockSite.pqsName);
             }
-            if (siteObject == null || body == null || body.pqsController == null)
+            if (siteObject == null || (city2 == null && city == null) || body == null || body.pqsController == null)
             {
                 Log.Normal("KSP's launch site " + stockSite.name + " has no object or body: not added");
                 return;
             }
 
             double latitude, longitude;
-            if (stockSite.pqsCity2 != null)
+            if (city2 != null)
             {
-                latitude = stockSite.pqsCity2.lat;
-                longitude = stockSite.pqsCity2.lon;
+                latitude = city2.lat;
+                longitude = city2.lon;
             }
             else
             {
-                latitude = KKMath.GetLatitudeInDeg(stockSite.pqsCity.repositionRadial);
-                longitude = KKMath.GetLongitudeInDeg(stockSite.pqsCity.repositionRadial);
+                latitude = KKMath.GetLatitudeInDeg(city.repositionRadial);
+                longitude = KKMath.GetLongitudeInDeg(city.repositionRadial);
             }
             double altitude = body.pqsController.GetSurfaceHeight(body.GetRelSurfaceNVector(latitude, longitude)) - body.Radius;
 
-            GroupCenter group = (stockSite.pqsCity2 != null)
-                ? BuiltinCenters.GetOrAddPQSCity2Center(stockSite.pqsCity2, body)
-                : StaticDatabase.GetGroupCenter(body.name + "_" + siteObject.name + "_Builtin");
+            string cityKey = body.name + "_" + (city2 != null ? city2.name : city.name) + "_Builtin";
+            GroupCenter group = (city2 != null)
+                ? BuiltinCenters.GetOrAddPQSCity2Center(city2, body)
+                : (StaticDatabase.HasGroupCenter(cityKey) ? StaticDatabase.GetGroupCenter(cityKey) : null);
             if (group == null)
             {
                 Log.Normal("KSP's launch site " + stockSite.name + " has no built-in group: not added");
@@ -323,7 +344,7 @@ namespace KerbalKonstructs.Core
             {
                 site.LaunchPadTransform = stockSite.spawnPoints[0].spawnTransformURL;
             }
-            site.InitialCameraRotation = (stockSite.pqsCity2 != null) ? (float)stockSite.pqsCity2.rotation : 0f;
+            site.InitialCameraRotation = (city2 != null) ? (float)city2.rotation : 0f;
             site.SetOpen();
 
             instance.launchSite = site;
