@@ -585,26 +585,12 @@ namespace KerbalKonstructs
                         {
                             CameraController.SaveStockSpaceCenterCam();
                         }
-                        // the camera at a KK site on the home world (not at the KSC with KSP's camera, not on another body)
-                        bool atSite = false;
                         if (scCamWasAltered || focusLastLaunchSite || requestedSite != null)
                         {
                             CameraController.SetSpaceCenterCam(currentSite, requestedSite != null);
-                            atSite = !OffworldSpaceCenter.Active && SiteCameraView.placedSite == currentSite;
                         }
                         SpaceCenterFocus.Clear();
                         UpdateCache();
-                        // the automatic view was chosen while the statics were switched off (they are switched on around
-                        // the camera by UpdateCache): chosen again now that it can frame the site's base. A saved view is
-                        // relative to the site's static only.
-                        if (atSite && !SiteCameraView.HasSavedView(currentSite))
-                        {
-                            SpaceCenterCamera2 camera = CameraController.GetSceneSpaceCenterCam();
-                            if (camera != null)
-                            {
-                                SiteCameraView.PlaceAtSite(camera, currentSite);
-                            }
-                        }
                         Log.PerfStop("SC Scene");
                         // LaunchSiteManager.AlterMHSelector();
                     }
