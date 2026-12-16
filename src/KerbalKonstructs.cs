@@ -853,10 +853,11 @@ namespace KerbalKonstructs
                 //    StaticsEditorGUI.instance.SelectMouseObject();
                 //}
 
-                //if (KerbalKonstructs.instance.debugMode && (Input.GetKeyDown(KeyCode.L) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))))
-                //{
-                //    API.SpawnObject("KKflagDemo");
-                //}
+                // Ctrl+L, in debug mode: the career toolbar (save-game statics, groups and map decals, as mods place them)
+                if (!typing && debugMode && Input.GetKeyDown(KeyCode.L) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)))
+                {
+                    CareerToolbar.Toggle();
+                }
 
                 // the camera pivot follows the selection (not its rotation)
                 camControl.Follow();

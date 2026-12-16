@@ -154,6 +154,16 @@ namespace KerbalKonstructs.UI2
         /// </summary>
         internal static void SpawnNewGroup()
         {
+            SpawnNewGroup(false);
+        }
+
+
+        /// <summary>
+        /// A new group at the active vessel, in the group editor; inSavegame: stored in the save game, not in a config
+        /// file (career toolbar)
+        /// </summary>
+        internal static void SpawnNewGroup(bool inSavegame)
+        {
             if (FlightGlobals.ActiveVessel == null)
             {
                 return;
@@ -170,7 +180,8 @@ namespace KerbalKonstructs.UI2
                 RefLongitude = vessel.longitude,
                 RadialPosition = KKMath.GetRadiadFromLatLng(FlightGlobals.currentMainBody, vessel.latitude, vessel.longitude),
                 Group = "NewGroup",
-                CelestialBody = FlightGlobals.currentMainBody
+                CelestialBody = FlightGlobals.currentMainBody,
+                isInSavegame = inSavegame
             };
             if (FlightGlobals.currentMainBody.pqsController == null)
             {
