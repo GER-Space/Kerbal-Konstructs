@@ -19,6 +19,34 @@ namespace KerbalKonstructs
 
 
         /// <summary>
+        /// The next Space Center scene shows this launch site, once: with the site's saved camera view (the launch site
+        /// editors' "Save camera view"), else a view of the site and its group's statics. It applies whatever the
+        /// player's "focus last launch site" settings say, and doesn't change the last launch site. A site on another
+        /// body moves the Space Center scene there, as "Focus launch sites on other planets" does.
+        /// False if there is no launch site of that name.
+        /// </summary>
+        public static bool SetNextSpaceCenterLaunchSite(string launchSiteName)
+        {
+            if (string.IsNullOrEmpty(launchSiteName) || LaunchSiteManager.GetLaunchSiteByName(launchSiteName) == null)
+            {
+                Log.UserWarning("API:SetNextSpaceCenterLaunchSite: no launch site named " + launchSiteName);
+                return false;
+            }
+            SpaceCenterFocus.Request(launchSiteName);
+            return true;
+        }
+
+
+        /// <summary>
+        /// Takes back SetNextSpaceCenterLaunchSite (before the Space Center scene loaded)
+        /// </summary>
+        public static void ClearNextSpaceCenterLaunchSite()
+        {
+            SpaceCenterFocus.Clear();
+        }
+
+
+        /// <summary>
         /// The launch site of a static, or null.
         /// </summary>
         public static KKLaunchSite GetLaunchSite(string uuid)
