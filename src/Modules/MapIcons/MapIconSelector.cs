@@ -574,7 +574,7 @@ namespace KerbalKonstructs.UI
             {
                 return;
             }
-            LaunchSiteManager.setLaunchSite(selectedSite);
+            LaunchSiteManager.setLaunchSite(selectedSite, true);
             MiscUtils.HUDMessage(Title() + " has been set as the launch site", 10, 0);
         }
 

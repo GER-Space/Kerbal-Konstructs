@@ -26,9 +26,18 @@ namespace KerbalKonstructs.Core
     {
         internal static bool Active { get; private set; }
         internal static KKLaunchSite Site { get; private set; }
+        internal static StaticInstance FocusStatic { get; private set; }
+        internal static string TargetName => Site?.LaunchSiteName ?? FocusStatic?.model?.title ?? "Static";
         internal static CelestialBody Body { get; private set; }
         internal static Transform Anchor { get; private set; }
+        internal static bool HasPendingTargetOverride => !string.IsNullOrEmpty(pendingTargetOverride);
+        internal static bool HasSceneTargetOverride { get; private set; }
+        internal static KKLaunchSite SceneTargetSite { get; private set; }
+        internal static StaticInstance SceneTargetStatic { get; private set; }
+        // The saved last target is normally a launch-site name; this prefix tags a static UUID instead.
+        internal const string StaticTargetPrefix = "KKStatic:";
 
+        private static string pendingTargetOverride;
         private static readonly FieldInfo cbField = AccessTools.Field(typeof(PSystemSetup), "cb");
         private static readonly FieldInfo pqsField = AccessTools.Field(typeof(PSystemSetup), "pqs");
         private static readonly FieldInfo scTransformField = AccessTools.Field(typeof(PSystemSetup), "scTransform");
@@ -53,7 +62,24 @@ namespace KerbalKonstructs.Core
         internal static void OnSceneLoadRequested(GameScenes scene)
         {
             BuildingLeftClickPatch.Release();
+            if (scene == GameScenes.MAINMENU)
+            {
+                ConsumeTargetOverride();
+            }
+            HasSceneTargetOverride = false;
+            SceneTargetSite = null;
+            SceneTargetStatic = null;
             Restore();
+        }
+
+        internal static void SetNextTargetOverride(string targetName)
+        {
+            pendingTargetOverride = targetName;
+        }
+
+        internal static void ConsumeTargetOverride()
+        {
+            pendingTargetOverride = null;
         }
 
 
@@ -69,10 +95,48 @@ namespace KerbalKonstructs.Core
             }
             try
             {
-                KKLaunchSite site = TargetSite();
-                if (site != null)
+                KKCustomParameters0 settings = Settings;
+                bool isExplicitOverride = HasPendingTargetOverride;
+                if (!isExplicitOverride &&
+                    (settings == null || !settings.focusLastLaunchSite || !settings.focusOffworldLaunchSites))
                 {
-                    Prepare(setup, site);
+                    return;
+                }
+                string name = isExplicitOverride ? pendingTargetOverride : LastLaunchSiteName();
+                KKLaunchSite site = IsStaticTarget(name) ? null : LaunchSiteManager.GetLaunchSiteByName(name);
+                StaticInstance instance = site?.staticInstance ?? GetTargetStatic(name);
+                if (isExplicitOverride && (site != null || instance != null))
+                {
+                    SceneTargetSite = site;
+                    SceneTargetStatic = IsStaticTarget(name) ? instance : null;
+                    HasSceneTargetOverride = true;
+                    Log.Normal("Applying one-time Space Center target " + name);
+                }
+
+                CelestialBody body = instance?.CelestialBody ?? site?.body;
+                if (body != null && !body.isHomeWorld && body.pqsController != null)
+                {
+                    if (instance == null)
+                    {
+                        Log.UserWarning("Could not resolve the static anchor for Space Center target " + name);
+                        ClearSceneTargetOverride();
+                        return;
+                    }
+                    if (!ReflectionOk)
+                    {
+                        Log.UserWarning("Could not move the Space Center to " + name + ": required KSP fields were not found");
+                        ClearSceneTargetOverride();
+                        return;
+                    }
+                    Prepare(setup, instance, site);
+                    if (isExplicitOverride && !Active)
+                    {
+                        ClearSceneTargetOverride();
+                    }
+                }
+                else if (isExplicitOverride && instance == null && site == null)
+                {
+                    Log.UserWarning("Could not resolve one-time Space Center target " + name);
                 }
             }
             catch (Exception e)
@@ -82,23 +146,24 @@ namespace KerbalKonstructs.Core
             }
         }
 
-
-        /// <summary>
-        /// The last launch site, if the Space Center scene should be shown there
-        /// </summary>
-        private static KKLaunchSite TargetSite()
+        private static void ClearSceneTargetOverride()
         {
-            KKCustomParameters0 settings = Settings;
-            if (!ReflectionOk || settings == null || !settings.focusLastLaunchSite || !settings.focusOffworldLaunchSites)
-            {
-                return null;
-            }
-            KKLaunchSite site = LaunchSiteManager.GetLaunchSiteByName(LastLaunchSiteName());
-            if (site == null || site.body == null || site.body.isHomeWorld || site.body.pqsController == null || site.staticInstance == null)
-            {
-                return null;
-            }
-            return site;
+            HasSceneTargetOverride = false;
+            SceneTargetSite = null;
+            SceneTargetStatic = null;
+        }
+
+
+        internal static bool IsStaticTarget(string name)
+        {
+            return name != null && name.StartsWith(StaticTargetPrefix, StringComparison.Ordinal);
+        }
+
+        internal static StaticInstance GetTargetStatic(string name)
+        {
+            return IsStaticTarget(name) &&
+                StaticDatabase.instancedByUUID.TryGetValue(name.Substring(StaticTargetPrefix.Length), out StaticInstance instance)
+                ? instance : null;
         }
 
 
@@ -128,9 +193,9 @@ namespace KerbalKonstructs.Core
         }
 
 
-        private static void Prepare(PSystemSetup setup, KKLaunchSite site)
+        private static void Prepare(PSystemSetup setup, StaticInstance instance, KKLaunchSite site)
         {
-            CelestialBody body = site.body;
+            CelestialBody body = instance.CelestialBody;
             PQS pqs = body.pqsController;
             PQSMod_CelestialBodyTransform cbMod = null;
             foreach (PQSMod_CelestialBodyTransform mod in pqs.GetComponentsInChildren<PQSMod_CelestialBodyTransform>(true))
@@ -146,7 +211,7 @@ namespace KerbalKonstructs.Core
                 return;
             }
 
-            Anchor = CreateAnchor(site, pqs);
+            Anchor = CreateAnchor(instance, pqs, site?.LaunchSiteName ?? instance.UUID);
             savedCb = cbField.GetValue(setup);
             savedPqs = pqsField.GetValue(setup);
             savedScTransform = scTransformField.GetValue(setup);
@@ -164,9 +229,10 @@ namespace KerbalKonstructs.Core
             targetCb = cbMod;
             swapped = true;
             Site = site;
+            FocusStatic = instance;
             Body = body;
             Active = true;
-            Log.Normal("Space Center scene moved to " + site.LaunchSiteName + " on " + body.name + " (PQS " + pqs.name + ", active " + pqs.gameObject.activeInHierarchy +
+            Log.Normal("Space Center scene moved to " + TargetName + " on " + body.name + " (PQS " + pqs.name + ", active " + pqs.gameObject.activeInHierarchy +
                 ", started " + pqs.isStarted + ", body transform mod on " + (cbMod.sphere != null ? cbMod.sphere.name : "no sphere yet") + ")");
         }
 
@@ -270,6 +336,7 @@ namespace KerbalKonstructs.Core
             targetCb = null;
             Active = false;
             Site = null;
+            FocusStatic = null;
             Body = null;
             Anchor = null;
         }
@@ -280,9 +347,9 @@ namespace KerbalKonstructs.Core
         /// Not a PQSCity: PQSCity switches its children off whenever the sphere resets, which would switch off the
         /// camera nested under it.
         /// </summary>
-        private static Transform CreateAnchor(KKLaunchSite site, PQS pqs)
+        private static Transform CreateAnchor(StaticInstance instance, PQS pqs, string targetName)
         {
-            string name = "KK_SpaceCenter_" + site.LaunchSiteName.Replace(' ', '_');
+            string name = "KK_SpaceCenter_" + targetName.Replace(' ', '_');
             Transform existing = pqs.transform.Find(name);
             GameObject anchor;
             if (existing != null)
@@ -299,8 +366,7 @@ namespace KerbalKonstructs.Core
                 anchor = new GameObject(name);
                 anchor.transform.SetParent(pqs.transform, false);
             }
-            StaticInstance instance = site.staticInstance;
-            Vector3d radial = site.body.GetRelSurfaceNVector(instance.RefLatitude, instance.RefLongitude).normalized;
+            Vector3d radial = instance.CelestialBody.GetRelSurfaceNVector(instance.RefLatitude, instance.RefLongitude).normalized;
             double height = pqs.radius;
             try
             {
@@ -312,7 +378,7 @@ namespace KerbalKonstructs.Core
             }
             catch (Exception e)
             {
-                Log.Normal("No terrain height at " + site.LaunchSiteName + ", using the sea level: " + e.Message);
+                Log.Normal("No terrain height at " + targetName + ", using the sea level: " + e.Message);
             }
             terrainAltitude = (float)(height - pqs.radius);
             anchor.transform.localPosition = (Vector3)(radial * height);
@@ -354,7 +420,7 @@ namespace KerbalKonstructs.Core
                 PQS pqs = Body.pqsController;
                 camera.pqsName = pqs.gameObject.name;
                 camera.initialPositionTransformName = Anchor.name;
-                camera.rotationInitial = Site.InitialCameraRotation;
+                camera.rotationInitial = Site?.InitialCameraRotation ?? 0f;
                 // the camera adds the terrain height at the pivot to the altitude: 45 m above the ground
                 camera.altitudeInitial = cameraHeight - terrainAltitude;
                 cameraPqs(camera) = pqs;
@@ -371,15 +437,15 @@ namespace KerbalKonstructs.Core
                 FlightCamera.fetch.gameObject.SetActive(true);
                 camera.ResetCamera();
                 // the site's saved view, or one chosen to show the site and its group's buildings
-                SiteCameraView.Apply(camera, Site, Anchor, pqs);
+                SiteCameraView.Apply(camera, FocusStatic, Site, Anchor, pqs);
                 // keeps the pivot on the ground while the floating origin moves (KSP's camera does the same)
                 cameraSurfacePivot(camera) = SurfaceObject.Create(Anchor.gameObject, FlightGlobals.currentMainBody, 3, KFSMUpdateMode.FIXEDUPDATE);
-                Log.Normal("Space Center camera started at " + Site.LaunchSiteName + " on " + Body.name);
+                Log.Normal("Space Center camera started at " + TargetName + " on " + Body.name);
                 return false;
             }
             catch (Exception e)
             {
-                Log.UserWarning("Could not start the Space Center camera at " + Site.LaunchSiteName + ": " + e);
+                Log.UserWarning("Could not start the Space Center camera at " + TargetName + ": " + e);
                 return true;
             }
         }
@@ -408,7 +474,7 @@ namespace KerbalKonstructs.Core
             {
                 return;
             }
-            ScreenMessages.PostScreenMessage(OffworldSpaceCenter.Site.LaunchSiteName + " Space Center", 4f, ScreenMessageStyle.UPPER_CENTER);
+            ScreenMessages.PostScreenMessage(OffworldSpaceCenter.TargetName + " Space Center", 4f, ScreenMessageStyle.UPPER_CENTER);
             // "warp to next morning": dawn at the site (KSP's local time there, see WarpToMorningPatch)
             savedDawn = KSP.UI.UIWarpToNextMorning.timeOfDawn;
             KSP.UI.UIWarpToNextMorning.timeOfDawn = WarpToMorningPatch.dawn;

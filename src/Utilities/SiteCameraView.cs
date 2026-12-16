@@ -16,6 +16,123 @@ namespace KerbalKonstructs.Core
         private static readonly AccessTools.FieldRef<SpaceCenterCamera2, Vector3> panRef = AccessTools.FieldRefAccess<SpaceCenterCamera2, Vector3>("pos");
         private static readonly AccessTools.FieldRef<SpaceCenterCamera2, float> altitudeMinRef = AccessTools.FieldRefAccess<SpaceCenterCamera2, float>("altitudeMin");
         private static readonly AccessTools.FieldRef<SpaceCenterCamera2, float> altitudeMaxRef = AccessTools.FieldRefAccess<SpaceCenterCamera2, float>("altitudeMax");
+        private static readonly AccessTools.FieldRef<SpaceCenterCamera2, float> zoomRef = AccessTools.FieldRefAccess<SpaceCenterCamera2, float>("zoom");
+        private static readonly AccessTools.FieldRef<SpaceCenterCamera2, float> elevationRef = AccessTools.FieldRefAccess<SpaceCenterCamera2, float>("elevationAngle");
+        private static readonly AccessTools.FieldRef<SpaceCenterCamera2, float> altitudeRef = AccessTools.FieldRefAccess<SpaceCenterCamera2, float>("altitude");
+
+        internal struct CameraLimits
+        {
+            internal readonly float? ZoomMin, ZoomMax, ElevationMin, ElevationMax, AltitudeMin, AltitudeMax, Radius;
+
+            internal CameraLimits(float? zoomMin, float? zoomMax, float? elevationMin, float? elevationMax,
+                float? altitudeMin, float? altitudeMax, float? radius)
+            {
+                ZoomMin = zoomMin;
+                ZoomMax = zoomMax;
+                ElevationMin = elevationMin;
+                ElevationMax = elevationMax;
+                AltitudeMin = altitudeMin;
+                AltitudeMax = altitudeMax;
+                Radius = radius;
+            }
+
+            internal bool IsEmpty => !ZoomMin.HasValue && !ZoomMax.HasValue && !ElevationMin.HasValue &&
+                !ElevationMax.HasValue && !AltitudeMin.HasValue && !AltitudeMax.HasValue && !Radius.HasValue;
+
+            internal bool IsValid => ValidBounds(ZoomMin, ZoomMax) && ValidBounds(ElevationMin, ElevationMax) &&
+                ValidBounds(AltitudeMin, AltitudeMax) && Finite(Radius) && !(Radius < 0f) && !(ZoomMin < 0f) && !(ZoomMax < 0f);
+
+            private static bool ValidBounds(float? min, float? max) => Finite(min) && Finite(max) && !(min > max);
+
+            private static bool Finite(float? value) =>
+                !value.HasValue || (!float.IsNaN(value.Value) && !float.IsInfinity(value.Value));
+        }
+
+        private static CameraLimits requestedLimits, normalLimits;
+        private static SpaceCenterCamera2 limitedCamera;
+
+        internal static bool SetLimits(CameraLimits limits)
+        {
+            if (!limits.IsValid)
+            {
+                return false;
+            }
+            requestedLimits = limits;
+            if (HighLogic.LoadedScene == GameScenes.SPACECENTER)
+            {
+                ApplyLimits(CameraController.GetSceneSpaceCenterCam());
+            }
+            return true;
+        }
+
+        internal static void ApplyLimits(SpaceCenterCamera2 camera)
+        {
+            if (camera == null)
+            {
+                return;
+            }
+            bool wasLimited = limitedCamera == camera;
+            RestoreLimits(camera);
+            if (requestedLimits.IsEmpty)
+            {
+                if (wasLimited)
+                {
+                    ClampView(camera);
+                }
+                return;
+            }
+
+            normalLimits = new CameraLimits(camera.zoomMin, camera.zoomMax, camera.elevationMin, camera.elevationMax,
+                altitudeMinRef(camera), altitudeMaxRef(camera), camera.movementRadius);
+            limitedCamera = camera;
+            ApplyBounds(requestedLimits.ZoomMin, requestedLimits.ZoomMax, ref camera.zoomMin, ref camera.zoomMax);
+            ApplyBounds(requestedLimits.ElevationMin, requestedLimits.ElevationMax, ref camera.elevationMin, ref camera.elevationMax);
+            ApplyBounds(requestedLimits.AltitudeMin, requestedLimits.AltitudeMax, ref altitudeMinRef(camera), ref altitudeMaxRef(camera));
+            camera.movementRadius = requestedLimits.Radius ?? camera.movementRadius;
+            ClampView(camera);
+        }
+
+        private static void ApplyBounds(float? min, float? max, ref float lower, ref float upper)
+        {
+            lower = min ?? Mathf.Min(lower, max ?? upper);
+            upper = max ?? Mathf.Max(upper, lower);
+        }
+
+        private static void RestoreLimits(SpaceCenterCamera2 camera)
+        {
+            if (limitedCamera != camera)
+            {
+                return;
+            }
+            camera.zoomMin = normalLimits.ZoomMin.Value;
+            camera.zoomMax = normalLimits.ZoomMax.Value;
+            camera.elevationMin = normalLimits.ElevationMin.Value;
+            camera.elevationMax = normalLimits.ElevationMax.Value;
+            altitudeMinRef(camera) = normalLimits.AltitudeMin.Value;
+            altitudeMaxRef(camera) = normalLimits.AltitudeMax.Value;
+            camera.movementRadius = normalLimits.Radius.Value;
+            limitedCamera = null;
+        }
+
+        private static void ClampView(SpaceCenterCamera2 camera)
+        {
+            zoomRef(camera) = Mathf.Clamp(zoomRef(camera), camera.zoomMin, camera.zoomMax);
+            elevationRef(camera) = Mathf.Clamp(elevationRef(camera), camera.elevationMin, camera.elevationMax);
+            altitudeRef(camera) = Mathf.Clamp(altitudeRef(camera), altitudeMinRef(camera), altitudeMaxRef(camera));
+            panRef(camera) = Vector3.ClampMagnitude(panRef(camera), camera.movementRadius);
+        }
+
+        [HarmonyPatch(typeof(SpaceCenterCamera2), nameof(SpaceCenterCamera2.ResetCamera))]
+        private static class ResetCameraPatch
+        {
+            private static void Postfix(SpaceCenterCamera2 __instance)
+            {
+                if (__instance == limitedCamera)
+                {
+                    ClampView(__instance);
+                }
+            }
+        }
 
         // the automatic view (see AutomaticView)
         private const float headingStep = 5f;
@@ -137,14 +254,15 @@ namespace KerbalKonstructs.Core
         /// Puts the Space Center camera to the site's view on the home world: a pivot under the body's terrain at the
         /// site (the static's own transform may be scaled, which would scale the camera's offsets)
         /// </summary>
-        internal static bool PlaceAtSite(SpaceCenterCamera2 camera, KKLaunchSite site)
+        internal static bool PlaceAtStatic(SpaceCenterCamera2 camera, StaticInstance instance, KKLaunchSite site)
         {
-            if (site.staticInstance == null || site.staticInstance.gameObject == null || site.body == null || site.body.pqsController == null)
+            CelestialBody body = instance?.CelestialBody;
+            if (instance?.gameObject == null || body?.pqsController == null)
             {
                 return false;
             }
-            Transform siteTransform = site.staticInstance.transform;
-            PQS pqs = site.body.pqsController;
+            Transform siteTransform = instance.transform;
+            PQS pqs = body.pqsController;
             Transform pivot = pqs.transform.Find(pivotName);
             if (pivot == null)
             {
@@ -158,8 +276,8 @@ namespace KerbalKonstructs.Core
             camera.transform.parent = pivot;
             camera.transform.position = pivot.position;
             camera.initialPositionTransformName = pivotName;
-            camera.pqsName = site.body.name;
-            Apply(camera, site, pivot, pqs);
+            camera.pqsName = body.name;
+            Apply(camera, instance, site, pivot, pqs);
             return true;
         }
 
@@ -167,9 +285,10 @@ namespace KerbalKonstructs.Core
         /// <summary>
         /// Sets the camera (already under its pivot) to the site's view and resets it there
         /// </summary>
-        internal static void Apply(SpaceCenterCamera2 camera, KKLaunchSite site, Transform pivot, PQS pqs)
+        internal static void Apply(SpaceCenterCamera2 camera, StaticInstance instance, KKLaunchSite site, Transform pivot, PQS pqs)
         {
-            Transform siteTransform = site.staticInstance.transform;
+            RestoreLimits(camera);
+            Transform siteTransform = instance.transform;
             Vector3 position, direction;
             string kind;
             if (HasSavedView(site))
@@ -180,7 +299,7 @@ namespace KerbalKonstructs.Core
             }
             else
             {
-                AutomaticView(site, out position, out direction);
+                AutomaticView(instance, site?.InitialCameraRotation ?? 0f, out position, out direction);
                 kind = "automatic view";
             }
 
@@ -215,9 +334,10 @@ namespace KerbalKonstructs.Core
             camera.movementRadius = Mathf.Max(camera.movementRadius, pan.magnitude + 100f);
             camera.ResetCamera();
             panRef(camera) = pan;
+            ApplyLimits(camera);
             placedSite = site;
 
-            Log.Normal("Space Center camera at " + site.LaunchSiteName + " (" + kind + "): heading " + heading.ToString("F1") + ", elevation " +
+            Log.Normal("Space Center camera at " + (site?.LaunchSiteName ?? instance.UUID) + " (" + kind + "): heading " + heading.ToString("F1") + ", elevation " +
                 elevation.ToString("F1") + ", distance " + zoom.ToString("F0") + ", pan " + pan.magnitude.ToString("F0") + " m");
         }
 
@@ -234,10 +354,15 @@ namespace KerbalKonstructs.Core
         /// </summary>
         internal static void AutomaticView(KKLaunchSite site, out Vector3 position, out Vector3 direction)
         {
-            StaticInstance siteInstance = site.staticInstance;
+            AutomaticView(site.staticInstance, site.InitialCameraRotation, out position, out direction);
+        }
+
+        private static void AutomaticView(StaticInstance siteInstance, float initialRotation, out Vector3 position, out Vector3 direction)
+        {
             Transform siteTransform = siteInstance.transform;
-            Vector3 up = (siteTransform.position - site.body.transform.position).normalized;
-            Vector3 north = Vector3.ProjectOnPlane(site.body.transform.up, up).normalized;
+            CelestialBody body = siteInstance.CelestialBody;
+            Vector3 up = (siteTransform.position - body.transform.position).normalized;
+            Vector3 north = Vector3.ProjectOnPlane(body.transform.up, up).normalized;
             if (north.sqrMagnitude < 0.5f)
             {
                 north = Vector3.ProjectOnPlane(siteTransform.forward, up).normalized;
@@ -343,7 +468,7 @@ namespace KerbalKonstructs.Core
             System.Collections.Generic.List<Vector3> important = new System.Collections.Generic.List<Vector3>(cluster) { hero };
 
             // the site's own heading (relative to its static) decides a tie
-            Vector3 siteForward = Vector3.ProjectOnPlane(Quaternion.AngleAxis(site.InitialCameraRotation, siteTransform.up) * siteTransform.forward, up).normalized;
+            Vector3 siteForward = Vector3.ProjectOnPlane(Quaternion.AngleAxis(initialRotation, siteTransform.up) * siteTransform.forward, up).normalized;
 
             Camera view = FlightCamera.fetch != null && FlightCamera.fetch.mainCamera != null ? FlightCamera.fetch.mainCamera : Camera.main;
             float tanV = Mathf.Tan((view != null ? view.fieldOfView : 60f) * 0.5f * Mathf.Deg2Rad);
@@ -414,7 +539,7 @@ namespace KerbalKonstructs.Core
             }
             position = bestPosition;
             direction = bestDirection;
-            Log.Normal("Automatic camera view of " + site.LaunchSiteName + ": " + points.Count + " structures around (" + cluster.Count + " framed), " +
+            Log.Normal("Automatic camera view of " + siteInstance.UUID + ": " + points.Count + " structures around (" + cluster.Count + " framed), " +
                 (bestVisible * 100f).ToString("F0") + " % in view, elevation " + bestElevation + ", " + bestDistance.ToString("F0") + " m from the focus" +
                 (linear ? ", subject " + Vector3.Distance(hero, siteCenter).ToString("F0") + " m from the runway's middle" : ""));
         }
