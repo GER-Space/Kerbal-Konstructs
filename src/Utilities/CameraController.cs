@@ -225,8 +225,13 @@ namespace KerbalKonstructs.Core
             scCam.ResetCamera();
         }
 
-        public static void SetSpaceCenterCam(KKLaunchSite currentSite)
+        /// <summary>
+        /// The Space Center camera at the site (with "focus last launch site", or always with focus: a site a mod asked
+        /// for, see SpaceCenterFocus), else at the KSC
+        /// </summary>
+        public static void SetSpaceCenterCam(KKLaunchSite currentSite, bool focus = false)
         {
+            focus = focus || KerbalKonstructs.focusLastLaunchSite;
             KKLaunchSite kscSite = LaunchSiteManager.launchpad;
 
             // the Space Center scene runs at a site on another body: the camera started there (OffworldSpaceCenter). Its
@@ -251,7 +256,7 @@ namespace KerbalKonstructs.Core
             }
             SiteCameraView.placedSite = null;
 
-            if (KerbalKonstructs.focusLastLaunchSite && currentSite.hasStockCamera && (currentSite.body.name == ConfigUtil.GetCelestialBody("HomeWorld").name))
+            if (focus && currentSite.hasStockCamera && (currentSite.body.name == ConfigUtil.GetCelestialBody("HomeWorld").name))
             {
                 // KSC launch sites: use the camera's own start position and heading
                 foreach (SpaceCenterCamera2 scCam in Resources.FindObjectsOfTypeAll<SpaceCenterCamera2>())
@@ -261,7 +266,7 @@ namespace KerbalKonstructs.Core
                 }
                 KerbalKonstructs.scCamWasAltered = false;
             }
-            else if (KerbalKonstructs.focusLastLaunchSite && (currentSite.body.name == ConfigUtil.GetCelestialBody("HomeWorld").name))
+            else if (focus && (currentSite.body.name == ConfigUtil.GetCelestialBody("HomeWorld").name))
             //if (KerbalKonstructs.focusLastLaunchSite && (currentSite.body == FlightGlobals.currentMainBody))
             {
                 // the site's saved view, or one chosen to show the site and its group's buildings

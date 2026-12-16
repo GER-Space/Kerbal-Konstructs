@@ -84,10 +84,17 @@ namespace KerbalKonstructs.Core
 
 
         /// <summary>
-        /// The last launch site, if the Space Center scene should be shown there
+        /// The last launch site, if the Space Center scene should be shown there; a site a mod asked for
+        /// (SpaceCenterFocus) whatever the settings say
         /// </summary>
         private static KKLaunchSite TargetSite()
         {
+            if (SpaceCenterFocus.HasRequest)
+            {
+                // on the home world (or not usable here) the camera goes to it instead (CameraController)
+                KKLaunchSite requested = SpaceCenterFocus.RequestedSite;
+                return (ReflectionOk && requested != null && requested.body != null && !requested.body.isHomeWorld && requested.body.pqsController != null && requested.staticInstance != null) ? requested : null;
+            }
             KKCustomParameters0 settings = Settings;
             if (!ReflectionOk || settings == null || !settings.focusLastLaunchSite || !settings.focusOffworldLaunchSites)
             {

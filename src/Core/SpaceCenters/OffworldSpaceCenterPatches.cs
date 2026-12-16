@@ -52,7 +52,7 @@ namespace KerbalKonstructs.Core
         /// </summary>
         private static void Postfix(SpaceCenterCamera2 __instance)
         {
-            if (OffworldSpaceCenter.Active || KerbalKonstructs.scCamWasAltered || KerbalKonstructs.focusLastLaunchSite)
+            if (OffworldSpaceCenter.Active || KerbalKonstructs.scCamWasAltered || KerbalKonstructs.focusLastLaunchSite || SpaceCenterFocus.HasRequest)
             {
                 SiteCameraView.HideWorld(__instance);
             }
