@@ -93,6 +93,15 @@ Shader "KK/Ground_Multi_NoUV"
 		float4 _KKSpecularColor;
 		float _KKSmoothnessScale;
 
+		// the aerial perspective (haze) of the current planet's terrain material, set by KK (see KK/Terrain), and
+		// KSP's height density at the viewer
+		float _KKAerialEnabled;
+		float _KKGlobalDensity;
+		float _KKFogRampV;
+		sampler2D _KKFogColorRamp;
+		float3 _KKSunDirection;
+		float _heightDensityAtViewer;
+
     	sampler2D _NearGrassTexture;
 		sampler2D _NearGrassNormalTexture;
 		float _NearGrassTiling;	
@@ -306,6 +315,19 @@ Shader "KK/Ground_Multi_NoUV"
 			outputColor = lerp (outputColor, thirtColor.rgb, thirdBlend);
 			outputColor = lerp (outputColor, fourthColor.rgb, fourthBlend);
 			float kkAmount = lerp(lerp(tarmacBlend, 1, thirdBlend), 1, fourthBlend);
+
+			// the aerial perspective of the PQS shaders, like KK/Terrain: without it the static's far parts stayed dark
+			// and saturated where the terrain around fades into the haze (most visible at flat angles). Up is the
+			// static's own up (the sun's height over the horizon picks the fog color)
+			UNITY_BRANCH
+			if (_KKAerialEnabled > 0.5)
+			{
+				float viewDepth = -mul(UNITY_MATRIX_V, float4(IN.worldPos, 1.0)).z;
+				float3 staticUp = normalize(mul((float3x3)unity_ObjectToWorld, float3(0, 1, 0)));
+				float aerialFog = max(0.0, 1.0 - exp(viewDepth * _KKGlobalDensity * _heightDensityAtViewer));
+				float3 fogColor = tex2Dlod(_KKFogColorRamp, float4(dot(_KKSunDirection, staticUp), _KKFogRampV, 0, 0)).rgb;
+				outputColor = lerp(outputColor, fogColor * brightness, aerialFog);
+			}
 			
 
 			// grass normal: from the projected plane into the box space of the mapping (whiteout blend with the
