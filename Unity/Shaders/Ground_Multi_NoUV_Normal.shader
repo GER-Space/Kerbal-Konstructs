@@ -64,8 +64,10 @@ Shader "KK/Ground_Multi_NoUV"
         // Upgrade NOTE: excluded shader from OpenGL ES 2.0 because it uses non-square matrices
         #pragma exclude_renderers gles
         
-        // lit like the stock terrain (zoom rotation PQS shader): Standard Specular, with the planet's values
-        #pragma surface surf StandardSpecularKSP fullforwardshadows nofog
+        // lit like the planet's terrain (see KKTerrainLighting.cginc): Lambert diffuse like the low and medium PQS
+        // shaders, Standard Specular like the high and ultra ones (Standard's diffuse alone brightened the ground with
+        // the sun behind the camera and darkened it against a low sun)
+        #pragma surface surf KKTerrain fullforwardshadows nofog exclude_path:prepass
 
         // Use shader model 3.0 target, to get nicer looking lighting
         #pragma target 3.0
@@ -73,6 +75,7 @@ Shader "KK/Ground_Multi_NoUV"
 		//#include "TileRandom-include.cginc"
 		#include "TileRandom2-include.cginc"
 		#include "LightingKSP.cginc"
+		#include "KKTerrainLighting.cginc"
 		#include "KSP-include.cginc"
 
     	sampler2D _BlendMaskTexture;
@@ -215,8 +218,10 @@ Shader "KK/Ground_Multi_NoUV"
 
 
 			float4 grassTextureBlended = lerp(nearGrassPixel, farGrassPixel, distanceBlendFactor);
+			// the textures' alpha is their smoothness (stock terrain textures), not changed by the grass color's alpha
+			float grassSmoothness = saturate(grassTextureBlended.a);
 
-			grassTextureBlended *= _GrassColor;
+			grassTextureBlended.rgb *= _GrassColor.rgb;
 
 			// grass normal map: tangent space of the projected plane (planarUV), blended near / far like the color
 			float3 nearNormal = UnpackNormal(tex2DStochastic(_NearGrassNormalTexture, (planarUV * _NearGrassTiling)));
@@ -342,7 +347,7 @@ Shader "KK/Ground_Multi_NoUV"
 			o.Albedo = fog.rgb;
 			o.Emission *= fog.a;
 			o.Specular = _KKSpecularColor.rgb * (1 - kkAmount);
-			o.Smoothness = saturate(grassTextureBlended.a) * _KKSmoothnessScale * (1 - kkAmount);
+			o.Smoothness = grassSmoothness * _KKSmoothnessScale * (1 - kkAmount);
 			o.Occlusion = 1;
 			o.Alpha = 1;
 			
