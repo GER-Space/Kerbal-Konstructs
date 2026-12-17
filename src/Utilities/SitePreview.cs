@@ -124,6 +124,45 @@ namespace KerbalKonstructs.Core
 
 
         /// <summary>
+        /// The site's view was changed (API): a site without a logo of its own gets a new preview, at once when the site
+        /// is in view (renderNow), else when it is seen next (in the Space Center scene at the site, or in flight near it)
+        /// </summary>
+        internal static void ViewChanged(KKLaunchSite site, bool renderNow)
+        {
+            if (!NeedsPreview(site))
+            {
+                return;
+            }
+            if (renderNow && site.staticInstance.gameObject != null && site.staticInstance.gameObject.activeInHierarchy)
+            {
+                View(site, out Vector3 position, out Quaternion rotation);
+                Texture2D texture = Render(position, rotation);
+                if (texture != null)
+                {
+                    StoreCached(site, texture);
+                    SitePreviewGenerator.MarkRendered(site, true);
+                    return;
+                }
+            }
+            try
+            {
+                string file = CacheFile(site);
+                if (File.Exists(file))
+                {
+                    File.Delete(file);
+                }
+            }
+            catch (Exception e)
+            {
+                Log.Normal("Could not delete the preview of " + site.LaunchSiteName + ": " + e.Message);
+            }
+            site.hasCachedPreview = false;
+            site.logo = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/DefaultSiteLogo", false);
+            SitePreviewGenerator.MarkRendered(site, false);
+        }
+
+
+        /// <summary>
         /// Writes a preview next to the site's config and makes it the site's logo, unless the site has a logo of its own
         /// (that isn't one of these previews)
         /// </summary>
@@ -282,6 +321,22 @@ namespace KerbalKonstructs.Core
         private const float checkInterval = 5f;
         // a site is rendered once per game session
         private static readonly HashSet<KKLaunchSite> rendered = new HashSet<KKLaunchSite>();
+
+
+        /// <summary>
+        /// The site's preview is (or is no longer) rendered in this game session
+        /// </summary>
+        internal static void MarkRendered(KKLaunchSite site, bool isRendered)
+        {
+            if (isRendered)
+            {
+                rendered.Add(site);
+            }
+            else
+            {
+                rendered.Remove(site);
+            }
+        }
 
 
         private IEnumerator Start()

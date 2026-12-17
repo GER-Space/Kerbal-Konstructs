@@ -116,6 +116,41 @@ namespace KerbalKonstructs.Core
         }
 
 
+        /// <summary>
+        /// The site's view was changed (API): when the Space Center scene shows the site, its camera goes to the new
+        /// view at once; the site's preview is rendered again
+        /// </summary>
+        internal static void ViewChanged(KKLaunchSite site)
+        {
+            bool shown = HighLogic.LoadedScene == GameScenes.SPACECENTER && placedSite == site;
+            if (shown)
+            {
+                SpaceCenterCamera2 camera = CameraController.GetSceneSpaceCenterCam();
+                try
+                {
+                    if (camera == null)
+                    {
+                        shown = false;
+                    }
+                    else if (OffworldSpaceCenter.Active && OffworldSpaceCenter.Site == site && OffworldSpaceCenter.Anchor != null)
+                    {
+                        Apply(camera, site, OffworldSpaceCenter.Anchor, OffworldSpaceCenter.Body.pqsController);
+                    }
+                    else
+                    {
+                        shown = PlaceAtSite(camera, site);
+                    }
+                }
+                catch (Exception e)
+                {
+                    shown = false;
+                    Log.UserWarning("Could not move the Space Center camera to the new view of " + site.LaunchSiteName + ": " + e.Message);
+                }
+            }
+            SitePreview.ViewChanged(site, shown);
+        }
+
+
         internal static bool HasSavedView(KKLaunchSite site)
         {
             return site != null && site.CameraDirection.sqrMagnitude > 0.001f;
