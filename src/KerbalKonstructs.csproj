@@ -310,6 +310,7 @@
 		<Compile Include="Utilities\ClassExtentions.cs" />
 		<Compile Include="Utilities\DebugDrawer.cs" />
 		<Compile Include="Utilities\KKGraphics.cs" />
+		<Compile Include="Utilities\KKNormalMaps.cs" />
 		<Compile Include="Utilities\MiscUtils.cs" />
 		<Compile Include="Addons\NavUtils\ILSConfig.cs" />
 		<Compile Include="Utilities\Zip\Crc32Helper.Managed.cs" />
