@@ -713,6 +713,91 @@ namespace KerbalKonstructs.Core
         /// Walks up the parents: the rotations and scales only touch the small offsets below the top, the large position
         /// of the group center on the planet is added last.
         /// </summary>
+        /// <summary>
+        /// The average color the planet's PQS shader draws its terrain in at a position (planet frame), near the camera,
+        /// before the brightness (_albedoBrightness) and the haze: like KK/Terrain, C + strength * P * (C * tex - C), tex =
+        /// the terrain layers' average colors times their weights and P (the near power), C the adjusted terrain color.
+        /// The layers, weights and powers come from SetTerrainProperties (every terrain quality). For the old ground
+        /// shader's "Surface" grass color: the bare vertex color left out the terrain textures, which darken and tint it.
+        /// </summary>
+        internal static bool TryGetGroundColor(CelestialBody body, Vector3d position, out Color ground)
+        {
+            ground = Color.gray;
+            Shader shader = TerrainShader;
+            Color sample;
+            if (shader == null || body == null || body.pqsController == null || !TrySampleTerrain(body, position, out sample))
+            {
+                return false;
+            }
+            Material material = new Material(shader);
+            try
+            {
+                SetTerrainProperties(material, body, position, sample, sample, 1f, 1f);
+                Color c = material.GetColor(terrainColorID);
+                float strength = material.GetFloat(textureStrengthID);
+                float power = material.GetFloat(powerNearID);
+                Color texture = Color.black;
+                float weights = 0f;
+                foreach (LayerSlot slot in layerSlots)
+                {
+                    float weight = material.GetFloat(slot.weight);
+                    Texture layer = material.GetTexture(slot.tex);
+                    if (Math.Abs(weight) < 0.0001f || layer == null)
+                    {
+                        continue;
+                    }
+                    texture += AverageTextureColor(layer) * weight * power;
+                    weights += weight;
+                }
+                if (weights < 0.0001f)
+                {
+                    // no layers: the terrain color alone
+                    ground = new Color(c.r, c.g, c.b, 1f);
+                    return true;
+                }
+                ground = new Color(
+                    c.r + strength * power * (c.r * texture.r - c.r),
+                    c.g + strength * power * (c.g * texture.g - c.g),
+                    c.b + strength * power * (c.b * texture.b - c.b), 1f);
+                return true;
+            }
+            catch (Exception e)
+            {
+                Log.Normal("Could not get the ground color of " + body.name + ": " + e.Message);
+                return false;
+            }
+            finally
+            {
+                UnityEngine.Object.Destroy(material);
+            }
+        }
+
+
+        /// <summary>
+        /// A texture's average color (like GrassColorUtils.GetAverageColor: blitted to 64x64, linear)
+        /// </summary>
+        private static Color AverageTextureColor(Texture texture)
+        {
+            RenderTexture target = RenderTexture.GetTemporary(64, 64, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+            RenderTexture previous = RenderTexture.active;
+            Texture2D small = new Texture2D(64, 64, TextureFormat.RGBA32, false);
+            try
+            {
+                Graphics.Blit(texture, target);
+                RenderTexture.active = target;
+                small.ReadPixels(new Rect(0, 0, 64, 64), 0, 0);
+                small.Apply();
+                return GrassColorUtils.AverageColor(small.GetPixels());
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                RenderTexture.ReleaseTemporary(target);
+                UnityEngine.Object.Destroy(small);
+            }
+        }
+
+
         internal static bool TryGetPlanetFramePosition(Transform transform, Transform planet, out Vector3d position)
         {
             Vector3d result = Vector3d.zero;

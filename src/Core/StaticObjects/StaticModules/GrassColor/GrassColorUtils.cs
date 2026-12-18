@@ -40,9 +40,22 @@ namespace KerbalKonstructs.Core
             Color underGroundColor;
 
             StaticInstance staticInstance = selectedMod.staticInstance;
+            CelestialBody body = staticInstance.CelestialBody;
 
-         
-            underGroundColor = GetSurfaceColorPQS(staticInstance.CelestialBody, staticInstance.RefLatitude, staticInstance.RefLongitude);
+            // the color the terrain is drawn in (its color with its textures, as the PQS shader of the current terrain
+            // quality draws it), else the bare terrain color
+            Vector3d position;
+            Color ground;
+            if (body != null && body.pqsController != null && staticInstance.gameObject != null
+                && KKTerrainShader.TryGetPlanetFramePosition(staticInstance.gameObject.transform, body.pqsController.transform, out position)
+                && KKTerrainShader.TryGetGroundColor(body, position, out ground))
+            {
+                underGroundColor = ground;
+            }
+            else
+            {
+                underGroundColor = GetSurfaceColorPQS(body, staticInstance.RefLatitude, staticInstance.RefLongitude);
+            }
 
 
             Color avColor = GetAverageColor(selectedMod.farGrassTextureName);
