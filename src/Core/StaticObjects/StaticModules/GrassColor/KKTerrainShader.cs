@@ -65,6 +65,7 @@ namespace KerbalKonstructs.Core
         private static readonly int rawTriplanarID = Shader.PropertyToID("_KKRawTriplanar");
         private static readonly int specularColorID = Shader.PropertyToID("_KKSpecularColor");
         private static readonly int smoothnessScaleID = Shader.PropertyToID("_KKSmoothnessScale");
+        private static readonly int groundSmoothnessID = Shader.PropertyToID("_KKGroundSmoothness");
         private static readonly int aerialEnabledID = Shader.PropertyToID("_KKAerialEnabled");
         private static readonly int densityID = Shader.PropertyToID("_KKGlobalDensity");
         private static readonly int rampID = Shader.PropertyToID("_KKFogColorRamp");
@@ -239,6 +240,8 @@ namespace KerbalKonstructs.Core
             bool specular = zoom && surfaceMaterial.HasProperty(pqsSpecularColorID);
             Shader.SetGlobalColor(specularColorID, specular ? surfaceMaterial.GetColor(pqsSpecularColorID) : Color.black);
             Shader.SetGlobalFloat(smoothnessScaleID, specular ? 1f : 0f);
+            // the old ground shader's smoothness: the terrain textures' average (their alpha)
+            Shader.SetGlobalFloat(groundSmoothnessID, specular ? GroundSmoothness(body, surfaceMaterial) : 0f);
 
             // aerial perspective
             bool hasHaze = false;
@@ -856,6 +859,85 @@ namespace KerbalKonstructs.Core
         {
             return (material != null && material.HasProperty(name)) ? material.GetFloat(name) : fallback;
         }
+
+        private static readonly Dictionary<Material, float> groundSmoothness = new Dictionary<Material, float>();
+
+        /// <summary>
+        /// The average smoothness of a planet's terrain textures (the alpha of the low / mid / high textures, or of all
+        /// texture atlas slices), once per terrain material: the smoothness of the old ground shader's grass, whose own
+        /// textures have none. Each texture is averaged at a small mip level (64 pixels).
+        /// </summary>
+        private static float GroundSmoothness(CelestialBody body, Material surfaceMaterial)
+        {
+            float smoothness;
+            if (groundSmoothness.TryGetValue(surfaceMaterial, out smoothness))
+            {
+                return smoothness;
+            }
+            float sum = 0f;
+            int count = 0;
+            try
+            {
+                if (surfaceMaterial.HasProperty(pqsAtlasTexID))
+                {
+                    Material atlasMaterial = AtlasMaterial(AtlasMod(body), surfaceMaterial);
+                    Texture2DArray atlas = atlasMaterial != null ? atlasMaterial.GetTexture(pqsAtlasTexID) as Texture2DArray : null;
+                    for (int slice = 0; atlas != null && slice < atlas.depth; slice++)
+                    {
+                        Texture2D small = SmallSlice(atlas, slice);
+                        if (small != null)
+                        {
+                            sum += AverageTextureColor(small).a;
+                            count++;
+                            UnityEngine.Object.Destroy(small);
+                        }
+                    }
+                }
+                else
+                {
+                    foreach (string layer in layerNames)
+                    {
+                        Texture texture = GetTexture(surfaceMaterial, "_" + layer + "Tex");
+                        if (texture != null)
+                        {
+                            sum += AverageTextureColor(texture).a;
+                            count++;
+                        }
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Log.Normal("Could not get the terrain smoothness of " + body.name + ": " + e.Message);
+            }
+            smoothness = count > 0 ? Mathf.Clamp01(sum / count) : 0f;
+            groundSmoothness[surfaceMaterial] = smoothness;
+            Log.Normal("Terrain smoothness of " + body.name + ": " + smoothness.ToString("F3") + " (" + count + " textures)");
+            return smoothness;
+        }
+
+
+        /// <summary>
+        /// A small mip level (about 64 pixels) of a texture array slice, copied on the GPU; null if it can't be copied
+        /// </summary>
+        private static Texture2D SmallSlice(Texture2DArray array, int slice)
+        {
+            if (SystemInfo.copyTextureSupport == UnityEngine.Rendering.CopyTextureSupport.None)
+            {
+                return null;
+            }
+            int mip = 0;
+            while (mip < array.mipmapCount - 1 && (array.width >> mip) > 64)
+            {
+                mip++;
+            }
+            int width = Math.Max(1, array.width >> mip);
+            int height = Math.Max(1, array.height >> mip);
+            Texture2D texture = new Texture2D(width, height, array.format, false, false);
+            Graphics.CopyTexture(array, slice, mip, texture, 0, 0);
+            return texture;
+        }
+
 
         private static Texture GetTexture(Material material, string name)
         {
