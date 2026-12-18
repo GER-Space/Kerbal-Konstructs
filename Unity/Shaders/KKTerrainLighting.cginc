@@ -42,4 +42,29 @@ inline void LightingKKTerrain_GI(inout SurfaceOutputStandardSpecular s, UnityGII
 	LightingStandardSpecularKSP_GI(s, gi_input, gi);
 }
 
+// Matte: plain Lambert, albedo * (light * N.L + ambient), no specular, on every terrain quality. For
+// KK/Ground_Multi_NoUV, whose grass textures are free to choose: their alpha is no smoothness (e.g. the stock detail
+// textures), and Standard's diffuse and specular made the ground shine and change its color with the sun and view.
+inline float4 LightingKKLambert(SurfaceOutputStandardSpecular s, float3 worldViewDir, UnityGI gi)
+{
+	float nl = saturate(dot(s.Normal, gi.light.dir));
+	float4 c;
+	c.rgb = s.Albedo * (gi.light.color * nl + gi.indirect.diffuse);
+	c.a = s.Alpha;
+	return c;
+}
+
+inline float4 LightingKKLambert_Deferred(SurfaceOutputStandardSpecular s, float3 worldViewDir, UnityGI gi,
+	out float4 outDiffuseOcclusion, out float4 outSpecSmoothness, out float4 outNormal)
+{
+	s.Specular = 0;
+	s.Smoothness = 0;
+	return LightingStandardSpecular_Deferred(s, worldViewDir, gi, outDiffuseOcclusion, outSpecSmoothness, outNormal);
+}
+
+inline void LightingKKLambert_GI(inout SurfaceOutputStandardSpecular s, UnityGIInput gi_input, inout UnityGI gi)
+{
+	LightingStandardSpecularKSP_GI(s, gi_input, gi);
+}
+
 #endif

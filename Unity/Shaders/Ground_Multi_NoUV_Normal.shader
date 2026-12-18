@@ -64,10 +64,10 @@ Shader "KK/Ground_Multi_NoUV"
         // Upgrade NOTE: excluded shader from OpenGL ES 2.0 because it uses non-square matrices
         #pragma exclude_renderers gles
         
-        // lit like the planet's terrain (see KKTerrainLighting.cginc): Lambert diffuse like the low and medium PQS
-        // shaders, Standard Specular like the high and ultra ones (Standard's diffuse alone brightened the ground with
-        // the sun behind the camera and darkened it against a low sun)
-        #pragma surface surf KKTerrain fullforwardshadows nofog exclude_path:prepass
+        // matte, plain Lambert on every terrain quality (see KKTerrainLighting.cginc): Standard Specular made the
+        // ground shine (the grass textures' alpha is no smoothness) and change its color with the sun and the view;
+        // KK/Terrain is the shader that matches the terrain's own lighting
+        #pragma surface surf KKLambert fullforwardshadows nofog exclude_path:prepass
 
         // Use shader model 3.0 target, to get nicer looking lighting
         #pragma target 3.0
@@ -87,11 +87,9 @@ Shader "KK/Ground_Multi_NoUV"
 
 		float4 _GrassColor;
 
-		// the lighting values of the current planet's terrain material, set by KK (KKTerrainShader.UpdateGlobals):
-		// the color brightness (_albedoBrightness), the specular color and whether the textures' alpha is the smoothness
+		// the color brightness of the current planet's terrain material (_albedoBrightness), set by KK
+		// (KKTerrainShader.UpdateGlobals)
 		float _KKAlbedoBrightness;
-		float4 _KKSpecularColor;
-		float _KKSmoothnessScale;
 
 		// the aerial perspective (haze) of the current planet's terrain material, set by KK (see KK/Terrain), and
 		// KSP's height density at the viewer
@@ -227,8 +225,6 @@ Shader "KK/Ground_Multi_NoUV"
 
 
 			float4 grassTextureBlended = lerp(nearGrassPixel, farGrassPixel, distanceBlendFactor);
-			// the textures' alpha is their smoothness (stock terrain textures), not changed by the grass color's alpha
-			float grassSmoothness = saturate(grassTextureBlended.a);
 
 			grassTextureBlended.rgb *= _GrassColor.rgb;
 
@@ -304,8 +300,8 @@ Shader "KK/Ground_Multi_NoUV"
 
 			float4 fourthColor = fourthMapPixel * _FourthTextureColor;
 
-			// Blend everything over. The grass gets the terrain's brightness and specular, the tarmac, third and fourth
-			// texture don't (kkAmount: how much of the pixel they cover). Without KK's planet values (0) brightness 1.
+			// Blend everything over. The grass gets the terrain's brightness, the tarmac, third and fourth texture don't.
+			// Without KK's planet values (0) brightness 1.
 			float brightness = _KKAlbedoBrightness > 0 ? _KKAlbedoBrightness : 1;
 			float3 outputColor = grassTextureBlended.rgb * brightness;
 			float tarmacBlend = blendmask.r * tarmacColor.a;
@@ -314,7 +310,6 @@ Shader "KK/Ground_Multi_NoUV"
 			outputColor = lerp (outputColor, tarmacColor.rgb, tarmacBlend);
 			outputColor = lerp (outputColor, thirtColor.rgb, thirdBlend);
 			outputColor = lerp (outputColor, fourthColor.rgb, fourthBlend);
-			float kkAmount = lerp(lerp(tarmacBlend, 1, thirdBlend), 1, fourthBlend);
 
 			// the aerial perspective of the PQS shaders, like KK/Terrain: without it the static's far parts stayed dark
 			// and saturated where the terrain around fades into the haze (most visible at flat angles). Up is the
@@ -368,8 +363,9 @@ Shader "KK/Ground_Multi_NoUV"
 			o.Normal = normal;
 			o.Albedo = fog.rgb;
 			o.Emission *= fog.a;
-			o.Specular = _KKSpecularColor.rgb * (1 - kkAmount);
-			o.Smoothness = grassSmoothness * _KKSmoothnessScale * (1 - kkAmount);
+			// matte (see the lighting)
+			o.Specular = 0;
+			o.Smoothness = 0;
 			o.Occlusion = 1;
 			o.Alpha = 1;
 			
