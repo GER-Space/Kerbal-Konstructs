@@ -66,6 +66,7 @@ namespace KerbalKonstructs.Core
         private static readonly int specularColorID = Shader.PropertyToID("_KKSpecularColor");
         private static readonly int smoothnessScaleID = Shader.PropertyToID("_KKSmoothnessScale");
         private static readonly int groundSmoothnessID = Shader.PropertyToID("_KKGroundSmoothness");
+        private static readonly int ownLayersID = Shader.PropertyToID("_KKOwnLayers");
         private static readonly int aerialEnabledID = Shader.PropertyToID("_KKAerialEnabled");
         private static readonly int densityID = Shader.PropertyToID("_KKGlobalDensity");
         private static readonly int rampID = Shader.PropertyToID("_KKFogColorRamp");
@@ -859,6 +860,46 @@ namespace KerbalKonstructs.Core
         {
             return (material != null && material.HasProperty(name)) ? material.GetFloat(name) : fallback;
         }
+
+        private static readonly Dictionary<string, float> textureBrightness = new Dictionary<string, float>();
+
+        /// <summary>
+        /// The grass module's own texture instead of the planet's (KKTerrain.OwnTextures; after SetTerrainProperties and
+        /// SetVertexTerrain, which set the planet's layers): layer A with weight 1 / (P * its average brightness), so the
+        /// ground keeps the terrain color (C + strength * P * (C * tex * weight * P - C) averages to C) and the texture
+        /// only adds its detail and hue. Mapped like the terrain, by the world position in meters (tiling per meter, with
+        /// the zoom levels), not by the model, and with its normal map (KKNormalMaps). own false (or no texture) leaves the
+        /// planet's layers.
+        /// </summary>
+        internal static void SetOwnLayer(Material material, string textureName, Texture2D texture, float tiling, bool own)
+        {
+            if (material == null)
+            {
+                return;
+            }
+            if (!own || texture == null || string.IsNullOrEmpty(textureName))
+            {
+                material.SetFloat(ownLayersID, 0f);
+                return;
+            }
+            float brightness;
+            if (!textureBrightness.TryGetValue(textureName, out brightness))
+            {
+                Color average = AverageTextureColor(texture);
+                brightness = Mathf.Max(0.05f, 0.299f * average.r + 0.587f * average.g + 0.114f * average.b);
+                textureBrightness[textureName] = brightness;
+            }
+            float power = Mathf.Max(0.05f, material.GetFloat(powerNearID));
+            LayerSlot slotA = layerSlots[0];
+            Texture2D normalMap = KKNormalMaps.Get(textureName, texture);
+            material.SetTexture(slotA.tex, texture);
+            material.SetTexture(slotA.bump, normalMap != null ? (Texture)normalMap : FlatNormalMap);
+            material.SetFloat(slotA.weight, 1f / (power * brightness));
+            material.SetVector(slotA.tilings, new Vector4(tiling, tiling, tiling, tiling));
+            material.SetFloat(layerSlots[1].weight, 0f);
+            material.SetFloat(ownLayersID, 1f);
+        }
+
 
         private static readonly Dictionary<Material, float> groundSmoothness = new Dictionary<Material, float>();
 

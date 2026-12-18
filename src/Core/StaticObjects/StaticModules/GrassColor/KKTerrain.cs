@@ -28,6 +28,12 @@ namespace KerbalKonstructs
         public string overwrite_color = "";
 
         /// <summary>
+        /// Saved per instance: "true" draws the grass with the module's own (near) texture and tiling instead of the
+        /// planet's textures, mapped like the terrain (KKTerrainShader.SetOwnLayer)
+        /// </summary>
+        public string own_textures = "";
+
+        /// <summary>
         /// The terrain color at the static (shown in the grass editor while the terrain color is used)
         /// </summary>
         internal Color terrainColor = defaultColor;
@@ -78,7 +84,7 @@ namespace KerbalKonstructs
         /// <summary>
         /// The KKTerrain values a GrassColor2 keeps in its config, so switching back to the terrain shader finds them
         /// </summary>
-        internal static readonly string[] terrainKeys = new string[] { "overwrite_color", "TerrainSample", "TerrainSamplePosition" };
+        internal static readonly string[] terrainKeys = new string[] { "overwrite_color", "own_textures", "TerrainSample", "TerrainSamplePosition" };
 
 
         /// <summary>
@@ -181,6 +187,26 @@ namespace KerbalKonstructs
         }
 
 
+        /// <summary>
+        /// True: the module's own texture, false: the planet's textures
+        /// </summary>
+        internal bool OwnTextures
+        {
+            get
+            {
+                bool value;
+                return bool.TryParse(own_textures, out value) && value;
+            }
+        }
+
+
+        internal void SetOwnTextures(bool own)
+        {
+            own_textures = own ? "true" : "false";
+            ApplySettings();
+        }
+
+
         internal override void OnUserColorChange()
         {
             overwrite_color = "true";
@@ -227,6 +253,10 @@ namespace KerbalKonstructs
             {
                 node.AddValue("overwrite_color", overwrite_color);
             }
+            if (!string.IsNullOrEmpty(own_textures))
+            {
+                node.AddValue("own_textures", own_textures);
+            }
             if (hasTerrainSample)
             {
                 node.AddValue("TerrainSample", ConfigNode.WriteColor(terrainSample));
@@ -255,6 +285,11 @@ namespace KerbalKonstructs
             if (instanceConfig.HasValue("overwrite_color") && bool.TryParse(instanceConfig.GetValue("overwrite_color"), out overwrite))
             {
                 overwrite_color = overwrite ? "true" : "false";
+            }
+            bool own;
+            if (instanceConfig.HasValue("own_textures") && bool.TryParse(instanceConfig.GetValue("own_textures"), out own))
+            {
+                own_textures = own ? "true" : "false";
             }
             Vector3d position;
             if (instanceConfig.HasValue("TerrainSample") && instanceConfig.HasValue("TerrainSamplePosition")
@@ -299,6 +334,8 @@ namespace KerbalKonstructs
                 // the terrain per vertex (color and layers), kept per instance and renderer
                 string key = (string.IsNullOrEmpty(staticInstance.UUID) ? staticInstance.GetHashCode().ToString() : staticInstance.UUID) + "/" + i + "/" + renderer.name;
                 KKTerrainShader.SetVertexTerrain(renderer, grassMaterials[i], body, key, sample, OverwriteColor ? (Color?)grassColor : null);
+                // the own texture replaces the planet's layers set above
+                KKTerrainShader.SetOwnLayer(grassMaterials[i], nearGrassTextureName, nearGrassTexture, nearGrassTiling, OwnTextures);
             }
             applied = true;
             appliedPosition = staticPosition;
