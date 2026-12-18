@@ -64,8 +64,10 @@ Shader "KK/Ground_Multi_NoUV"
         // Upgrade NOTE: excluded shader from OpenGL ES 2.0 because it uses non-square matrices
         #pragma exclude_renderers gles
         
-        // lit like the stock terrain (zoom rotation PQS shader): Standard Specular, with the planet's values
-        #pragma surface surf StandardSpecularKSP fullforwardshadows nofog
+        // matte, plain Lambert on every terrain quality (see KKTerrainLighting.cginc): Standard Specular made the
+        // ground shine (the grass textures' alpha is no smoothness) and change its color with the sun and the view;
+        // KK/Terrain is the shader that matches the terrain's own lighting
+        #pragma surface surf KKLambert fullforwardshadows nofog exclude_path:prepass
 
         // Use shader model 3.0 target, to get nicer looking lighting
         #pragma target 3.0
@@ -73,6 +75,7 @@ Shader "KK/Ground_Multi_NoUV"
 		//#include "TileRandom-include.cginc"
 		#include "TileRandom2-include.cginc"
 		#include "LightingKSP.cginc"
+		#include "KKTerrainLighting.cginc"
 		#include "KSP-include.cginc"
 
     	sampler2D _BlendMaskTexture;
@@ -84,11 +87,18 @@ Shader "KK/Ground_Multi_NoUV"
 
 		float4 _GrassColor;
 
-		// the lighting values of the current planet's terrain material, set by KK (KKTerrainShader.UpdateGlobals):
-		// the color brightness (_albedoBrightness), the specular color and whether the textures' alpha is the smoothness
+		// the color brightness of the current planet's terrain material (_albedoBrightness), set by KK
+		// (KKTerrainShader.UpdateGlobals)
 		float _KKAlbedoBrightness;
-		float4 _KKSpecularColor;
-		float _KKSmoothnessScale;
+
+		// the aerial perspective (haze) of the current planet's terrain material, set by KK (see KK/Terrain), and
+		// KSP's height density at the viewer
+		float _KKAerialEnabled;
+		float _KKGlobalDensity;
+		float _KKFogRampV;
+		sampler2D _KKFogColorRamp;
+		float3 _KKSunDirection;
+		float _heightDensityAtViewer;
 
     	sampler2D _NearGrassTexture;
 		sampler2D _NearGrassNormalTexture;
@@ -216,7 +226,7 @@ Shader "KK/Ground_Multi_NoUV"
 
 			float4 grassTextureBlended = lerp(nearGrassPixel, farGrassPixel, distanceBlendFactor);
 
-			grassTextureBlended *= _GrassColor;
+			grassTextureBlended.rgb *= _GrassColor.rgb;
 
 			// grass normal map: tangent space of the projected plane (planarUV), blended near / far like the color
 			float3 nearNormal = UnpackNormal(tex2DStochastic(_NearGrassNormalTexture, (planarUV * _NearGrassTiling)));
@@ -290,8 +300,8 @@ Shader "KK/Ground_Multi_NoUV"
 
 			float4 fourthColor = fourthMapPixel * _FourthTextureColor;
 
-			// Blend everything over. The grass gets the terrain's brightness and specular, the tarmac, third and fourth
-			// texture don't (kkAmount: how much of the pixel they cover). Without KK's planet values (0) brightness 1.
+			// Blend everything over. The grass gets the terrain's brightness, the tarmac, third and fourth texture don't.
+			// Without KK's planet values (0) brightness 1.
 			float brightness = _KKAlbedoBrightness > 0 ? _KKAlbedoBrightness : 1;
 			float3 outputColor = grassTextureBlended.rgb * brightness;
 			float tarmacBlend = blendmask.r * tarmacColor.a;
@@ -300,7 +310,19 @@ Shader "KK/Ground_Multi_NoUV"
 			outputColor = lerp (outputColor, tarmacColor.rgb, tarmacBlend);
 			outputColor = lerp (outputColor, thirtColor.rgb, thirdBlend);
 			outputColor = lerp (outputColor, fourthColor.rgb, fourthBlend);
-			float kkAmount = lerp(lerp(tarmacBlend, 1, thirdBlend), 1, fourthBlend);
+
+			// the aerial perspective of the PQS shaders, like KK/Terrain: without it the static's far parts stayed dark
+			// and saturated where the terrain around fades into the haze (most visible at flat angles). Up is the
+			// static's own up (the sun's height over the horizon picks the fog color)
+			UNITY_BRANCH
+			if (_KKAerialEnabled > 0.5)
+			{
+				float viewDepth = -mul(UNITY_MATRIX_V, float4(IN.worldPos, 1.0)).z;
+				float3 staticUp = normalize(mul((float3x3)unity_ObjectToWorld, float3(0, 1, 0)));
+				float aerialFog = max(0.0, 1.0 - exp(viewDepth * _KKGlobalDensity * _heightDensityAtViewer));
+				float3 fogColor = tex2Dlod(_KKFogColorRamp, float4(dot(_KKSunDirection, staticUp), _KKFogRampV, 0, 0)).rgb;
+				outputColor = lerp(outputColor, fogColor * brightness, aerialFog);
+			}
 			
 
 			// grass normal: from the projected plane into the box space of the mapping (whiteout blend with the
@@ -341,8 +363,9 @@ Shader "KK/Ground_Multi_NoUV"
 			o.Normal = normal;
 			o.Albedo = fog.rgb;
 			o.Emission *= fog.a;
-			o.Specular = _KKSpecularColor.rgb * (1 - kkAmount);
-			o.Smoothness = saturate(grassTextureBlended.a) * _KKSmoothnessScale * (1 - kkAmount);
+			// matte (see the lighting)
+			o.Specular = 0;
+			o.Smoothness = 0;
 			o.Occlusion = 1;
 			o.Alpha = 1;
 			
