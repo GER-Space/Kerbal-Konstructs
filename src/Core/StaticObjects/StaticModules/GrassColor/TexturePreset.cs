@@ -126,7 +126,8 @@ namespace KerbalKonstructs.Core
 
         /// <summary>
         /// The textures the models set in their GrassColor2 / KKTerrain modules (e.g. their own tarmac texture).
-        /// Paths that aren't in the GameDatabase are left out (BUILTIN:/ textures are found when they are used).
+        /// Paths that aren't in the GameDatabase or (BUILTIN:/) among KSP's loaded textures are left out, with a warning
+        /// naming the model (e.g. a typo like ksp_ for ksc_ in another mod's model config).
         /// </summary>
         private static void AddModelTextures()
         {
@@ -154,7 +155,9 @@ namespace KerbalKonstructs.Core
                         {
                             continue;
                         }
-                        if (!texturePath.StartsWith("BUILTIN:") && !GameDatabase.Instance.ExistsTexture(texturePath))
+                        bool builtin = texturePath.StartsWith("BUILTIN:");
+                        if ((builtin && KKGraphics.FindBuiltinTexture(texturePath.Replace("BUILTIN:/", "").Replace("BUILTIN:", "")) == null)
+                            || (!builtin && !GameDatabase.Instance.ExistsTexture(texturePath)))
                         {
                             Log.UserWarning("Model " + model.name + ": " + field.Key + " " + texturePath + " not found");
                             continue;
