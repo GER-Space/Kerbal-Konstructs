@@ -34,6 +34,13 @@ namespace KerbalKonstructs
         public string own_textures = "";
 
         /// <summary>
+        /// Saved per instance: the own texture's size relative to the planet's ground texture (2: twice as large), and
+        /// the same for the far tiling of the low and medium terrain shaders
+        /// </summary>
+        public float own_texture_size = 1f;
+        public float own_texture_far_size = 1f;
+
+        /// <summary>
         /// The terrain color at the static (shown in the grass editor while the terrain color is used)
         /// </summary>
         internal Color terrainColor = defaultColor;
@@ -84,7 +91,7 @@ namespace KerbalKonstructs
         /// <summary>
         /// The KKTerrain values a GrassColor2 keeps in its config, so switching back to the terrain shader finds them
         /// </summary>
-        internal static readonly string[] terrainKeys = new string[] { "overwrite_color", "own_textures", "TerrainSample", "TerrainSamplePosition" };
+        internal static readonly string[] terrainKeys = new string[] { "overwrite_color", "own_textures", "own_texture_size", "own_texture_far_size", "TerrainSample", "TerrainSamplePosition" };
 
 
         /// <summary>
@@ -256,6 +263,8 @@ namespace KerbalKonstructs
             if (!string.IsNullOrEmpty(own_textures))
             {
                 node.AddValue("own_textures", own_textures);
+                node.AddValue("own_texture_size", own_texture_size.ToString("R", CultureInfo.InvariantCulture));
+                node.AddValue("own_texture_far_size", own_texture_far_size.ToString("R", CultureInfo.InvariantCulture));
             }
             if (hasTerrainSample)
             {
@@ -290,6 +299,15 @@ namespace KerbalKonstructs
             if (instanceConfig.HasValue("own_textures") && bool.TryParse(instanceConfig.GetValue("own_textures"), out own))
             {
                 own_textures = own ? "true" : "false";
+            }
+            float size;
+            if (instanceConfig.HasValue("own_texture_size") && float.TryParse(instanceConfig.GetValue("own_texture_size"), NumberStyles.Float, CultureInfo.InvariantCulture, out size))
+            {
+                own_texture_size = size;
+            }
+            if (instanceConfig.HasValue("own_texture_far_size") && float.TryParse(instanceConfig.GetValue("own_texture_far_size"), NumberStyles.Float, CultureInfo.InvariantCulture, out size))
+            {
+                own_texture_far_size = size;
             }
             Vector3d position;
             if (instanceConfig.HasValue("TerrainSample") && instanceConfig.HasValue("TerrainSamplePosition")
@@ -335,7 +353,7 @@ namespace KerbalKonstructs
                 string key = (string.IsNullOrEmpty(staticInstance.UUID) ? staticInstance.GetHashCode().ToString() : staticInstance.UUID) + "/" + i + "/" + renderer.name;
                 KKTerrainShader.SetVertexTerrain(renderer, grassMaterials[i], body, key, sample, OverwriteColor ? (Color?)grassColor : null);
                 // the own texture replaces the planet's layers set above
-                KKTerrainShader.SetOwnLayer(grassMaterials[i], nearGrassTextureName, nearGrassTexture, nearGrassTiling, OwnTextures);
+                KKTerrainShader.SetOwnLayer(grassMaterials[i], nearGrassTextureName, nearGrassTexture, own_texture_size, own_texture_far_size, OwnTextures);
             }
             applied = true;
             appliedPosition = staticPosition;

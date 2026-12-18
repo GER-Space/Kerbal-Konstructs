@@ -200,8 +200,12 @@ namespace KerbalKonstructs.UI2
                 grassRows.Add(ShowWhen(own,
                     TextureRow("Texture:", "Grass Texture", TextureUsage.Texture, delegate { return selectedMod.nearGrassTextureName; }, delegate (string t) { selectedMod.nearGrassTextureName = t; }),
                     new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
-                        Label("Tiling (per m):"), SmallFloatField(delegate { return selectedMod.nearGrassTiling; }, delegate (float v) { selectedMod.nearGrassTiling = v; }),
-                        new DialogGUIFlexibleSpace())));
+                        Label("Size:"), SmallFloatField(delegate { KKTerrain t = selectedMod as KKTerrain; return t != null ? t.own_texture_size : 1f; },
+                            delegate (float v) { KKTerrain t = selectedMod as KKTerrain; if (t != null && v > 0f) { t.own_texture_size = v; } }),
+                        new DialogGUIFlexibleSpace(),
+                        Label("Far size:"), SmallFloatField(delegate { KKTerrain t = selectedMod as KKTerrain; return t != null ? t.own_texture_far_size : 1f; },
+                            delegate (float v) { KKTerrain t = selectedMod as KKTerrain; if (t != null && v > 0f) { t.own_texture_far_size = v; } }))));
+                grassRows.Add(ShowWhen(own, Label("Size: 1 = like the planet's ground texture, 2 = twice as large. Far size: low and medium terrain quality only.")));
             }
             else
             {
@@ -553,6 +557,7 @@ namespace KerbalKonstructs.UI2
         {
             internal Color grassColor, tarmacColor, thirdColor, fourthColor;
             internal string overwriteColor, ownTextures;
+            internal float ownSize, ownFarSize;
             internal string nearTexture, farTexture, tarmacTexture, blendMask, thirdTexture, fourthTexture;
             internal float nearTiling, farTiling, farDistance, thirdTiling, fourthTiling;
             internal Vector2 tarmacTiling;
@@ -569,6 +574,8 @@ namespace KerbalKonstructs.UI2
                     fourthColor = mod.fourthTextureColor,
                     overwriteColor = (terrain != null) ? terrain.overwrite_color : null,
                     ownTextures = (terrain != null) ? terrain.own_textures : null,
+                    ownSize = (terrain != null) ? terrain.own_texture_size : 1f,
+                    ownFarSize = (terrain != null) ? terrain.own_texture_far_size : 1f,
                     nearTexture = mod.nearGrassTextureName,
                     farTexture = mod.farGrassTextureName,
                     tarmacTexture = mod.tarmacTextureName,
@@ -606,6 +613,8 @@ namespace KerbalKonstructs.UI2
                 if (terrain != null && ownTextures != null)
                 {
                     terrain.own_textures = ownTextures;
+                    terrain.own_texture_size = ownSize;
+                    terrain.own_texture_far_size = ownFarSize;
                 }
                 mod.nearGrassTextureName = nearTexture;
                 mod.farGrassTextureName = farTexture;
@@ -634,7 +643,7 @@ namespace KerbalKonstructs.UI2
             {
                 return SameColor(a.grassColor, b.grassColor) && SameColor(a.tarmacColor, b.tarmacColor)
                     && SameColor(a.thirdColor, b.thirdColor) && SameColor(a.fourthColor, b.fourthColor)
-                    && a.overwriteColor == b.overwriteColor && a.ownTextures == b.ownTextures
+                    && a.overwriteColor == b.overwriteColor && a.ownTextures == b.ownTextures && a.ownSize == b.ownSize && a.ownFarSize == b.ownFarSize
                     && a.nearTexture == b.nearTexture && a.farTexture == b.farTexture && a.tarmacTexture == b.tarmacTexture
                     && a.blendMask == b.blendMask && a.thirdTexture == b.thirdTexture && a.fourthTexture == b.fourthTexture
                     && a.nearTiling == b.nearTiling && a.farTiling == b.farTiling && a.farDistance == b.farDistance

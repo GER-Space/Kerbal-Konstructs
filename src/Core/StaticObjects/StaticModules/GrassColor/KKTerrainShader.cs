@@ -867,11 +867,13 @@ namespace KerbalKonstructs.Core
         /// The grass module's own texture instead of the planet's (KKTerrain.OwnTextures; after SetTerrainProperties and
         /// SetVertexTerrain, which set the planet's layers): layer A with weight 1 / (P * its average brightness), so the
         /// ground keeps the terrain color (C + strength * P * (C * tex * weight * P - C) averages to C) and the texture
-        /// only adds its detail and hue. Mapped like the terrain, by the world position in meters (tiling per meter, with
-        /// the zoom levels), not by the model, and with its normal map (KKNormalMaps). own false (or no texture) leaves the
-        /// planet's layers.
+        /// only adds its detail and hue. Mapped like the terrain, by the world position, not by the model, and with its
+        /// normal map (KKNormalMaps). Its size is relative to the planet's ground texture there (the tilings just set,
+        /// which fit the planet's zoom levels): size 2 is twice as large; farSize does the same for the far tiling of
+        /// the low and medium terrain shaders (the high and ultra ones have none: their zoom levels grow the texture with
+        /// the distance). own false (or no texture) leaves the planet's layers.
         /// </summary>
-        internal static void SetOwnLayer(Material material, string textureName, Texture2D texture, float tiling, bool own)
+        internal static void SetOwnLayer(Material material, string textureName, Texture2D texture, float size, float farSize, bool own)
         {
             if (material == null)
             {
@@ -891,11 +893,20 @@ namespace KerbalKonstructs.Core
             }
             float power = Mathf.Max(0.05f, material.GetFloat(powerNearID));
             LayerSlot slotA = layerSlots[0];
+            // the planet's tilings at the static: of the layer that is set (A is the strongest)
+            Vector4 planetTilings = material.GetVector(slotA.tilings);
+            if (material.GetFloat(slotA.weight) < 0.0001f || planetTilings.x <= 0f)
+            {
+                Vector4 tilingsB = material.GetVector(layerSlots[1].tilings);
+                planetTilings = tilingsB.x > 0f ? tilingsB : new Vector4(1f, 1f, 0.1f, 0.1f);
+            }
+            size = Mathf.Max(0.01f, size);
+            farSize = Mathf.Max(0.01f, farSize);
             Texture2D normalMap = KKNormalMaps.Get(textureName, texture);
             material.SetTexture(slotA.tex, texture);
             material.SetTexture(slotA.bump, normalMap != null ? (Texture)normalMap : FlatNormalMap);
             material.SetFloat(slotA.weight, 1f / (power * brightness));
-            material.SetVector(slotA.tilings, new Vector4(tiling, tiling, tiling, tiling));
+            material.SetVector(slotA.tilings, new Vector4(planetTilings.x / size, planetTilings.y / size, planetTilings.z / farSize, planetTilings.w / farSize));
             material.SetFloat(layerSlots[1].weight, 0f);
             material.SetFloat(ownLayersID, 1f);
         }
