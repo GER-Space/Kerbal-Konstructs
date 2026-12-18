@@ -20,7 +20,6 @@ namespace KerbalKonstructs
         private static Dictionary<string, Texture> builtinTextures = new Dictionary<string, Texture>();
         private static bool texturesAreCached = false;
 
-        private static Dictionary<string, Texture2D> normalMaps = new Dictionary<string, Texture2D>();
 
         /// <summary>
         /// Return shaders loaded from KSP asset bundles (with autoload on), then fallback to Shader.Find
@@ -121,141 +120,6 @@ namespace KerbalKonstructs
             }
 
         }
-
-        /// <summary>
-        /// Get a cached or create a Normal Map from a Texture
-        /// </summary>
-        /// <param name="texture"></param>
-        /// <returns></returns>
-        internal static Texture2D GetNormalMap(Texture2D texture)
-        {
-            if (texture == null || string.IsNullOrEmpty(texture.name))
-            {
-                Log.Error("Could not get NormalTexture for empty name or Texture");
-                return null;
-            }
-
-            System.Security.Cryptography.MD5 md5Hash = System.Security.Cryptography.MD5.Create();
-            md5Hash.Initialize();
-            byte[] crypto = md5Hash.ComputeHash(System.Text.Encoding.ASCII.GetBytes(texture.name));
-            string normalHash = string.Empty;
-            foreach (byte theByte in crypto)
-            {
-                normalHash += theByte.ToString("x2");
-            }
-
-            string storagePath = Path.Combine(KSPUtil.ApplicationRootPath, "GameData/KerbalKonstructs/Normals/");
-
-            if (!Directory.Exists(storagePath))
-            {
-                Directory.CreateDirectory(storagePath);
-            }
-
-            string filename = storagePath + normalHash + ".png";
-
-            Texture2D normalMap;
-
-            // first check if we loaded the map before:
-            if (normalMaps.ContainsKey(normalHash))
-            {
-                //Log.Normal("returning Cached normalMap");
-                return normalMaps[normalHash];
-            }
-            else
-            {
-                if (!File.Exists(filename))
-                {
-                    CreateNormalFromTex(texture, filename);
-                }
-                if (File.Exists(filename))
-                {
-                    normalMap = LoadNormalFromFile(filename, texture.width, texture.height);
-                    normalMaps.Add(normalHash, normalMap);
-                    //Log.Normal("returning normalMap from File");
-                    return normalMap;
-                }
-
-                
-            }
-            // here you should never end
-            Log.Error("Something went wrong for: " + texture.name);
-            Log.Error("Should be cached here: " + filename);
-
-            return null;
-        }
-
-
-        /// <summary>
-        /// Create and Cache a Normal Map from a Texture
-        /// </summary>
-        /// <param name="texture"></param>
-        /// <param name="filename"></param>
-        private static void CreateNormalFromTex (Texture2D texture, string filename)
-        {
-            if (texture == null)
-            {
-                //Log.Error("Called with no Texture");
-                return;
-            }
-            //Log.Normal("Normal Map CacheName: " + filename);
-
-            Material converter = new Material(GetShader("KK/Calc/NormalFromTexture"));
-            converter.mainTexture = texture;
-            converter.SetFloat("_Strengh", 0.35f );
-            converter.SetFloat("_Offset", 0.8f);
-
-            RenderTexture renderTarget;
-                renderTarget = RenderTexture.GetTemporary(
-               texture.width,
-               texture.height,
-               0,
-               RenderTextureFormat.ARGB32,
-               RenderTextureReadWrite.Linear);
-            // Blit the pixels on texture to the RenderTexture
-            Graphics.Blit(texture, renderTarget, converter);
-
-            renderTarget.ToTexture2D().WritePNG(filename);
-            //Log.Normal("Finished creation of normalMap");
-        }
-
-
-        /// <summary>
-        /// Load a Normal Map from the Disk
-        /// </summary>
-        /// <param name="fileName"></param>
-        /// <param name="width"></param>
-        /// <param name="height"></param>
-        /// <returns></returns>
-        internal static Texture2D LoadNormalFromFile(string fileName, int width, int height )
-        {
-            if (string.IsNullOrEmpty(fileName))
-            {
-                Log.Error("Called with no Texture");
-                return null;
-            }
-
-
-            Texture2D loadedTexture = new Texture2D(width, height, TextureFormat.ARGB32, false, true);
-            loadedTexture.LoadImage﻿(System.IO.File.ReadAllBytes(fileName), false);
-            loadedTexture.Apply(false, false);
-
-            Texture2D normalTexture = new Texture2D(width, height, TextureFormat.ARGB32, false, true);
-            
-            normalTexture = new Texture2D(loadedTexture.width, loadedTexture.height, TextureFormat.ARGB32, true, true);
-            Color32[] colours = loadedTexture.GetPixels32();
-            for (int i = 0; i < colours.Length; i++)
-            {
-                Color32 c = colours[i];
-                c.a = c.r;
-                c.r = c.b = c.g;
-                colours[i] = c;
-            }
-            normalTexture.SetPixels32(colours);
-            normalTexture.Apply(true, false);
-
-            return normalTexture;
-        }
-
 
         /// <summary>
         /// Remove a Cached Texture, so it is loaded from Disk during next access
@@ -400,6 +264,44 @@ namespace KerbalKonstructs
         }
 
 
+        /// <summary>
+        /// A built-in (loaded) texture by its exact name, or null; without the error GetBuiltinTexture logs for a
+        /// missing one (for optional textures like a texture's normal map)
+        /// </summary>
+        internal static Texture2D FindBuiltinTexture(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return null;
+            }
+            CacheBuiltinTextures();
+            Texture texture;
+            return builtinTextures.TryGetValue(name + "_0", out texture) ? texture as Texture2D : null;
+        }
+
+
+        /// <summary>
+        /// All loaded textures by name (and index, for the same name), once
+        /// </summary>
+        private static void CacheBuiltinTextures()
+        {
+            if (texturesAreCached)
+            {
+                return;
+            }
+            foreach (Texture texture in Resources.FindObjectsOfTypeAll<Texture>())
+            {
+                int counter = 0;
+                while (builtinTextures.ContainsKey(texture.name + "_" + counter))
+                {
+                    counter++;
+                }
+                builtinTextures.Add(texture.name + "_" + counter, texture);
+            }
+            texturesAreCached = true;
+        }
+
+
         internal static Texture2D GetBuiltinTexture(string textureName, int index)
         {
             Texture2D foundTexture = null;
@@ -408,23 +310,7 @@ namespace KerbalKonstructs
             string texkey = textureNameShort + "_" + index;
 
 
-            if (!texturesAreCached)
-            {
-                Texture[] foundTextures = Resources.FindObjectsOfTypeAll<Texture>();
-                int counter = 0;
-                foreach (Texture texture in foundTextures)
-                {
-                    counter = 0;
-                    while (builtinTextures.ContainsKey(texture.name + "_" + counter))
-                    {
-                        counter++;
-                    }
-                    builtinTextures.Add(texture.name + "_" + counter, texture);
-                    // Debug Code
-                    //Log.Normal("BuiltinTex:  " +  texture.name + " | " + counter);
-                }
-                texturesAreCached = true;
-            }
+            CacheBuiltinTextures();
 
             if (builtinTextures.ContainsKey(texkey))
             {

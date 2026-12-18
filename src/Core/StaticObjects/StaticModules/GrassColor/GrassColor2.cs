@@ -170,26 +170,32 @@ namespace KerbalKonstructs
                 material.SetTexture("_NearGrassTexture", nearGrassTexture);
                 //Log.Normal("GC: Setting Texture to: " + grasTextureName);
                 material.SetTexture("_FarGrassTexture", farGrassTexture);
-                //if (farGrassTexture != null)
-                //{
-                //    material.SetTexture("_FarGrassNormalTexture", KKGraphics.GetNormalMap(farGrassTexture));
-                //}
-                //else
-                //{
-                //    material.SetTexture("_FarGrassNormalTexture", null);
-                //}
+                // normal maps (KSP's for its texture, else baked; KKNormalMaps), where the shader has them (not KK/Terrain,
+                // which takes the planet's). The third and fourth texture have none yet: the shader reads their normal maps
+                // with the tarmac's UV, not with their own mapping.
+                if (material.HasProperty("_NearGrassNormalTexture"))
+                {
+                    material.SetTexture("_NearGrassNormalTexture", KKNormalMaps.Get(nearGrassTextureName, nearGrassTexture));
+                    material.SetTexture("_FarGrassNormalTexture", KKNormalMaps.Get(farGrassTextureName, farGrassTexture));
+                }
 
                 //Log.Normal("GC: Setting Texture to: " + grasTextureName);
                 material.SetTexture("_TarmacTexture", tarmacTexture);
                 if (tarmacTexture != null)
                 {
-                    //material.SetTexture("_TarmacNormalTexture", KKGraphics.GetNormalMap(tarmacTexture));
+                    if (material.HasProperty("_TarmacNormalTexture"))
+                    {
+                        material.SetTexture("_TarmacNormalTexture", KKNormalMaps.Get(tarmacTextureName, tarmacTexture));
+                    }
                     material.SetTextureScale("_TarmacTexture", tarmacTiling);
                     material.SetFloat("_TarmacTileRandom", tarmacTileRandom ? 1f : 0);
                 }
                 else
                 {
-                    //material.SetTexture("_TarmacNormalTexture", null);
+                    if (material.HasProperty("_TarmacNormalTexture"))
+                    {
+                        material.SetTexture("_TarmacNormalTexture", null);
+                    }
                     material.SetFloat("_TarmacTileRandom", 0);
                 }
 
