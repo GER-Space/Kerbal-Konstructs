@@ -74,6 +74,9 @@ Shader "KK/Terrain"
 		[HideInInspector] _KKFourthOffset("_KKFourthOffset", Vector) = (0,0,0,0)
 		// 1: terrain color (mesh color rgb) and layer strengths (uv3: x layer A, y layer B) per vertex
 		[HideInInspector] _KKVertexTerrain("_KKVertexTerrain", Float) = 0
+		// 1: layer A is the grass module's own texture (KKTerrainShader.SetOwnLayer): its weight comes from the
+		// material, not from the vertices, and its smoothness is the terrain textures' average
+		[HideInInspector] _KKOwnLayers("_KKOwnLayers", Float) = 0
 
 		_Opacity("_Opacity ", Range(0, 1)) = 1
 		_RimFalloff("_RimFalloff ", Range(0.01, 5)) = 0.1
@@ -186,6 +189,9 @@ Shader "KK/Terrain"
 		float4 _KKThirdOffset;
 		float4 _KKFourthOffset;
 		float _KKVertexTerrain;
+		float _KKOwnLayers;
+		// global: the planet's terrain textures' average smoothness (KKTerrainShader.GroundSmoothness)
+		float _KKGroundSmoothness;
 
 		// --- globals of the current planet, set by KK (KKTerrainShader.UpdateGlobals) ---
 		float4x4 _KKWorldToPlanet;      // rotation world -> planet frame (the PQS transform)
@@ -485,8 +491,9 @@ Shader "KK/Terrain"
 			float3 nY = 0;
 			float3 nZ = 0;
 			bool perVertex = _KKVertexTerrain > 0.5;
-			float layerAWeight = perVertex ? IN.vertexTerrain.a : _KKLayerAWeight;
-			float layerBWeight = perVertex ? IN.vertexLayerB : _KKLayerBWeight;
+			bool vertexLayers = perVertex && _KKOwnLayers < 0.5;
+			float layerAWeight = vertexLayers ? IN.vertexTerrain.a : _KKLayerAWeight;
+			float layerBWeight = vertexLayers ? IN.vertexLayerB : _KKLayerBWeight;
 			UNITY_BRANCH
 			if (layerAWeight > 0.0001)
 			{
@@ -501,7 +508,8 @@ Shader "KK/Terrain"
 			}
 			float3 terrainColor = perVertex ? IN.vertexTerrain.rgb : _KKTerrainColor.rgb;
 			float3 groundColor = terrainColor + _KKTextureStrength * (nearPower + farPower) * (terrainColor * terrainTexture.rgb - terrainColor);
-			float smoothness = terrainTexture.a * _KKSmoothnessScale;
+			// an own texture's alpha is no smoothness (e.g. DXT1: 1, a mirror): the terrain's average instead
+			float smoothness = (_KKOwnLayers > 0.5 ? _KKGroundSmoothness : terrainTexture.a) * _KKSmoothnessScale;
 
 			// --- the planet's steep texture: it replaces the color on slopes ---
 			UNITY_BRANCH
