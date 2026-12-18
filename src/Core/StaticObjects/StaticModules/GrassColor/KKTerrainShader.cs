@@ -65,6 +65,7 @@ namespace KerbalKonstructs.Core
         private static readonly int rawTriplanarID = Shader.PropertyToID("_KKRawTriplanar");
         private static readonly int specularColorID = Shader.PropertyToID("_KKSpecularColor");
         private static readonly int smoothnessScaleID = Shader.PropertyToID("_KKSmoothnessScale");
+        private static readonly int groundSmoothnessID = Shader.PropertyToID("_KKGroundSmoothness");
         private static readonly int aerialEnabledID = Shader.PropertyToID("_KKAerialEnabled");
         private static readonly int densityID = Shader.PropertyToID("_KKGlobalDensity");
         private static readonly int rampID = Shader.PropertyToID("_KKFogColorRamp");
@@ -239,6 +240,8 @@ namespace KerbalKonstructs.Core
             bool specular = zoom && surfaceMaterial.HasProperty(pqsSpecularColorID);
             Shader.SetGlobalColor(specularColorID, specular ? surfaceMaterial.GetColor(pqsSpecularColorID) : Color.black);
             Shader.SetGlobalFloat(smoothnessScaleID, specular ? 1f : 0f);
+            // the old ground shader's smoothness: the terrain textures' average (their alpha)
+            Shader.SetGlobalFloat(groundSmoothnessID, specular ? GroundSmoothness(body, surfaceMaterial) : 0f);
 
             // aerial perspective
             bool hasHaze = false;
@@ -713,6 +716,91 @@ namespace KerbalKonstructs.Core
         /// Walks up the parents: the rotations and scales only touch the small offsets below the top, the large position
         /// of the group center on the planet is added last.
         /// </summary>
+        /// <summary>
+        /// The average color the planet's PQS shader draws its terrain in at a position (planet frame), near the camera,
+        /// before the brightness (_albedoBrightness) and the haze: like KK/Terrain, C + strength * P * (C * tex - C), tex =
+        /// the terrain layers' average colors times their weights and P (the near power), C the adjusted terrain color.
+        /// The layers, weights and powers come from SetTerrainProperties (every terrain quality). For the old ground
+        /// shader's "Surface" grass color: the bare vertex color left out the terrain textures, which darken and tint it.
+        /// </summary>
+        internal static bool TryGetGroundColor(CelestialBody body, Vector3d position, out Color ground)
+        {
+            ground = Color.gray;
+            Shader shader = TerrainShader;
+            Color sample;
+            if (shader == null || body == null || body.pqsController == null || !TrySampleTerrain(body, position, out sample))
+            {
+                return false;
+            }
+            Material material = new Material(shader);
+            try
+            {
+                SetTerrainProperties(material, body, position, sample, sample, 1f, 1f);
+                Color c = material.GetColor(terrainColorID);
+                float strength = material.GetFloat(textureStrengthID);
+                float power = material.GetFloat(powerNearID);
+                Color texture = Color.black;
+                float weights = 0f;
+                foreach (LayerSlot slot in layerSlots)
+                {
+                    float weight = material.GetFloat(slot.weight);
+                    Texture layer = material.GetTexture(slot.tex);
+                    if (Math.Abs(weight) < 0.0001f || layer == null)
+                    {
+                        continue;
+                    }
+                    texture += AverageTextureColor(layer) * weight * power;
+                    weights += weight;
+                }
+                if (weights < 0.0001f)
+                {
+                    // no layers: the terrain color alone
+                    ground = new Color(c.r, c.g, c.b, 1f);
+                    return true;
+                }
+                ground = new Color(
+                    c.r + strength * power * (c.r * texture.r - c.r),
+                    c.g + strength * power * (c.g * texture.g - c.g),
+                    c.b + strength * power * (c.b * texture.b - c.b), 1f);
+                return true;
+            }
+            catch (Exception e)
+            {
+                Log.Normal("Could not get the ground color of " + body.name + ": " + e.Message);
+                return false;
+            }
+            finally
+            {
+                UnityEngine.Object.Destroy(material);
+            }
+        }
+
+
+        /// <summary>
+        /// A texture's average color (like GrassColorUtils.GetAverageColor: blitted to 64x64, linear)
+        /// </summary>
+        private static Color AverageTextureColor(Texture texture)
+        {
+            RenderTexture target = RenderTexture.GetTemporary(64, 64, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+            RenderTexture previous = RenderTexture.active;
+            Texture2D small = new Texture2D(64, 64, TextureFormat.RGBA32, false);
+            try
+            {
+                Graphics.Blit(texture, target);
+                RenderTexture.active = target;
+                small.ReadPixels(new Rect(0, 0, 64, 64), 0, 0);
+                small.Apply();
+                return GrassColorUtils.AverageColor(small.GetPixels());
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                RenderTexture.ReleaseTemporary(target);
+                UnityEngine.Object.Destroy(small);
+            }
+        }
+
+
         internal static bool TryGetPlanetFramePosition(Transform transform, Transform planet, out Vector3d position)
         {
             Vector3d result = Vector3d.zero;
@@ -771,6 +859,85 @@ namespace KerbalKonstructs.Core
         {
             return (material != null && material.HasProperty(name)) ? material.GetFloat(name) : fallback;
         }
+
+        private static readonly Dictionary<Material, float> groundSmoothness = new Dictionary<Material, float>();
+
+        /// <summary>
+        /// The average smoothness of a planet's terrain textures (the alpha of the low / mid / high textures, or of all
+        /// texture atlas slices), once per terrain material: the smoothness of the old ground shader's grass, whose own
+        /// textures have none. Each texture is averaged at a small mip level (64 pixels).
+        /// </summary>
+        private static float GroundSmoothness(CelestialBody body, Material surfaceMaterial)
+        {
+            float smoothness;
+            if (groundSmoothness.TryGetValue(surfaceMaterial, out smoothness))
+            {
+                return smoothness;
+            }
+            float sum = 0f;
+            int count = 0;
+            try
+            {
+                if (surfaceMaterial.HasProperty(pqsAtlasTexID))
+                {
+                    Material atlasMaterial = AtlasMaterial(AtlasMod(body), surfaceMaterial);
+                    Texture2DArray atlas = atlasMaterial != null ? atlasMaterial.GetTexture(pqsAtlasTexID) as Texture2DArray : null;
+                    for (int slice = 0; atlas != null && slice < atlas.depth; slice++)
+                    {
+                        Texture2D small = SmallSlice(atlas, slice);
+                        if (small != null)
+                        {
+                            sum += AverageTextureColor(small).a;
+                            count++;
+                            UnityEngine.Object.Destroy(small);
+                        }
+                    }
+                }
+                else
+                {
+                    foreach (string layer in layerNames)
+                    {
+                        Texture texture = GetTexture(surfaceMaterial, "_" + layer + "Tex");
+                        if (texture != null)
+                        {
+                            sum += AverageTextureColor(texture).a;
+                            count++;
+                        }
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Log.Normal("Could not get the terrain smoothness of " + body.name + ": " + e.Message);
+            }
+            smoothness = count > 0 ? Mathf.Clamp01(sum / count) : 0f;
+            groundSmoothness[surfaceMaterial] = smoothness;
+            Log.Normal("Terrain smoothness of " + body.name + ": " + smoothness.ToString("F3") + " (" + count + " textures)");
+            return smoothness;
+        }
+
+
+        /// <summary>
+        /// A small mip level (about 64 pixels) of a texture array slice, copied on the GPU; null if it can't be copied
+        /// </summary>
+        private static Texture2D SmallSlice(Texture2DArray array, int slice)
+        {
+            if (SystemInfo.copyTextureSupport == UnityEngine.Rendering.CopyTextureSupport.None)
+            {
+                return null;
+            }
+            int mip = 0;
+            while (mip < array.mipmapCount - 1 && (array.width >> mip) > 64)
+            {
+                mip++;
+            }
+            int width = Math.Max(1, array.width >> mip);
+            int height = Math.Max(1, array.height >> mip);
+            Texture2D texture = new Texture2D(width, height, array.format, false, false);
+            Graphics.CopyTexture(array, slice, mip, texture, 0, 0);
+            return texture;
+        }
+
 
         private static Texture GetTexture(Material material, string name)
         {
