@@ -7,8 +7,10 @@ using UnityEngine;
 namespace KerbalKonstructs
 {
     /// <summary>
-    /// Normal maps for the ground textures of the grass shader (KK/Ground_Multi_NoUV). Its textures are KSP's built-in
-    /// ones, and almost none of them has a normal map (KSP's KSC ground shader is diffuse only). A texture gets
+    /// Normal maps for the ground textures of the grass shader (KK/Ground_Multi_NoUV) and the terrain shader's own
+    /// texture. Their textures are KSP's built-in ones. A texture gets
+    ///  - the normal map its texture preset names (KK_TexturePreset NormalMap: the one KSP's own materials use with it,
+    ///    e.g. normal_002_grass for diffuse_003_grass), else
     ///  - its built-in companion, if KSP has one by an exact name (e.g. ksc_exterior_terrain_ground_normal), else
     ///  - a normal map baked from its brightness: a Sobel gradient at 1024x1024, wrapping around the edges (the
     ///    textures tile), kept in GameData/KerbalKonstructs/Cache/Normals (an own extension, so KSP's database doesn't
@@ -48,7 +50,11 @@ namespace KerbalKonstructs
             }
             try
             {
-                map = Companion(textureName);
+                map = PresetNormalMap(textureName);
+                if (map == null)
+                {
+                    map = Companion(textureName);
+                }
                 if (map == null)
                 {
                     map = LoadCached(textureName);
@@ -65,6 +71,31 @@ namespace KerbalKonstructs
             }
             maps[textureName] = map;
             return map;
+        }
+
+
+        /// <summary>
+        /// The normal map the texture's preset names (TexturePresets.NormalMapOf)
+        /// </summary>
+        private static Texture2D PresetNormalMap(string textureName)
+        {
+            string normalPath = TexturePresets.NormalMapOf(textureName);
+            if (string.IsNullOrEmpty(normalPath))
+            {
+                return null;
+            }
+            Texture2D found = normalPath.StartsWith("BUILTIN:")
+                ? KKGraphics.FindBuiltinTexture(normalPath.Replace("BUILTIN:/", "").Replace("BUILTIN:", ""))
+                : KKGraphics.GetTexture(normalPath, true);
+            if (found != null)
+            {
+                Log.Normal("Normal map of " + textureName + ": " + normalPath + " (texture preset)");
+            }
+            else
+            {
+                Log.UserWarning("Normal map " + normalPath + " of the texture preset " + textureName + " not found");
+            }
+            return found;
         }
 
 

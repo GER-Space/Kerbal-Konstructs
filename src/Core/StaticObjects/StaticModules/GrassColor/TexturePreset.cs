@@ -33,6 +33,37 @@ namespace KerbalKonstructs.Core
 
         internal static List<TexturePreset> additionalTextures = new List<TexturePreset>();
 
+        // the presets' normal maps (KK_TexturePreset NormalMap: the one KSP uses with the texture), by texture path; read
+        // on their own (not with the picker list, which needs all models loaded)
+        private static Dictionary<string, string> normalMaps = null;
+
+        /// <summary>
+        /// The normal map a texture preset names for the texture (e.g. BUILTIN:/normal_002_grass for
+        /// BUILTIN:/diffuse_003_grass), or null
+        /// </summary>
+        internal static string NormalMapOf(string texturePath)
+        {
+            if (string.IsNullOrEmpty(texturePath))
+            {
+                return null;
+            }
+            if (normalMaps == null)
+            {
+                normalMaps = new Dictionary<string, string>();
+                foreach (ConfigNode node in GameDatabase.Instance.GetConfigNodes("KK_TexturePreset"))
+                {
+                    string texture = node.GetValue("TextureFile");
+                    string normal = node.GetValue("NormalMap");
+                    if (!string.IsNullOrEmpty(texture) && !string.IsNullOrEmpty(normal))
+                    {
+                        normalMaps[texture] = normal;
+                    }
+                }
+            }
+            string normalMap;
+            return normalMaps.TryGetValue(texturePath, out normalMap) ? normalMap : null;
+        }
+
         // the texture fields of the GrassColor2 / KKTerrain modules in the model configs, and their picker list
         private static readonly Dictionary<string, TextureUsage> moduleTextureFields = new Dictionary<string, TextureUsage>
         {
