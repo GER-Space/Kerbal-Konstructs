@@ -185,7 +185,12 @@ namespace KerbalKonstructs
             }
         }
 
-        public static string PlaceStatic(string modelName, string bodyName, double lat, double lng, float alt, float rotation, bool isScanable = false, string groupname = "SaveGame", string variant = default)
+        /// <summary>
+        /// Places a static at a position, alt meters above the terrain. inSavegame: the static belongs to the save
+        /// game (saved and loaded with it, like the statics of the career editor); false: it is written to an instance
+        /// config file in GameData right away, like the statics of the instance editor. Returns its UUID, or null.
+        /// </summary>
+        public static string PlaceStatic(string modelName, string bodyName, double lat, double lng, float alt, float rotation, bool isScanable = false, string groupname = "SaveGame", string variant = default, bool inSavegame = true)
         {
             StaticModel model = StaticDatabase.GetModelByName(modelName);
             if (model != null)
@@ -214,8 +219,9 @@ namespace KerbalKonstructs
                 instance.RefLongitude = lng;
 
                 instance.model = model;
-                instance.configPath = null;
                 instance.configUrl = null;
+                instance.isInSavegame = inSavegame;
+                instance.configPath = inSavegame ? null : ConfigUtil.NewInstanceDir(instance.Group) + "/" + model.name + "-instances.cfg";
 
                 instance.isScanable = isScanable;
 
@@ -234,6 +240,10 @@ namespace KerbalKonstructs
                 instance.Activate();
                 // new statics: terrain shader with the terrain color
                 KKTerrain.SetupNewStatic(instance);
+                if (!inSavegame)
+                {
+                    instance.SaveConfig();
+                }
 
                 OnStaticPlaced.Invoke(instance);
                 return instance.UUID;
