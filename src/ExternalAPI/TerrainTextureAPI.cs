@@ -32,6 +32,16 @@ namespace KerbalKonstructs
                     }
                     grass.blendMaskTextureName = texture;
                     grass.ApplySettings();
+                    // ApplySettings leaves the materials alone while the grass color is unset (the terrain shader with
+                    // the terrain color): the mask goes onto them here
+                    grass.blendMaskTexture = KKGraphics.GetTexture(texture);
+                    foreach (UnityEngine.Material material in grass.grassMaterials)
+                    {
+                        if (material != null)
+                        {
+                            material.SetTexture("_BlendMaskTexture", grass.blendMaskTexture);
+                        }
+                    }
                     found = true;
                 }
             }
