@@ -1,4 +1,5 @@
 ﻿using KerbalKonstructs.Core;
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
@@ -8,6 +9,13 @@ namespace KerbalKonstructs.Modules
     {
 
         private static string buildingCFGNodeName = "KKBuildings";
+
+        /// <summary>
+        /// Saved statics that couldn't be loaded (their model, body or group is missing, e.g. a mod is uninstalled or
+        /// its model failed to load). They are written back unchanged when the game is saved, so they come back once
+        /// the model loads again instead of being lost with the next save.
+        /// </summary>
+        private static readonly List<ConfigNode> unloadable = new List<ConfigNode>();
 
         public static void SaveBuildings(ConfigNode cfgNode)
         {
@@ -29,11 +37,20 @@ namespace KerbalKonstructs.Modules
                     ConfigParser.WriteInstanceConfig(instance, instanceNode);
                 }
             }
+            foreach (ConfigNode node in unloadable)
+            {
+                buildingNode.AddNode(node.CreateCopy());
+            }
+            if (unloadable.Count > 0)
+            {
+                Log.UserWarning("Kept " + unloadable.Count + " saved static(s) that couldn't be loaded in the savegame");
+            }
         }
 
         public static void LoadBuildings(ConfigNode cfgNode)
         {
             RemoveAllBuildings();
+            unloadable.Clear();
 
             ConfigNode buildingNode;
             if (cfgNode.HasNode(buildingCFGNodeName))
@@ -81,20 +98,15 @@ namespace KerbalKonstructs.Modules
             instance.model = StaticDatabase.GetModelByName(cfgNode.GetValue("ModelName"));
             if (instance.model == null)
             {
-                Log.UserError("LoadFromSave: Canot find model named: " + cfgNode.GetValue("ModelName"));
-                instance = null;
+                Log.UserError("LoadFromSave: Canot find model named: " + cfgNode.GetValue("ModelName") + ", keeping it in the savegame");
+                unloadable.Add(cfgNode.CreateCopy());
                 return;
             }
             ConfigParser.ParseInstanceConfig(instance, cfgNode);
-            if (instance.CelestialBody == null)
+            if (instance.CelestialBody == null || instance.Group == null)
             {
-                instance = null;
-                return;
-            }
-
-            if (instance.Group == null)
-            {
-                instance = null;
+                Log.UserError("LoadFromSave: no " + (instance.CelestialBody == null ? "body" : "group") + " for " + instance.model.name + " " + instance.UUID + ", keeping it in the savegame");
+                unloadable.Add(cfgNode.CreateCopy());
                 return;
             }
 
