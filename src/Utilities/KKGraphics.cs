@@ -55,8 +55,24 @@ namespace KerbalKonstructs
         }
 
 
+        /// <summary>A shader of KK's bundle by name, or null (for KKShaders.FindShader)</summary>
+        internal static Shader GetBundleShader(string name)
+        {
+            return name != null && assetBundleShaders.TryGetValue(name, out Shader shader) ? shader : null;
+        }
+
+        private static bool bundlesLoaded = false;
+
+        /// <summary>
+        /// Loads KK's shader bundle, once: when KSP starts (KKHarmony), before KSP loads the models that use them
+        /// </summary>
         internal static void LoadShaderBundles ()
         {
+            if (bundlesLoaded)
+            {
+                return;
+            }
+            bundlesLoaded = true;
 
             string bundleFileName ;
 
@@ -114,8 +130,11 @@ namespace KerbalKonstructs
             }
             else
             {
-                GameDatabase.Instance.databaseShaders.AddUnique(newShader);
-                assetBundleShaders.Add(newShader.name, newShader);
+                if (GameDatabase.Instance != null)
+                {
+                    GameDatabase.Instance.databaseShaders.AddUnique(newShader);
+                }
+                assetBundleShaders[newShader.name] = newShader;
                 Log.Normal("Loaded Shader: " + newShader.name + " from file: " + shaderName);
             }
 
