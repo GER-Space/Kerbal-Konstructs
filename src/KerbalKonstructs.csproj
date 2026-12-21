@@ -191,6 +191,8 @@
 		<Compile Include="Editor\Shared\VectorRenderer.cs" />
 		<Compile Include="ExternalAPI\API.cs" />
 		<Compile Include="ExternalAPI\ModelPreviewAPI.cs" />
+		<Compile Include="ExternalAPI\TerrainTextureAPI.cs" />
+		<Compile Include="ExternalAPI\VariantAPI.cs" />
 		<Compile Include="ExternalAPI\FacilityAPI.cs" />
 		<Compile Include="ExternalAPI\LaunchSiteAPI.cs" />
 		<Compile Include="ExternalAPI\PlacementOptions.cs" />
