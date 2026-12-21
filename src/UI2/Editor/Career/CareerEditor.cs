@@ -1,7 +1,9 @@
 ﻿using KerbalKonstructs.Core;
 using KerbalKonstructs.UI;
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using UnityEngine;
 
 namespace KerbalKonstructs.UI2
@@ -282,6 +284,19 @@ namespace KerbalKonstructs.UI2
                 delegate { SetRotation(TurnStep); },
                 HeadingSteps ? "Turn left / right by " + options.headingStep.ToString(CultureInfo.InvariantCulture) + "° (keys: Q / E)" : "Turn left / right (keys: Q / E)"));
 
+            // the model's variant (models with VARIANT nodes, e.g. the shapes of a road or tunnel piece)
+            if (selectedInstance != null && selectedInstance.model.hasVariants && selectedInstance.model.variants.Count > 1)
+            {
+                DialogGUIButton previousVariant = new DialogGUIButton("<", delegate { StepVariant(-1); }, 24f, itemHeight, false);
+                previousVariant.tooltipText = "The previous variant of the model";
+                DialogGUIButton nextVariant = new DialogGUIButton(">", delegate { StepVariant(1); }, 24f, itemHeight, false);
+                nextVariant.tooltipText = "The next variant of the model";
+                content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
+                    Label("Variant:"), new DialogGUIFlexibleSpace(), previousVariant,
+                    new DialogGUILabel(delegate { return (selectedInstance == null) ? "" : API.GetVariant(selectedInstance.UUID); }, 120f),
+                    nextVariant));
+            }
+
             Separator();
 
             // launch site of the static: add one (when the model knows where vessels spawn), rename or remove it
@@ -328,6 +343,26 @@ namespace KerbalKonstructs.UI2
             }
             selectedInstance.RadiusOffset = value;
             ApplySettings();
+        }
+
+
+        /// <summary>Switches the static to the next or previous variant of its model (respawned, still being placed)</summary>
+        private void StepVariant(int step)
+        {
+            StaticInstance instance = selectedInstance;
+            if (instance == null || !instance.model.hasVariants)
+            {
+                return;
+            }
+            List<string> names = instance.model.variants.Keys.ToList();
+            int index = names.IndexOf(API.GetVariant(instance.UUID));
+            string next = names[((index + step) % names.Count + names.Count) % names.Count];
+            if (API.SetVariant(instance.UUID, next))
+            {
+                // the new mesh: still without colliders and highlighted while it's being placed
+                instance.ToggleAllColliders(false);
+                instance.HighlightObject(XKCDColors.FreshGreen);
+            }
         }
 
 
