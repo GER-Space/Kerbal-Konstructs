@@ -196,6 +196,7 @@
 		<Compile Include="ExternalAPI\LaunchSiteAPI.cs" />
 		<Compile Include="ExternalAPI\PlacementOptions.cs" />
 		<Compile Include="ExternalAPI\SpaceCenterAPI.cs" />
+		<Compile Include="ExternalAPI\ModelChangeAPI.cs" />
 		<Compile Include="ExternalAPI\MapDecalAPI.cs" />
 		<Compile Include="ExternalAPI\extLaunchSiteManager.cs" />
 		<Compile Include="Facilities\Barracks\Barracks.cs" />
