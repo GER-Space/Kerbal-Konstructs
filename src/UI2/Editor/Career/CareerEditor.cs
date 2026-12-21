@@ -398,15 +398,28 @@ namespace KerbalKonstructs.UI2
 
         internal void DeleteInstance()
         {
-            if (selectedObjectPrevious == selectedInstance)
+            StaticInstance instance = selectedInstance;
+            if (instance == null)
+            {
+                return;
+            }
+            if (selectedObjectPrevious == instance)
             {
                 selectedObjectPrevious = null;
             }
 
-            // OnStaticRemoved, then deleted with its launch site (StaticInstance.Destroy)
-            KerbalKonstructs.instance.RemoveInstance(selectedInstance);
-            selectedInstance = null;
+            // close the editor first, while the static still exists: closing touches its highlight, gizmo and vectors
+            // (and a moved static goes back to where it was). Its mod hears it wasn't placed.
+            KerbalKonstructs.DeselectObject(true, true);
             Close();
+            selectedInstance = null;
+
+            // OnStaticRemoved, then deleted with its launch site (StaticInstance.Destroy); unless the mod removed it
+            // already (a new static that wasn't placed)
+            if (StaticDatabase.instancedByUUID.ContainsKey(instance.UUID))
+            {
+                KerbalKonstructs.instance.RemoveInstance(instance);
+            }
         }
 
 
