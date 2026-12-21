@@ -71,13 +71,39 @@ namespace KerbalKonstructs
 
     /// <summary>
     /// KSP's model reader (PartReader.ReadMaterial4, the materials of .mu files) finds shaders with KKShaders.FindShader.
+    /// KSPCommunityFixes reads .mu files with its own reader (FastLoader), so its shader lookups are patched the same way:
+    /// MuParser.ReadMaterial4 (up to 1.41) and ShaderHelpers.GetShader(string) (later versions).
     /// First of the transpilers, so a Shabby that patches the same call still gets the names KK doesn't know.
     /// </summary>
     [HarmonyPatch]
     internal static class PartReaderShaderPatch
     {
-        // PartReader is internal to KSP
-        private static MethodBase TargetMethod() => AccessTools.Method(typeof(Part).Assembly.GetType("PartReader"), "ReadMaterial4");
+        private static IEnumerable<MethodBase> TargetMethods()
+        {
+            // PartReader is internal to KSP
+            yield return AccessTools.Method(typeof(Part).Assembly.GetType("PartReader"), "ReadMaterial4");
+
+            foreach (AssemblyLoader.LoadedAssembly loaded in AssemblyLoader.loadedAssemblies)
+            {
+                if (loaded.name != "KSPCommunityFixes")
+                {
+                    continue;
+                }
+                MethodBase method = loaded.assembly.GetType("KSPCommunityFixes.Library.MuParser")?.GetMethod("ReadMaterial4",
+                    BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance);
+                if (method != null)
+                {
+                    yield return method;
+                }
+                method = loaded.assembly.GetType("KSPCommunityFixes.Library.ShaderHelpers")?.GetMethod("GetShader",
+                    BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static, null, new[] { typeof(string) }, null);
+                if (method != null)
+                {
+                    yield return method;
+                }
+                break;
+            }
+        }
 
         [HarmonyPriority(Priority.First)]
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
