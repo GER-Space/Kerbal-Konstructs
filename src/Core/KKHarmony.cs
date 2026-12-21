@@ -15,6 +15,8 @@ namespace KerbalKonstructs.Core
     {
         private void Awake()
         {
+            // KK's shaders first: KSP loads the models next, and models can use them (PartReaderShaderPatch)
+            KKGraphics.LoadShaderBundles();
             Harmony harmony = new Harmony("KerbalKonstructs");
             int failed = 0;
             foreach (Type type in AccessTools.GetTypesFromAssembly(typeof(KKHarmony).Assembly))
