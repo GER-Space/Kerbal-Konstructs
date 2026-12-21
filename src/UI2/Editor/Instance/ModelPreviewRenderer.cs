@@ -311,6 +311,24 @@ namespace KerbalKonstructs.UI2
         }
 
 
+        /// <summary>
+        /// Renders the slot's model once, turned to the given angle (for still pictures; with spinning off and no
+        /// LateUpdate needed). False without a model in the slot.
+        /// </summary>
+        internal bool RenderStill(int slot, float atAngle)
+        {
+            if (previews == null || slot < 0 || slot >= previews.Length || previews[slot] == null || previews[slot].root == null)
+            {
+                return false;
+            }
+            float saved = angle;
+            angle = atAngle;
+            RenderPreview(previews[slot], textures[slot]);
+            angle = saved;
+            return true;
+        }
+
+
         private void LateUpdate()
         {
             if (previews == null)
