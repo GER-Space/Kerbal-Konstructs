@@ -2,6 +2,7 @@ using HarmonyLib;
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using KerbalKonstructs.Core;
 using UnityEngine;
 
 namespace KerbalKonstructs
@@ -30,8 +31,22 @@ namespace KerbalKonstructs
                 otherFindLooked = true;
                 otherFind = ShabbyFind();
             }
-            return otherFind != null ? otherFind(name) : Shader.Find(name);
+            shader = otherFind != null ? otherFind(name) : Shader.Find(name);
+            if (shader == null && name != null && name.StartsWith("KK/"))
+            {
+                // KK's bundle is missing or older than the model: a stock shader instead, so the model still loads
+                // (a material without a shader makes KSP drop the whole model)
+                string stand = name.Contains("Transparent") ? "KSP/Alpha/Translucent" : "KSP/Diffuse";
+                if (missing.Add(name))
+                {
+                    Log.UserError("Shader " + name + " is not in KK's shader bundle (GameData/KerbalKonstructs/Shaders), models use " + stand + " instead");
+                }
+                shader = Shader.Find(stand);
+            }
+            return shader;
         }
+
+        private static readonly HashSet<string> missing = new HashSet<string>();
 
         /// <summary>Shabby.Shabby.FindShader(string), if Shabby is installed</summary>
         private static Func<string, Shader> ShabbyFind()
