@@ -18,6 +18,11 @@ namespace KerbalKonstructs
         public string groupName = null;
 
         /// <summary>
+        /// Spawn the static at the center of its group (when the group exists) instead of at the active vessel.
+        /// </summary>
+        public bool spawnAtGroupCenter = false;
+
+        /// <summary>
         /// When above 0, the static's heading (relative to its group) only takes multiples of this many degrees:
         /// the heading buttons and the Q / E keys turn by one step, the rotate gizmo and typed headings snap to it.
         /// </summary>

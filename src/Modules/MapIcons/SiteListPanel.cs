@@ -341,6 +341,12 @@ namespace KerbalKonstructs.Modules
         /// </summary>
         private static bool ShowsInEditor(KKLaunchSite site)
         {
+            // KSP's own sites (KSC, Making History): the ones KSP lets this editor launch from (e.g. Making History's
+            // sites once visited in a career)
+            if (site.isStockSite)
+            {
+                return EditorDriver.ValidLaunchSite(site.LaunchSiteName);
+            }
             return LaunchSiteManager.CheckLaunchSiteIsValid(site) && !(CareerUtils.isCareerGame && site.LaunchSiteIsHidden && !site.isOpen);
         }
 

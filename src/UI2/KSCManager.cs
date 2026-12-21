@@ -38,7 +38,53 @@ namespace KerbalKonstructs.UI2
             DialogGUIButton resetButton = new DialogGUIButton("Reset Window Positions", ResetWindowPositions, 140.0f, 30.0f, false);
             resetButton.tooltipText = "All Kerbal Konstructs windows go back to their default positions";
             content.Add(resetButton);
+            AddBuiltinSiteView(content);
             content.Add(new DialogGUIButton("Close", delegate { Close(); }, 140.0f, 30.0f, false));
+        }
+
+
+        /// <summary>
+        /// Debug mode, in the Space Center scene at a built-in site (KSC2, Making History's sites): its camera view and
+        /// preview, which ship with KK (see BuiltinSiteViews), from the Space Center camera
+        /// </summary>
+        private static void AddBuiltinSiteView(List<DialogGUIBase> content)
+        {
+            KKLaunchSite site = SiteCameraView.placedSite;
+            if (!KerbalKonstructs.instance.debugMode || HighLogic.LoadedScene != GameScenes.SPACECENTER || !BuiltinSiteViews.IsBuiltin(site))
+            {
+                return;
+            }
+            content.Add(new DialogGUILabel(delegate { return "View of " + site.LaunchSiteName + ": " + (SiteCameraView.HasSavedView(site) ? "saved" : "automatic"); }, KKStyle.whiteLabel));
+
+            DialogGUIButton saveButton = new DialogGUIButton("Save View", delegate
+            {
+                bool saved = BuiltinSiteViews.SaveView(site);
+                MiscUtils.HUDMessage(saved ? "View and preview of " + site.LaunchSiteName + " saved in KerbalKonstructs/BuiltinSites" : "Could not save the view of " + site.LaunchSiteName, 10, 2);
+            }, 140.0f, 30.0f, false);
+            saveButton.tooltipText = "The camera's current view becomes the site's Space Center view, with a preview image (KerbalKonstructs/BuiltinSites)";
+            content.Add(saveButton);
+
+            DialogGUIButton showButton = new DialogGUIButton("Go to View", delegate { PlaceAtSite(site); }, 140.0f, 30.0f, false);
+            showButton.tooltipText = "The camera back at the site's view (saved, or the automatic one)";
+            content.Add(showButton);
+
+            DialogGUIButton clearButton = new DialogGUIButton("Clear View", delegate
+            {
+                BuiltinSiteViews.ClearView(site);
+                PlaceAtSite(site);
+            }, delegate { return SiteCameraView.HasSavedView(site); }, 140.0f, 30.0f, false);
+            clearButton.tooltipText = "Removes the saved view and preview: the site gets the automatic view";
+            content.Add(clearButton);
+        }
+
+
+        private static void PlaceAtSite(KKLaunchSite site)
+        {
+            SpaceCenterCamera2 camera = CameraController.GetSceneSpaceCenterCam();
+            if (camera != null)
+            {
+                SiteCameraView.PlaceAtSite(camera, site);
+            }
         }
 
 

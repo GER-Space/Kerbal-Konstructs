@@ -95,14 +95,16 @@ namespace KerbalKonstructs.Core
             }
             try
             {
+                KKLaunchSite requestedSite = SpaceCenterFocus.RequestedSite;
                 KKCustomParameters0 settings = Settings;
-                bool isExplicitOverride = HasPendingTargetOverride;
+                bool isExplicitOverride = HasPendingTargetOverride || requestedSite != null;
                 if (!isExplicitOverride &&
                     (settings == null || !settings.focusLastLaunchSite || !settings.focusOffworldLaunchSites))
                 {
                     return;
                 }
-                string name = isExplicitOverride ? pendingTargetOverride : LastLaunchSiteName();
+                string name = HasPendingTargetOverride ? pendingTargetOverride :
+                    requestedSite != null ? requestedSite.LaunchSiteName : LastLaunchSiteName();
                 KKLaunchSite site = IsStaticTarget(name) ? null : LaunchSiteManager.GetLaunchSiteByName(name);
                 StaticInstance instance = site?.staticInstance ?? GetTargetStatic(name);
                 if (isExplicitOverride && (site != null || instance != null))

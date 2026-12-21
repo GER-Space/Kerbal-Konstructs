@@ -148,6 +148,8 @@
 		<Compile Include="Core\MapDecals\MapDecalUtils.cs" />
 		<Compile Include="Core\KKMouseUtility.cs" />
 		<Compile Include="Core\SpaceCenters\ScExtention.cs" />
+		<Compile Include="Core\SpaceCenters\SpaceCenterFocus.cs" />
+		<Compile Include="Core\LaunchSites\BuiltinSiteViews.cs" />
 		<Compile Include="Core\SquadStatics.cs" />
 		<Compile Include="Core\StaticGroup\BuiltinCenters.cs" />
 		<Compile Include="Core\StaticGroup\GroupCenter.cs" />
@@ -188,6 +190,10 @@
 		<Compile Include="Editor\Shared\EditorGizmo.cs" />
 		<Compile Include="Editor\Shared\VectorRenderer.cs" />
 		<Compile Include="ExternalAPI\API.cs" />
+		<Compile Include="ExternalAPI\ModelPreviewAPI.cs" />
+		<Compile Include="ExternalAPI\TerrainTextureAPI.cs" />
+		<Compile Include="ExternalAPI\VariantAPI.cs" />
+		<Compile Include="ExternalAPI\FacilityAPI.cs" />
 		<Compile Include="ExternalAPI\LaunchSiteAPI.cs" />
 		<Compile Include="ExternalAPI\PlacementOptions.cs" />
 		<Compile Include="ExternalAPI\SpaceCenterAPI.cs" />
@@ -217,6 +223,7 @@
 	    <Compile Include="Modules\Career\CareerGroups.cs" />
 	    <Compile Include="Modules\Career\CareerMapDecals.cs" />
 		<Compile Include="UI2\Editor\Career\CareerEditor.cs" />
+		<Compile Include="UI2\Editor\Career\CareerToolbar.cs" />
 		<Compile Include="UI2\Editor\Career\CareerLaunchSiteEditor.cs" />
 		<Compile Include="Modules\Career\CareerObjects.cs" />
 		<Compile Include="Modules\Career\CareerScenario.cs" />
@@ -307,6 +314,7 @@
 		<Compile Include="Utilities\ClassExtentions.cs" />
 		<Compile Include="Utilities\DebugDrawer.cs" />
 		<Compile Include="Utilities\KKGraphics.cs" />
+		<Compile Include="Utilities\KKNormalMaps.cs" />
 		<Compile Include="Utilities\MiscUtils.cs" />
 		<Compile Include="Addons\NavUtils\ILSConfig.cs" />
 		<Compile Include="Utilities\Zip\Crc32Helper.Managed.cs" />

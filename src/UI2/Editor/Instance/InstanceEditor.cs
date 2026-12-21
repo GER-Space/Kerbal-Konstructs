@@ -184,9 +184,10 @@ namespace KerbalKonstructs.UI2
             }
             if (KerbalKonstructs.selectedInstance != selectedInstance)
             {
-                // another static was selected: show it
+                // another static was selected: show it (the rows follow the selection; only the rows for some
+                // statics, e.g. the variant, are shown or hidden)
                 SetupSelection(KerbalKonstructs.selectedInstance);
-                Reload();
+                RefreshVisibility();
                 return;
             }
             RecordChange();
@@ -462,72 +463,53 @@ namespace KerbalKonstructs.UI2
 
             // the sections that are used less often: folded, they show a summary
             Separator();
-            content.Add(SectionHeader("Properties", delegate { return showProperties; }, delegate (bool open) { showProperties = open; },
-                delegate { return selectedInstance.Group + (string.IsNullOrEmpty(selectedInstance.VariantName) ? "" : ", " + selectedInstance.VariantName); }));
-            if (showProperties)
-            {
-                if (selectedInstance.model.hasVariants)
-                {
-                    DialogGUIButton variantButton = new DialogGUIButton(
-                        delegate { return string.IsNullOrEmpty(selectedInstance.VariantName) ? "Default" : selectedInstance.VariantName; },
-                        delegate { VariantSelector.staticInstance = selectedInstance; VariantSelector.Open(); },
-                        185f, itemHeight, false);
-                    variantButton.tooltipText = "Choose a model variant";
-                    content.Add(new DialogGUIHorizontalLayout(Label("Variant:"), new DialogGUIFlexibleSpace(), variantButton));
-                }
-                DialogGUIButton groupButton = new DialogGUIButton(delegate { return selectedInstance.Group; }, SelectGroup, delegate { return !GroupSelectorUI.instance.IsOpen(); }, 185f, itemHeight, false);
-                groupButton.tooltipText = "Move this static to another group";
-                content.Add(new DialogGUIHorizontalLayout(Label("Group:"), new DialogGUIFlexibleSpace(), groupButton));
-            }
+            // properties: the variant only for models with variants
+            DialogGUIButton variantButton = new DialogGUIButton(
+                delegate { return string.IsNullOrEmpty(selectedInstance.VariantName) ? "Default" : selectedInstance.VariantName; },
+                delegate { VariantSelector.staticInstance = selectedInstance; VariantSelector.Open(); },
+                185f, itemHeight, false);
+            variantButton.tooltipText = "Choose a model variant";
+            DialogGUIButton groupButton = new DialogGUIButton(delegate { return selectedInstance.Group; }, SelectGroup, delegate { return !GroupSelectorUI.instance.IsOpen(); }, 185f, itemHeight, false);
+            groupButton.tooltipText = "Move this static to another group";
+            AddSection("Properties", delegate { return showProperties; }, delegate (bool open) { showProperties = open; },
+                delegate { return selectedInstance.Group + (string.IsNullOrEmpty(selectedInstance.VariantName) ? "" : ", " + selectedInstance.VariantName); },
+                ShowWhen(delegate { return selectedInstance.model.hasVariants; }, new DialogGUIHorizontalLayout(Label("Variant:"), new DialogGUIFlexibleSpace(), variantButton)),
+                new DialogGUIHorizontalLayout(Label("Group:"), new DialogGUIFlexibleSpace(), groupButton));
 
-            content.Add(SectionHeader("Facility and launch site", delegate { return showFacility; }, delegate (bool open) { showFacility = open; },
-                delegate { return selectedInstance.facilityType.ToString() + (selectedInstance.hasLauchSites ? ", launch site" : ""); }));
-            if (showFacility)
-            {
-                DialogGUIButton facilityButton = new DialogGUIButton(delegate { return selectedInstance.facilityType.ToString(); },
-                    delegate { if (!FacilityEditor.instance.IsOpen()) { FacilityEditor.instance.Open(); } },
-                    delegate { return !FacilityEditor.instance.IsOpen(); },
-                    185f, itemHeight, false);
-                facilityButton.tooltipText = "Edit the facility of this static";
-                content.Add(new DialogGUIHorizontalLayout(Label("Facility type:"), new DialogGUIFlexibleSpace(), facilityButton));
+            // facility and launch site: the launch site only for statics that have one or can have one
+            DialogGUIButton facilityButton = new DialogGUIButton(delegate { return selectedInstance.facilityType.ToString(); },
+                delegate { if (!FacilityEditor.instance.IsOpen()) { FacilityEditor.instance.Open(); } },
+                delegate { return !FacilityEditor.instance.IsOpen(); },
+                185f, itemHeight, false);
+            facilityButton.tooltipText = "Edit the facility of this static";
+            DialogGUIButton roleButton = new DialogGUIButton(delegate { return SpaceCenterRoleSelector.RoleText(selectedInstance); },
+                delegate { SpaceCenterRoleSelector.staticInstance = selectedInstance; SpaceCenterRoleSelector.Open(); },
+                185f, itemHeight, false);
+            roleButton.tooltipText = "The KSC building this static stands in for in the Space Center: it is highlighted like KSP's buildings and clicking it enters that building";
+            DialogGUIButton launchSiteButton = new DialogGUIButton(
+                delegate { return (selectedInstance.hasLauchSites ? "Edit" : "Make") + " Launchsite"; },
+                delegate { LaunchSiteEditor.instance.Open(); },
+                delegate { return !LaunchSiteEditor.instance.IsOpen(); },
+                185f, itemHeight, false);
+            launchSiteButton.tooltipText = "Make this static a launch site, or edit its launch site";
+            AddSection("Facility and launch site", delegate { return showFacility; }, delegate (bool open) { showFacility = open; },
+                delegate { return selectedInstance.facilityType.ToString() + (selectedInstance.hasLauchSites ? ", launch site" : ""); },
+                new DialogGUIHorizontalLayout(Label("Facility type:"), new DialogGUIFlexibleSpace(), facilityButton),
+                new DialogGUIHorizontalLayout(Label("KSC building:"), new DialogGUIFlexibleSpace(), roleButton),
+                ShowWhen(delegate { return selectedInstance.hasLauchSites || !string.IsNullOrEmpty(selectedInstance.model.DefaultLaunchPadTransform); },
+                    new DialogGUIHorizontalLayout(Label("Launch site:"), new DialogGUIFlexibleSpace(), launchSiteButton)));
 
-                DialogGUIButton roleButton = new DialogGUIButton(delegate { return SpaceCenterRoleSelector.RoleText(selectedInstance); },
-                    delegate { SpaceCenterRoleSelector.staticInstance = selectedInstance; SpaceCenterRoleSelector.Open(); },
-                    185f, itemHeight, false);
-                roleButton.tooltipText = "The KSC building this static stands in for in the Space Center: it is highlighted like KSP's buildings and clicking it enters that building";
-                content.Add(new DialogGUIHorizontalLayout(Label("KSC building:"), new DialogGUIFlexibleSpace(), roleButton));
+            // appearance: only for statics with grass
+            DialogGUIButton grassEditButton = new DialogGUIButton("Edit", OpenGrassEditor, GrassButtonsEnabled, 90f, itemHeight, false);
+            grassEditButton.tooltipText = "Open the grass editor";
+            AddSection(delegate { return grassColor2Enabled; }, "Appearance", delegate { return showAppearance; }, delegate (bool open) { showAppearance = open; },
+                delegate { return "grass and terrain"; },
+                new DialogGUIHorizontalLayout(Label("Grass color:"), new DialogGUIFlexibleSpace(), grassEditButton));
 
-                if (selectedInstance.hasLauchSites || !string.IsNullOrEmpty(selectedInstance.model.DefaultLaunchPadTransform))
-                {
-                    DialogGUIButton launchSiteButton = new DialogGUIButton(
-                        delegate { return (selectedInstance.hasLauchSites ? "Edit" : "Make") + " Launchsite"; },
-                        delegate { LaunchSiteEditor.instance.Open(); },
-                        delegate { return !LaunchSiteEditor.instance.IsOpen(); },
-                        185f, itemHeight, false);
-                    launchSiteButton.tooltipText = "Make this static a launch site, or edit its launch site";
-                    content.Add(new DialogGUIHorizontalLayout(Label("Launch site:"), new DialogGUIFlexibleSpace(), launchSiteButton));
-                }
-            }
-
-            if (grassColor2Enabled)
-            {
-                content.Add(SectionHeader("Appearance", delegate { return showAppearance; }, delegate (bool open) { showAppearance = open; },
-                    delegate { return "grass and terrain"; }));
-                if (showAppearance)
-                {
-                    DialogGUIButton grassEditButton = new DialogGUIButton("Edit", OpenGrassEditor, GrassButtonsEnabled, 90f, itemHeight, false);
-                    grassEditButton.tooltipText = "Open the grass editor";
-                    content.Add(new DialogGUIHorizontalLayout(Label("Grass color:"), new DialogGUIFlexibleSpace(), grassEditButton));
-                }
-            }
-
-            content.Add(SectionHeader("Advanced", delegate { return showAdvanced; }, delegate (bool open) { showAdvanced = open; },
-                delegate { return "colliders " + (enableColliders ? "on" : "off") + (selectedInstance.isScanable ? ", scannable" : ""); }));
-            if (showAdvanced)
-            {
-                content.Add(SwitchRow("Enable colliders:", delegate { return enableColliders; }, SetColliders, "Turn the colliders on while editing"));
-                content.Add(SwitchRow("Show on anomaly scanners:", delegate { return selectedInstance.isScanable; }, delegate (bool value) { selectedInstance.isScanable = value; ApplySettings(); }));
-            }
+            AddSection("Advanced", delegate { return showAdvanced; }, delegate (bool open) { showAdvanced = open; },
+                delegate { return "colliders " + (enableColliders ? "on" : "off") + (selectedInstance.isScanable ? ", scannable" : ""); },
+                SwitchRow("Enable colliders:", delegate { return enableColliders; }, SetColliders, "Turn the colliders on while editing"),
+                SwitchRow("Show on anomaly scanners:", delegate { return selectedInstance.isScanable; }, delegate (bool value) { selectedInstance.isScanable = value; ApplySettings(); }));
 
             CreateActions();
         }

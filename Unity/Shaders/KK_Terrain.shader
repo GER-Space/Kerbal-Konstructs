@@ -74,6 +74,9 @@ Shader "KK/Terrain"
 		[HideInInspector] _KKFourthOffset("_KKFourthOffset", Vector) = (0,0,0,0)
 		// 1: terrain color (mesh color rgb) and layer strengths (uv3: x layer A, y layer B) per vertex
 		[HideInInspector] _KKVertexTerrain("_KKVertexTerrain", Float) = 0
+		// 1: layer A is the grass module's own texture (KKTerrainShader.SetOwnLayer): its weight comes from the
+		// material, not from the vertices, and its smoothness is the terrain textures' average
+		[HideInInspector] _KKOwnLayers("_KKOwnLayers", Float) = 0
 
 		_Opacity("_Opacity ", Range(0, 1)) = 1
 		_RimFalloff("_RimFalloff ", Range(0.01, 5)) = 0.1
@@ -110,45 +113,13 @@ Shader "KK/Terrain"
 
 		#include "TileRandom2-include.cginc"
 		#include "LightingKSP.cginc"
+		#include "KKTerrainLighting.cginc"
 		#include "KSP-include.cginc"
 
-		// global: 1 = Lambert diffuse like the PQS main, fast blend and optimised shaders (low and medium quality),
-		// 0 = Standard Specular like the zoom and texture array shaders (high and ultra)
-		float _KKLambertDiffuse;
 		// global: 1 = triplanar weights |normal| as they are, like PQS Main Shader and Optimised (low quality; they add up
 		// to more than 1, which brightens the textures), 0 = |normal|^10 normalized like the fast blend and zoom shaders
 		float _KKRawTriplanar;
 
-		// The low and medium PQS shaders light the terrain with plain Lambert: albedo * (light * N.L + ambient).
-		// Standard's Disney diffuse brightens grazing views by up to 2.5x when the sun is behind the camera (and darkens
-		// them against the sun), so there the KK ground looked lighter and flatter than the terrain around it. With
-		// Lambert the diffuse part is Lambert, the specular part (reflections, highlights) stays Standard's.
-		inline float4 LightingKKTerrain(SurfaceOutputStandardSpecular s, float3 worldViewDir, UnityGI gi)
-		{
-			UNITY_BRANCH
-			if (_KKLambertDiffuse < 0.5)
-			{
-				return LightingStandardSpecular(s, worldViewDir, gi);
-			}
-			float3 albedo = s.Albedo;
-			s.Albedo = 0;
-			float4 c = LightingStandardSpecular(s, worldViewDir, gi);
-			float oneMinusReflectivity = 1 - SpecularStrength(s.Specular);
-			float nl = saturate(dot(s.Normal, gi.light.dir));
-			c.rgb += albedo * oneMinusReflectivity * (gi.light.color * nl + gi.indirect.diffuse);
-			return c;
-		}
-
-		inline float4 LightingKKTerrain_Deferred(SurfaceOutputStandardSpecular s, float3 worldViewDir, UnityGI gi,
-			out float4 outDiffuseOcclusion, out float4 outSpecSmoothness, out float4 outNormal)
-		{
-			return LightingStandardSpecular_Deferred(s, worldViewDir, gi, outDiffuseOcclusion, outSpecSmoothness, outNormal);
-		}
-
-		inline void LightingKKTerrain_GI(inout SurfaceOutputStandardSpecular s, UnityGIInput gi_input, inout UnityGI gi)
-		{
-			LightingStandardSpecularKSP_GI(s, gi_input, gi);
-		}
 
 		// Separate textures and samplers (a pass may use at most 16 samplers), like Unity's UNITY_DECLARE_TEX2D macros:
 		// the surface shader analysis pass doesn't support the DX11 syntax, so it gets plain sampler2D
@@ -218,6 +189,9 @@ Shader "KK/Terrain"
 		float4 _KKThirdOffset;
 		float4 _KKFourthOffset;
 		float _KKVertexTerrain;
+		float _KKOwnLayers;
+		// global: the planet's terrain textures' average smoothness (KKTerrainShader.GroundSmoothness)
+		float _KKGroundSmoothness;
 
 		// --- globals of the current planet, set by KK (KKTerrainShader.UpdateGlobals) ---
 		float4x4 _KKWorldToPlanet;      // rotation world -> planet frame (the PQS transform)
@@ -517,8 +491,9 @@ Shader "KK/Terrain"
 			float3 nY = 0;
 			float3 nZ = 0;
 			bool perVertex = _KKVertexTerrain > 0.5;
-			float layerAWeight = perVertex ? IN.vertexTerrain.a : _KKLayerAWeight;
-			float layerBWeight = perVertex ? IN.vertexLayerB : _KKLayerBWeight;
+			bool vertexLayers = perVertex && _KKOwnLayers < 0.5;
+			float layerAWeight = vertexLayers ? IN.vertexTerrain.a : _KKLayerAWeight;
+			float layerBWeight = vertexLayers ? IN.vertexLayerB : _KKLayerBWeight;
 			UNITY_BRANCH
 			if (layerAWeight > 0.0001)
 			{
@@ -533,7 +508,8 @@ Shader "KK/Terrain"
 			}
 			float3 terrainColor = perVertex ? IN.vertexTerrain.rgb : _KKTerrainColor.rgb;
 			float3 groundColor = terrainColor + _KKTextureStrength * (nearPower + farPower) * (terrainColor * terrainTexture.rgb - terrainColor);
-			float smoothness = terrainTexture.a * _KKSmoothnessScale;
+			// an own texture's alpha is no smoothness (e.g. DXT1: 1, a mirror): the terrain's average instead
+			float smoothness = (_KKOwnLayers > 0.5 ? _KKGroundSmoothness : terrainTexture.a) * _KKSmoothnessScale;
 
 			// --- the planet's steep texture: it replaces the color on slopes ---
 			UNITY_BRANCH

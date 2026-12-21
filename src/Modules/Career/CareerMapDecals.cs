@@ -26,74 +26,122 @@ namespace KerbalKonstructs.Modules.Career
             });
         }
 
-        public static void LoadDecals(ConfigNode cfgNode)
+        // the save game's decals were placed before its first scene loaded (PreloadDecals): its OnLoad skips them
+        private static bool preloaded = false;
+
+        /// <summary>
+        /// Places the decals of a save game that is being loaded, before its first scene starts the terrain
+        /// (onGameSceneLoadRequested): KSP's start of the sphere collects them (PSystemSetup.SetPQSActive), no rebuild
+        /// is needed. KKScenario's OnLoad comes only after that start.
+        /// </summary>
+        internal static void PreloadDecals(Game game)
         {
-            RemoveAllDecals();
-
-            if (!cfgNode.HasNode(decalCFGNodeName)) return;
-
-            ConfigNode decalNode = cfgNode.GetNode(decalCFGNodeName);
-
-            foreach (ConfigNode instanceNode in decalNode.GetNodes())
+            preloaded = false;
+            if (game == null || game.scenarios == null)
             {
-                LoadDecal(instanceNode);
+                return;
+            }
+            foreach (ProtoScenarioModule scenario in game.scenarios)
+            {
+                if (scenario != null && scenario.moduleName == "KerbalKonstructsSettings")
+                {
+                    ConfigNode node = scenario.GetData();
+                    if (node != null)
+                    {
+                        LoadDecals(node);
+                        preloaded = true;
+                    }
+                    return;
+                }
             }
         }
 
-        public static void RemoveAllDecals()
+
+        /// <summary>
+        /// Loads the save game's decals in OnLoad, unless they were placed before the scene loaded (PreloadDecals)
+        /// </summary>
+        public static void LoadDecalsOnce(ConfigNode cfgNode)
         {
-            List<MapDecalInstance> decals = DecalsDatabase.allMapDecalInstances.Where(d => d.isInSavegame).ToList();
-
-            List<CelestialBody> changedBodies = new List<CelestialBody>();
-
-            decals.ForEach(d =>
+            if (preloaded)
             {
-                MapDecalUtils.DeleteDecal(d, false);
-
-                if (!changedBodies.Contains(d.CelestialBody)) changedBodies.Add(d.CelestialBody);
-            });
-
-            changedBodies.ForEach(b => MapDecalUtils.RebuildSphere(b));
+                preloaded = false;
+                return;
+            }
+            LoadDecals(cfgNode);
         }
 
-        public static void LoadDecal(ConfigNode cfgNode)
+
+        public static void LoadDecals(ConfigNode cfgNode)
+        {
+            HashSet<CelestialBody> changedBodies = RemoveDecals();
+
+            if (cfgNode.HasNode(decalCFGNodeName))
+            {
+                ConfigNode decalNode = cfgNode.GetNode(decalCFGNodeName);
+                foreach (ConfigNode instanceNode in decalNode.GetNodes())
+                {
+                    MapDecalInstance decal = LoadDecal(instanceNode);
+                    if (decal != null)
+                    {
+                        changedBodies.Add(decal.CelestialBody);
+                    }
+                }
+            }
+
+            // once per body: rebuilds only a running sphere in the flight or Space Center scene (see MapDecalUtils.RebuildSphere)
+            foreach (CelestialBody body in changedBodies)
+            {
+                MapDecalUtils.RebuildSphere(body);
+            }
+        }
+
+
+        public static void RemoveAllDecals()
+        {
+            foreach (CelestialBody body in RemoveDecals())
+            {
+                MapDecalUtils.RebuildSphere(body);
+            }
+        }
+
+
+        /// <summary>
+        /// Removes the save game's decals; returns the bodies they were on
+        /// </summary>
+        private static HashSet<CelestialBody> RemoveDecals()
+        {
+            HashSet<CelestialBody> changedBodies = new HashSet<CelestialBody>();
+            foreach (MapDecalInstance decal in DecalsDatabase.allMapDecalInstances.Where(d => d.isInSavegame).ToList())
+            {
+                if (decal.CelestialBody != null)
+                {
+                    changedBodies.Add(decal.CelestialBody);
+                }
+                MapDecalUtils.DeleteDecal(decal, false);
+            }
+            return changedBodies;
+        }
+
+
+        /// <summary>
+        /// Creates and places one decal of the save game (without rebuilding the terrain); null if its body is unknown
+        /// </summary>
+        public static MapDecalInstance LoadDecal(ConfigNode cfgNode)
         {
             MapDecalInstance newMapDecalInstance = new MapDecalInstance();
             newMapDecalInstance.isInSavegame = true;
 
             ConfigParser.ParseMapDecalConfig(newMapDecalInstance, cfgNode);
 
-            HashSet<CelestialBody> bodies2Update = new HashSet<CelestialBody>();
-
-            // remove all instances where no planet was assigned
-            foreach (MapDecalInstance instance in DecalsDatabase.allMapDecalInstances)
+            if (newMapDecalInstance.CelestialBody == null)
             {
-                if (instance.CelestialBody == null)
-                {
-                    Log.Normal("No valid CelestialBody found: removing MapDecal instance " + instance.configPath);
-                    DecalsDatabase.DeleteMapDecalInstance(instance);
-                    continue;
-                }
-                else
-                {
-                    //Log.Normal("Loaded MapDecal instance " + instance.Name);
-                    if (!bodies2Update.Contains(instance.CelestialBody))
-                    {
-                        bodies2Update.Add(instance.CelestialBody);
-                    }
-
-
-                    MapDecalUtils.PlaceDecal(instance, false);
-
-                    instance.Group = DecalsDatabase.GetCloesedCenter(instance.mapDecal.transform.position).Group;
-                }
-
+                Log.Normal("No valid CelestialBody found: removing MapDecal instance " + newMapDecalInstance.Name);
+                MapDecalUtils.DeleteDecal(newMapDecalInstance, false);
+                return null;
             }
-            // Rebuild spheres on all plants with new MapDecals
-            foreach (CelestialBody body in bodies2Update)
-            {
-                MapDecalUtils.RebuildSphere(body);
-            }
+            MapDecalUtils.PlaceDecal(newMapDecalInstance, false);
+            newMapDecalInstance.Group = DecalsDatabase.GetCloesedCenter(newMapDecalInstance.mapDecal.transform.position).Group;
+            return newMapDecalInstance;
         }
     }
 }

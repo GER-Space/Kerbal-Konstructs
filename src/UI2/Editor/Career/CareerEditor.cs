@@ -1,7 +1,9 @@
 ﻿using KerbalKonstructs.Core;
 using KerbalKonstructs.UI;
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using UnityEngine;
 
 namespace KerbalKonstructs.UI2
@@ -282,6 +284,19 @@ namespace KerbalKonstructs.UI2
                 delegate { SetRotation(TurnStep); },
                 HeadingSteps ? "Turn left / right by " + options.headingStep.ToString(CultureInfo.InvariantCulture) + "° (keys: Q / E)" : "Turn left / right (keys: Q / E)"));
 
+            // the model's variant (models with VARIANT nodes, e.g. the shapes of a road or tunnel piece)
+            if (selectedInstance != null && selectedInstance.model.hasVariants && selectedInstance.model.variants.Count > 1)
+            {
+                DialogGUIButton previousVariant = new DialogGUIButton("<", delegate { StepVariant(-1); }, 24f, itemHeight, false);
+                previousVariant.tooltipText = "The previous variant of the model";
+                DialogGUIButton nextVariant = new DialogGUIButton(">", delegate { StepVariant(1); }, 24f, itemHeight, false);
+                nextVariant.tooltipText = "The next variant of the model";
+                content.Add(new DialogGUIHorizontalLayout(false, false, 4f, new RectOffset(), TextAnchor.MiddleLeft,
+                    Label("Variant:"), new DialogGUIFlexibleSpace(), previousVariant,
+                    new DialogGUILabel(delegate { return (selectedInstance == null) ? "" : API.GetVariant(selectedInstance.UUID); }, 120f),
+                    nextVariant));
+            }
+
             Separator();
 
             // launch site of the static: add one (when the model knows where vessels spawn), rename or remove it
@@ -331,6 +346,26 @@ namespace KerbalKonstructs.UI2
         }
 
 
+        /// <summary>Switches the static to the next or previous variant of its model (respawned, still being placed)</summary>
+        private void StepVariant(int step)
+        {
+            StaticInstance instance = selectedInstance;
+            if (instance == null || !instance.model.hasVariants)
+            {
+                return;
+            }
+            List<string> names = instance.model.variants.Keys.ToList();
+            int index = names.IndexOf(API.GetVariant(instance.UUID));
+            string next = names[((index + step) % names.Count + names.Count) % names.Count];
+            if (API.SetVariant(instance.UUID, next))
+            {
+                // the new mesh: still without colliders and highlighted while it's being placed
+                instance.ToggleAllColliders(false);
+                instance.HighlightObject(XKCDColors.FreshGreen);
+            }
+        }
+
+
         private void SaveAndClose()
         {
             StaticInstance instance = selectedInstance;
@@ -363,15 +398,28 @@ namespace KerbalKonstructs.UI2
 
         internal void DeleteInstance()
         {
-            if (selectedObjectPrevious == selectedInstance)
+            StaticInstance instance = selectedInstance;
+            if (instance == null)
+            {
+                return;
+            }
+            if (selectedObjectPrevious == instance)
             {
                 selectedObjectPrevious = null;
             }
 
-            // OnStaticRemoved, then deleted with its launch site (StaticInstance.Destroy)
-            KerbalKonstructs.instance.RemoveInstance(selectedInstance);
-            selectedInstance = null;
+            // close the editor first, while the static still exists: closing touches its highlight, gizmo and vectors
+            // (and a moved static goes back to where it was). Its mod hears it wasn't placed.
+            KerbalKonstructs.DeselectObject(true, true);
             Close();
+            selectedInstance = null;
+
+            // OnStaticRemoved, then deleted with its launch site (StaticInstance.Destroy); unless the mod removed it
+            // already (a new static that wasn't placed)
+            if (StaticDatabase.instancedByUUID.ContainsKey(instance.UUID))
+            {
+                KerbalKonstructs.instance.RemoveInstance(instance);
+            }
         }
 
 
@@ -405,6 +453,15 @@ namespace KerbalKonstructs.UI2
             instance.model = model;
 
             instance.CelestialBody = KerbalKonstructs.instance.GetCurrentBody();
+            if (placementOptions != null && placementOptions.spawnAtGroupCenter)
+            {
+                // at the group center instead of the vessel (when the group exists)
+                GroupCenter center = StaticDatabase.GetGroupCenter(instance.groupCenterName);
+                if (center != null)
+                {
+                    instance.RadialPosition = center.RadialPosition;
+                }
+            }
 
             instance.RadiusOffset = fOffset;
             instance.RotationAngle = 0;

@@ -1,5 +1,6 @@
 ﻿using KerbalKonstructs.Core;
 using System;
+using UnityEngine;
 
 namespace KerbalKonstructs
 {
@@ -16,6 +17,148 @@ namespace KerbalKonstructs
         public static Action<KKLaunchSite> OnLaunchSiteAdded = delegate { };
         /// <summary>Called after the launch site of a static was removed (the static stays), with the removed site.</summary>
         public static Action<KKLaunchSite> OnLaunchSiteRemoved = delegate { };
+
+
+        /// <summary>
+        /// The next Space Center scene shows this launch site, once: with the site's saved camera view (the launch site
+        /// editors' "Save camera view"), else a view of the site and its group's statics. It applies whatever the
+        /// player's "focus last launch site" settings say, and doesn't change the last launch site. A site on another
+        /// body moves the Space Center scene there, as "Focus launch sites on other planets" does.
+        /// False if there is no launch site of that name.
+        /// </summary>
+        public static bool SetNextSpaceCenterLaunchSite(string launchSiteName)
+        {
+            if (string.IsNullOrEmpty(launchSiteName) || LaunchSiteManager.GetLaunchSiteByName(launchSiteName) == null)
+            {
+                Log.UserWarning("API:SetNextSpaceCenterLaunchSite: no launch site named " + launchSiteName);
+                return false;
+            }
+            SpaceCenterFocus.Request(launchSiteName);
+            return true;
+        }
+
+
+        /// <summary>
+        /// Takes back SetNextSpaceCenterLaunchSite (before the Space Center scene loaded)
+        /// </summary>
+        public static void ClearNextSpaceCenterLaunchSite()
+        {
+            SpaceCenterFocus.Clear();
+        }
+
+
+        /// <summary>
+        /// Sets the Space Center camera view of a static's launch site: where the camera is and the direction it looks
+        /// in, both relative to the static (in the static's axes, in meters, without its scale), as the launch site
+        /// editors' "Save camera view" stores them (the site's CameraPosition and CameraDirection). The Space Center
+        /// scene uses it whenever it shows the site (with "focus last launch site", or after
+        /// SetNextSpaceCenterLaunchSite); when it shows the site right now, the camera moves there at once. The site's
+        /// preview image (sites without a logo of their own) is rendered again from the new view.
+        /// Statics from config files are saved right away; save-game statics are saved with the game.
+        /// False if the static has no launch site or the direction is zero.
+        /// </summary>
+        public static bool SetLaunchSiteCameraView(string uuid, Vector3 position, Vector3 direction)
+        {
+            KKLaunchSite site = GetLaunchSiteForCamera(uuid, "SetLaunchSiteCameraView");
+            if (site == null)
+            {
+                return false;
+            }
+            if (direction.sqrMagnitude < 0.0001f)
+            {
+                Log.UserWarning("API:SetLaunchSiteCameraView: the direction of the view of " + site.LaunchSiteName + " is zero");
+                return false;
+            }
+            site.CameraPosition = position;
+            site.CameraDirection = direction.normalized;
+            SaveInstance(site.staticInstance);
+            SiteCameraView.ViewChanged(site);
+            return true;
+        }
+
+
+        /// <summary>
+        /// Sets the Space Center camera view of a static's launch site: the camera at position, looking at target, both
+        /// relative to the static (in the static's axes, in meters, without its scale). See SetLaunchSiteCameraView.
+        /// False if the static has no launch site or both points are the same.
+        /// </summary>
+        public static bool SetLaunchSiteCameraLookAt(string uuid, Vector3 position, Vector3 target)
+        {
+            return SetLaunchSiteCameraView(uuid, position, target - position);
+        }
+
+
+        /// <summary>
+        /// Sets the Space Center camera view of a static's launch site from the camera's current view: the flight
+        /// camera in flight, the Space Center camera in the Space Center scene (e.g. after the player placed it). See
+        /// SetLaunchSiteCameraView. False if the static has no launch site or there is no camera.
+        /// </summary>
+        public static bool CaptureLaunchSiteCameraView(string uuid)
+        {
+            KKLaunchSite site = GetLaunchSiteForCamera(uuid, "CaptureLaunchSiteCameraView");
+            Camera camera = FlightCamera.fetch != null ? FlightCamera.fetch.mainCamera : null;
+            if (site == null || camera == null || site.staticInstance.gameObject == null)
+            {
+                return false;
+            }
+            SiteCameraView.Capture(site.staticInstance.transform, camera.transform, out Vector3 position, out Vector3 direction);
+            return SetLaunchSiteCameraView(uuid, position, direction);
+        }
+
+
+        /// <summary>
+        /// Removes the camera view of a static's launch site: the Space Center scene chooses a view of the site and its
+        /// group's statics (as for sites that never had one). See SetLaunchSiteCameraView.
+        /// False if the static has no launch site.
+        /// </summary>
+        public static bool ClearLaunchSiteCameraView(string uuid)
+        {
+            KKLaunchSite site = GetLaunchSiteForCamera(uuid, "ClearLaunchSiteCameraView");
+            if (site == null)
+            {
+                return false;
+            }
+            site.CameraPosition = Vector3.zero;
+            site.CameraDirection = Vector3.zero;
+            SaveInstance(site.staticInstance);
+            SiteCameraView.ViewChanged(site);
+            return true;
+        }
+
+
+        /// <summary>
+        /// The camera view of a static's launch site (relative to the static, see SetLaunchSiteCameraView). False if the
+        /// static has no launch site or the site has no view of its own (the Space Center scene chooses one).
+        /// </summary>
+        public static bool GetLaunchSiteCameraView(string uuid, out Vector3 position, out Vector3 direction)
+        {
+            position = Vector3.zero;
+            direction = Vector3.zero;
+            KKLaunchSite site = GetLaunchSiteForCamera(uuid, "GetLaunchSiteCameraView");
+            if (site == null || !SiteCameraView.HasSavedView(site))
+            {
+                return false;
+            }
+            position = site.CameraPosition;
+            direction = site.CameraDirection;
+            return true;
+        }
+
+
+        private static KKLaunchSite GetLaunchSiteForCamera(string uuid, string caller)
+        {
+            StaticInstance instance = GetInstanceForLaunchSite(uuid, caller);
+            if (instance == null)
+            {
+                return null;
+            }
+            if (!instance.hasLauchSites || instance.launchSite == null)
+            {
+                Log.UserWarning("API:" + caller + ": the static " + uuid + " has no launch site");
+                return null;
+            }
+            return instance.launchSite;
+        }
 
 
         /// <summary>
