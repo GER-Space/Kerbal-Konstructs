@@ -212,7 +212,7 @@ namespace KerbalKonstructs.Core
         [GameParameters.CustomParameterUI("Show hidden bases", toolTip = "Discover every hidden base without traveling there", autoPersistance = true, gameMode = GameParameters.GameMode.ANY)]
         public bool discoverAllBases = false;
 
-        [GameParameters.CustomParameterUI("Leave Stock CommNet", toolTip = "Do not remove the overpowered Stock CoommNet Stations around Kerbin", autoPersistance = true, gameMode = GameParameters.GameMode.ANY)]
+        [GameParameters.CustomParameterUI("Leave Stock CommNet", toolTip = "Do not remove the overpowered Stock CommNet Stations around Kerbin", autoPersistance = true, gameMode = GameParameters.GameMode.ANY)]
         public bool dontRemoveStockCommNet = true;
 
 
