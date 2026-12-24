@@ -44,5 +44,5 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyInformationalVersion("1.12.5.1")]
 #endif
 
-[assembly: KSPAssembly("KerbalKonstructs", 1, 12, 5)]
+[assembly: KSPAssembly("KerbalKonstructs", 1, 13, 0)]
 

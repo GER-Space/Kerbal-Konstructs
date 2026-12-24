@@ -13,7 +13,7 @@ namespace KerbalKonstructs.UI2
     /// &lt;&lt; &lt; &gt; &gt;&gt;, on/off switch, choice buttons, increment buttons).
     /// Subclasses fill CreateContent() and react to OnUpdate() (called every frame while the window is open).
     /// </summary>
-    internal abstract class KKEditorWindow
+    public abstract class KKEditorWindow
     {
         private KKWindowFrame frame;
 
@@ -59,6 +59,8 @@ namespace KerbalKonstructs.UI2
         /// <summary>Text in the title bar</summary>
         protected abstract string WindowTitle { get; }
 
+        protected virtual string WindowBrand => "-KK-";
+
         protected virtual float WindowWidth => 340f;
 
         /// <summary>Normalized screen position used when no position was saved yet</summary>
@@ -99,6 +101,7 @@ namespace KerbalKonstructs.UI2
         protected void Build()
         {
             // the width can follow the content (e.g. the texture picker's columns)
+            Frame.Spec.Brand = WindowBrand;
             Frame.Spec.Width = WindowWidth;
             if (Frame.IsOpen)
             {
@@ -130,6 +133,7 @@ namespace KerbalKonstructs.UI2
         {
             if (frame != null)
             {
+                frame.Spec.Brand = WindowBrand;
                 frame.Reload();
             }
         }

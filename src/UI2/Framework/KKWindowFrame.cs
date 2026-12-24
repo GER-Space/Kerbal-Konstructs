@@ -14,6 +14,7 @@ namespace KerbalKonstructs.UI2
         internal string Name;
         /// <summary>Text in the "-KK-  title  X" bar</summary>
         internal string Title = "";
+        internal string Brand = "-KK-";
         /// <summary>A title that changes while the window is open (instead of Title)</summary>
         internal Func<string> TitleText = null;
         internal float Width = 340f;
@@ -247,7 +248,7 @@ namespace KerbalKonstructs.UI2
         private DialogGUIBase TitleBar()
         {
             return new DialogGUIHorizontalLayout(
-                new DialogGUILabel("-KK-", KKStyle.windowTitle),
+                new DialogGUILabel(spec.Brand, KKStyle.windowTitle),
                 new DialogGUIFlexibleSpace(),
                 new DialogGUILabel(delegate { return TitleNow(); }, KKStyle.windowTitle),
                 new DialogGUIFlexibleSpace(),

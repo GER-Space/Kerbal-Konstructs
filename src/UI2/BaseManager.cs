@@ -282,7 +282,7 @@ namespace KerbalKonstructs.UI2
 
         private static void SetAsLaunchSite()
         {
-            LaunchSiteManager.setLaunchSite(selectedSite);
+            LaunchSiteManager.setLaunchSite(selectedSite, true);
             MiscUtils.HUDMessage(DisplayName(selectedSite) + " has been set as the launchsite", 10, 0);
             Reload();
         }
