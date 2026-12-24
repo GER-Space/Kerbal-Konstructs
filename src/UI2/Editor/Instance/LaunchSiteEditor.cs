@@ -137,7 +137,7 @@ namespace KerbalKonstructs.UI2
             content.Add(TextRow("Author:", delegate { return siteAuthor; }, delegate (string s) { siteAuthor = s; }, 60, fieldWidth));
 
             Separator();
-            content.Add(CategoryRow(delegate { return category; }, delegate (LaunchSiteCategory value) { category = value; }));
+            content.Add(CategoryRow(delegate { return category; }, SetCategory));
             content.Add(SiteTypeRow(delegate { return siteType; }, delegate (SiteType t) { siteType = t; }));
 
             Separator();
@@ -167,14 +167,72 @@ namespace KerbalKonstructs.UI2
             content.Add(TextArea(delegate { return siteDesc; }, delegate (string s) { siteDesc = s; }, WindowWidth - 30f, 90f));
 
             Separator();
-            DialogGUIButton saveButton = new DialogGUIButton("Save", delegate { SaveSettings(); Close(); }, delegate { return !string.IsNullOrEmpty(siteName); }, 120f, itemHeight, false);
+            DialogGUIButton saveButton = new DialogGUIButton("Save", delegate { SaveSettings(); Close(); }, delegate { return !string.IsNullOrEmpty(siteName) && siteName.Trim().Length > 0; }, 120f, itemHeight, false);
             saveButton.tooltipText = "Save the launch site and close";
             content.Add(new DialogGUIHorizontalLayout(saveButton, new DialogGUIFlexibleSpace(), new DialogGUIButton("Cancel", Close, 120f, itemHeight, false)));
+            if (selectedObject.hasLauchSites)
+            {
+                DialogGUIButton removeButton = new DialogGUIButton("Remove site", ConfirmRemoveSite, 120f, itemHeight, false);
+                removeButton.tooltipText = "Remove the launch site; the static stays (asks first)";
+                content.Add(new DialogGUIHorizontalLayout(new DialogGUIFlexibleSpace(), removeButton));
+            }
             content.Add(Label("The camera view (saved with the site) is the first view of the space center scene at this site; without one the camera heading is used."));
         }
 
 
         #region Utility Functions
+
+        /// <summary>
+        /// Picking a pad or runway also picks the editor it launches from (the type can still be changed), as in the
+        /// career launch site editor
+        /// </summary>
+        private void SetCategory(LaunchSiteCategory value)
+        {
+            category = value;
+            if (value == LaunchSiteCategory.RocketPad)
+            {
+                siteType = SiteType.VAB;
+            }
+            else if (value == LaunchSiteCategory.Runway)
+            {
+                siteType = SiteType.SPH;
+            }
+        }
+
+
+        private void ConfirmRemoveSite()
+        {
+            if (selectedObject == null || !selectedObject.hasLauchSites)
+            {
+                return;
+            }
+            string name = selectedObject.launchSite.LaunchSiteName;
+            PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new MultiOptionDialog("KKConfirmRemoveLaunchSite", "Remove the launch site " + name + "? The static stays.",
+                    "Remove launch site", HighLogic.UISkin,
+                    new DialogGUIButton("Remove", RemoveSite, true),
+                    new DialogGUIButton("Cancel", delegate { }, true)),
+                false, HighLogic.UISkin);
+        }
+
+
+        /// <summary>
+        /// Removes the launch site (KSP's facility list, ILS entry, references to its name: the same as the career
+        /// launch site editor and API.RemoveLaunchSite) and saves the static without it
+        /// </summary>
+        private void RemoveSite()
+        {
+            if (selectedObject == null || !selectedObject.hasLauchSites)
+            {
+                return;
+            }
+            string name = selectedObject.launchSite.LaunchSiteName;
+            LaunchSiteManager.RemoveLaunchSiteFromStatic(selectedObject.launchSite);
+            selectedObject.SaveConfig();
+            MiscUtils.HUDMessage("Launch site removed: " + name, 10, 2);
+            Close();
+        }
+
 
         /// <summary>
         /// The flight camera's position and direction, relative to the static: saved with the site
@@ -194,6 +252,12 @@ namespace KerbalKonstructs.UI2
 
         internal void SaveSettings()
         {
+            siteName = (siteName ?? "").Trim();
+            if (siteName.Length == 0)
+            {
+                MiscUtils.HUDMessage("LaunchSite not saved: it needs a name", 10, 3);
+                return;
+            }
             // validate all input first, so a bad field doesn't leave the site half registered
             float newLength, newWidth, newHeight, newMaxMass, newOpenCost, newCloseValue, newCameraRotation;
             int newMaxParts;
@@ -353,7 +417,8 @@ namespace KerbalKonstructs.UI2
             }
             else
             {
-                siteName = selectedObject.gameObject.name;
+                // a unique name (every static's GameObject is called "KKBuilding": a second new site was refused)
+                siteName = LaunchSiteManager.GetUniqueLaunchSiteName(selectedObject.model.title);
                 siteTrans = selectedObject.model.DefaultLaunchPadTransform;
                 siteDesc = selectedObject.model.description;
 

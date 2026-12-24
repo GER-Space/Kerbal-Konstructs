@@ -1147,13 +1147,14 @@ namespace KerbalKonstructs.UI2
             {
                 SetTransform(Vector3.left * Step);
             }
+            // Q / E turn like the < / > buttons of the yaw row (and like the group and career editors)
             if (Input.GetKey(KeyCode.E))
             {
-                SetRotation(Vector3.up, -Step);
+                SetRotation(Vector3.up, Step);
             }
             if (Input.GetKey(KeyCode.Q))
             {
-                SetRotation(Vector3.up, Step);
+                SetRotation(Vector3.up, -Step);
             }
             if (Input.GetKeyDown(KeyCode.F))
             {
