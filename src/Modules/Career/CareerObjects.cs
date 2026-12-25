@@ -17,6 +17,12 @@ namespace KerbalKonstructs.Modules
         /// </summary>
         private static readonly List<ConfigNode> unloadable = new List<ConfigNode>();
 
+        /// <summary>Is a static with this UUID in the savegame, but couldn't be loaded?</summary>
+        internal static bool IsUnloadable(string uuid)
+        {
+            return !string.IsNullOrEmpty(uuid) && unloadable.Any(node => node.GetValue("UUID") == uuid);
+        }
+
         public static void SaveBuildings(ConfigNode cfgNode)
         {
 

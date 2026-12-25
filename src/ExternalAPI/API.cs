@@ -262,6 +262,17 @@ namespace KerbalKonstructs
             return null;
         }
 
+        /// <summary>
+        /// Is a static in the savegame that KK couldn't load (its model, body or group is missing)? KK keeps it in the
+        /// save, and it comes back once the model loads again. A static that is neither this nor known to
+        /// getStaticInstanceByUUID is gone. Savegame statics are loaded with the game's scenarios: ask from a
+        /// scenario's Start or later, not from OnLoad.
+        /// </summary>
+        public static bool IsStaticUnloadable(string uuid)
+        {
+            return Modules.CareerObjects.IsUnloadable(uuid);
+        }
+
         #region groups
 
         public static bool OpenGroupEditor(string groupName, string bodyName = null)
