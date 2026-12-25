@@ -15,6 +15,9 @@ namespace KerbalKonstructs.Core
     ///   read from the body's map (its scaled space texture), on grey versions of the grass textures
     /// - airless bodies get no sky box and no fog (KSP's star field shows), other bodies with an atmosphere a sky and fog
     ///   tinted with the ground color; the home world keeps its sky
+    /// - gas giants (KSP's "Terrain/Gas Giant" shader: no main texture, the color comes from a cloud pattern looked up in a
+    ///   color ramp) get the ramp's color at the site's pattern, a dark sky and fog in the color of their atmosphere
+    ///   (the rim color ramp of their map), as from their cloud tops in flight
     /// It follows the launch site chosen in the editor; for the KSC's own sites the scenery stays as it is.
     /// </summary>
     [KSPAddon(KSPAddon.Startup.EditorAny, false)]
@@ -135,8 +138,13 @@ namespace KerbalKonstructs.Core
             }
 
             LaunchSiteTreePosition(site, out double latitude, out double longitude);
+            Material map = site.body.scaledBody?.GetComponent<Renderer>()?.sharedMaterial;
+            bool gasGiant = IsGasGiant(map);
             Color ground = SurfaceColor(site.body, latitude, longitude);
-            groundColor = new Color(Mathf.Clamp01(ground.r * 2f), Mathf.Clamp01(ground.g * 2f), Mathf.Clamp01(ground.b * 2f), 1f);
+            // the grey texture averages 0.5: the color doubled; a gas giant's cloud color as it is (its cloud tops are
+            // darker than the editor's light makes them, tried in the game against Jool from a site on it)
+            float groundScale = gasGiant ? 1f : 2f;
+            groundColor = new Color(Mathf.Clamp01(ground.r * groundScale), Mathf.Clamp01(ground.g * groundScale), Mathf.Clamp01(ground.b * groundScale), 1f);
             foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
             {
                 if (renderer.name.Equals("ksc_terrain", StringComparison.OrdinalIgnoreCase))
@@ -185,6 +193,17 @@ namespace KerbalKonstructs.Core
                 {
                     sceneryCamera.clearFlags = CameraClearFlags.Depth;
                 }
+            }
+            else if (gasGiant && TryHorizonColor(map, out Color horizon))
+            {
+                // a dark sky over a band of the atmosphere's color at the horizon (the fog), as from Jool's cloud tops
+                if (skybox != null && skybox.HasProperty("_Tint"))
+                {
+                    skyboxCopy = new Material(skybox);
+                    skyboxCopy.SetColor("_Tint", horizon * 0.12f);
+                    RenderSettings.skybox = skyboxCopy;
+                }
+                RenderSettings.fogColor = horizon * 0.8f;
             }
             else if (!site.body.isHomeWorld)
             {
@@ -530,12 +549,83 @@ namespace KerbalKonstructs.Core
         /// The surface color at the position, from the body's scaled space texture: the scaled mesh's vertex closest to
         /// the position gives the texture coordinate (whatever mapping the body's texture uses)
         /// </summary>
+        /// <summary>
+        /// KSP's gas giant shader (Jool): the color comes from a cloud pattern (a map of the planet, its red channel)
+        /// looked up in a color ramp, there is no main texture
+        /// </summary>
+        internal static bool IsGasGiant(Material material)
+        {
+            return material != null && material.HasProperty("_CloudPatternTexture") && material.HasProperty("_CloudColorMap")
+                && material.GetTexture("_CloudPatternTexture") != null && material.GetTexture("_CloudColorMap") != null;
+        }
+
+
+        /// <summary>
+        /// The color of the atmosphere at the horizon: the brightest end of the map's rim color ramp (Jool green, Kerbin's
+        /// and Laythe's blue)
+        /// </summary>
+        private static bool TryHorizonColor(Material material, out Color color)
+        {
+            color = Color.clear;
+            Texture ramp = (material != null && material.HasProperty("_rimColorRamp")) ? material.GetTexture("_rimColorRamp") : null;
+            if (ramp == null)
+            {
+                return false;
+            }
+            Color[] pixels = ReadTexture(ramp, 64, 4);
+            color = (pixels[0] + pixels[64] + pixels[128] + pixels[192]) / 4f;
+            color.a = 1f;
+            return true;
+        }
+
+
+        /// <summary>
+        /// The color of a gas giant's color ramp for a value of its cloud pattern (0..1, the ramp runs bottom to top)
+        /// </summary>
+        private static Color RampColor(Texture ramp, float value)
+        {
+            Color[] pixels = ReadTexture(ramp, 4, 256);
+            Color color = pixels[Mathf.Clamp(Mathf.RoundToInt(value * 255f), 0, 255) * 4 + 1];
+            color.a = 1f;
+            return color;
+        }
+
+
+        /// <summary>
+        /// A texture's pixels at the given size (drawn into a render texture and read back: the texture may not be
+        /// readable)
+        /// </summary>
+        private static Color[] ReadTexture(Texture texture, int width, int height)
+        {
+            RenderTexture target = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32);
+            RenderTexture active = RenderTexture.active;
+            Texture2D read = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            try
+            {
+                Graphics.Blit(texture, target);
+                RenderTexture.active = target;
+                read.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                read.Apply(false);
+                return read.GetPixels();
+            }
+            finally
+            {
+                RenderTexture.active = active;
+                RenderTexture.ReleaseTemporary(target);
+                Destroy(read);
+            }
+        }
+
+
         private static Color SurfaceColor(CelestialBody body, double latitude, double longitude)
         {
             Color fallback = new Color(0.45f, 0.45f, 0.45f, 1f);
             GameObject scaled = body.scaledBody;
             Mesh mesh = scaled?.GetComponent<MeshFilter>()?.sharedMesh;
-            Texture texture = scaled?.GetComponent<Renderer>()?.sharedMaterial?.mainTexture;
+            Material material = scaled?.GetComponent<Renderer>()?.sharedMaterial;
+            bool gasGiant = IsGasGiant(material);
+            // a gas giant: its cloud pattern at the site, looked up in its color ramp below
+            Texture texture = gasGiant ? material.GetTexture("_CloudPatternTexture") : material?.mainTexture;
             if (mesh == null || texture == null || !mesh.isReadable)
             {
                 return fallback;
@@ -586,6 +676,10 @@ namespace KerbalKonstructs.Core
                 }
                 Color color = sum / count;
                 color.a = 1f;
+                if (gasGiant)
+                {
+                    return RampColor(material.GetTexture("_CloudColorMap"), color.r);
+                }
                 return color;
             }
             finally
