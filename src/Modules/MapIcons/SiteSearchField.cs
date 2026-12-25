@@ -100,8 +100,7 @@ namespace KerbalKonstructs.Modules
             Button clearButton = clear.AddComponent<Button>();
             clearButton.targetGraphic = clearImage;
             clearButton.onClick.AddListener(delegate { field.text = string.Empty; });
-            TextMeshProUGUI clearText = NewText(clear.transform, "X", "X", 11, Color.white, FontStyles.Bold);
-            clearText.alignment = TextAlignmentOptions.Center;
+            NewText(clear.transform, "X", "X", 11, Color.white, FontStyles.Bold, TextAlignmentOptions.Center);
 
             // set last: the field reports its starting text to nobody
             search.changed = changed;
@@ -163,7 +162,8 @@ namespace KerbalKonstructs.Modules
         }
 
 
-        private static TextMeshProUGUI NewText(Transform parent, string objectName, string text, float size, Color color, FontStyles style)
+        private static TextMeshProUGUI NewText(Transform parent, string objectName, string text, float size, Color color, FontStyles style,
+            TextAlignmentOptions alignment = TextAlignmentOptions.MidlineLeft)
         {
             GameObject textObject = new GameObject(objectName, typeof(RectTransform));
             textObject.transform.SetParent(parent, false);
@@ -180,8 +180,11 @@ namespace KerbalKonstructs.Modules
             tmp.fontStyle = style;
             tmp.enableWordWrapping = false;
             tmp.overflowMode = TextOverflowModes.Overflow;
-            tmp.alignment = TextAlignmentOptions.MidlineLeft;
+            tmp.alignment = alignment;
             tmp.raycastTarget = false;
+            // a text made in a hidden parent is woken up later, and waking up puts its alignment back to top left (seen
+            // in the game): set again once it starts
+            textObject.AddComponent<KKTextAlignment>().alignment = alignment;
             return tmp;
         }
 
@@ -191,6 +194,25 @@ namespace KerbalKonstructs.Modules
             image.sprite = sprite;
             image.type = (sprite != null && sprite.border != Vector4.zero) ? Image.Type.Sliced : Image.Type.Simple;
             image.color = color;
+        }
+    }
+
+
+    /// <summary>
+    /// Sets a text's alignment when it starts: TextMesh Pro puts the alignment of a text made while its parent was hidden
+    /// back to top left when it wakes up
+    /// </summary>
+    internal class KKTextAlignment : MonoBehaviour
+    {
+        internal TextAlignmentOptions alignment = TextAlignmentOptions.MidlineLeft;
+
+        private void Start()
+        {
+            TMP_Text text = GetComponent<TMP_Text>();
+            if (text != null)
+            {
+                text.alignment = alignment;
+            }
         }
     }
 }
