@@ -115,6 +115,18 @@ namespace KerbalKonstructs.Core
 
         }
 
+        /// <summary>The height map of that name, or null (without a warning: "None" or a map that isn't there)</summary>
+        internal static MapDecalsMap FindHeightMap(string name)
+        {
+            return name != null && heightMapList.TryGetValue(name, out MapDecalsMap map) ? map : null;
+        }
+
+        /// <summary>The color map of that name, or null (without a warning)</summary>
+        internal static MapDecalsMap FindColorMap(string name)
+        {
+            return name != null && colorMapList.TryGetValue(name, out MapDecalsMap map) ? map : null;
+        }
+
         internal static MapDecalsMap GetHeightMapByName(string name)
         {
             if (!heightMapList.ContainsKey(name))

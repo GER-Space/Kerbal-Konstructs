@@ -69,6 +69,10 @@ namespace KerbalKonstructs.UI2
         private static bool showOptions = false;
         private bool reloadPending = false;
 
+        // dots and outline of the terrain the current settings make, before Apply
+        private static bool showPreview = true;
+        private readonly TerrainPreview preview = new TerrainPreview();
+
         // undo / redo; the saved state of every decal edited in this session ("unsaved"); the state the terrain
         // shows ("not applied")
         private KKUndoHistory<DecalState> history = null;
@@ -127,6 +131,7 @@ namespace KerbalKonstructs.UI2
 
             CloseVectors();
             EditorGizmo.CloseGizmo();
+            preview.Clear();
             DismissDialog();
             selectedDecal = null;
             selectedDecalPrevious = null;
@@ -233,6 +238,7 @@ namespace KerbalKonstructs.UI2
             }
             CheckKeys();
             UpdateVectors();
+            preview.Update(selectedDecal, showPreview);
         }
 
 
@@ -443,6 +449,8 @@ namespace KerbalKonstructs.UI2
 
             // apply, save; deleting asks first and sits apart
             Separator();
+            DialogGUIBase previewRow = SwitchRow("Preview before Apply:", delegate { return showPreview; }, delegate (bool value) { showPreview = value; });
+            content.Add(previewRow);
             DialogGUIButton applyButton = new DialogGUIButton("Apply", Apply, 90f, itemHeight, false);
             applyButton.tooltipText = "Change the terrain with the current settings (not saved to disk)";
             DialogGUIButton saveButton = new DialogGUIButton("Save", Save, 90f, itemHeight, false);
