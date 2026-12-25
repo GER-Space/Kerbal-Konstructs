@@ -121,6 +121,10 @@
 			<HintPath>$(KSPRoot)\KSP_x64_Data\Managed\UnityEngine.TextRenderingModule.dll</HintPath>
 			<Private>False</Private>
 		</Reference>
+		<Reference Include="KSPAssets">
+			<HintPath>$(KSPRoot)\KSP_x64_Data\Managed\KSPAssets.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
 		<Reference Include="UnityEngine.UI">
 			<HintPath>$(KSPRoot)\KSP_x64_Data\Managed\UnityEngine.UI.dll</HintPath>
 			<Private>False</Private>
@@ -191,6 +195,13 @@
 		<Compile Include="Editor\Shared\VectorRenderer.cs" />
 		<Compile Include="ExternalAPI\API.cs" />
 		<Compile Include="ExternalAPI\ModelPreviewAPI.cs" />
+		<Compile Include="ExternalAPI\KSPediaAPI.cs" />
+		<Compile Include="UIKit\Kit.cs" />
+		<Compile Include="UIKit\PediaCanvas.cs" />
+		<Compile Include="UIKit\PediaScreen.cs" />
+		<Compile Include="UIKit\Theme.cs" />
+		<Compile Include="UIKit\Widgets.cs" />
+		<Compile Include="UIKit\Window.cs" />
 		<Compile Include="ExternalAPI\TerrainTextureAPI.cs" />
 		<Compile Include="ExternalAPI\VariantAPI.cs" />
 		<Compile Include="ExternalAPI\FacilityAPI.cs" />
