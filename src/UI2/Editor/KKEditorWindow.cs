@@ -13,7 +13,7 @@ namespace KerbalKonstructs.UI2
     /// &lt;&lt; &lt; &gt; &gt;&gt;, on/off switch, choice buttons, increment buttons).
     /// Subclasses fill CreateContent() and react to OnUpdate() (called every frame while the window is open).
     /// </summary>
-    internal abstract class KKEditorWindow
+    public abstract class KKEditorWindow
     {
         private KKWindowFrame frame;
 
@@ -27,6 +27,7 @@ namespace KerbalKonstructs.UI2
                     frame = new KKWindowFrame(new WindowSpec
                     {
                         Name = WindowName,
+                        Brand = WindowBrand,
                         TitleText = delegate { return WindowTitle; },
                         Width = WindowWidth,
                         DefaultPosition = DefaultPosition,
@@ -58,6 +59,9 @@ namespace KerbalKonstructs.UI2
 
         /// <summary>Text in the title bar</summary>
         protected abstract string WindowTitle { get; }
+
+        /// <summary>The mod's mark at the left of the title bar, "-KK-" for KK's windows (another mod's subclass sets its own)</summary>
+        protected virtual string WindowBrand => "-KK-";
 
         protected virtual float WindowWidth => 340f;
 

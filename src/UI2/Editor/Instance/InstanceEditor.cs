@@ -14,7 +14,7 @@ namespace KerbalKonstructs.UI2
     /// (facility, launch site, grass, variant, group). UI2 version of the old IMGUI "EditorGUI".
     /// The options are on/off switches; a text field applies its value when you press Enter or leave the field.
     /// </summary>
-    internal class InstanceEditor : KKEditorWindow
+    public class InstanceEditor : KKEditorWindow
     {
         protected enum Reference
         {
@@ -23,7 +23,7 @@ namespace KerbalKonstructs.UI2
         }
 
         private static InstanceEditor _instance = null;
-        internal static InstanceEditor instance
+        public static InstanceEditor instance
         {
             get
             {
@@ -117,7 +117,7 @@ namespace KerbalKonstructs.UI2
 
         #region Window handling
 
-        internal void Open()
+        public virtual void Open()
         {
             if (KerbalKonstructs.selectedInstance == null || KerbalKonstructs.selectedInstance.isPreview)
             {
@@ -511,6 +511,15 @@ namespace KerbalKonstructs.UI2
                 SwitchRow("Enable colliders:", delegate { return enableColliders; }, SetColliders, "Turn the colliders on while editing"),
                 SwitchRow("Show on anomaly scanners:", delegate { return selectedInstance.isScanable; }, delegate (bool value) { selectedInstance.isScanable = value; ApplySettings(); }));
 
+            CreateActions();
+        }
+
+
+        /// <summary>
+        /// The buttons at the end of the window (save, duplicate, delete, ...); another mod's subclass can put its own there
+        /// </summary>
+        protected virtual void CreateActions()
+        {
             // save; the actions that lose work apart from it (deleting asks first)
             Separator();
             DialogGUIButton saveButton = new DialogGUIButton("Save", Save, 100f, itemHeight, false);
@@ -748,7 +757,7 @@ namespace KerbalKonstructs.UI2
         }
 
 
-        private void Save()
+        protected void Save()
         {
             selectedInstance.SaveConfig();
             MarkSaved(selectedInstance);
