@@ -64,6 +64,12 @@ namespace KerbalKonstructs.Modules
 
         }
 
+        internal override void ResetToDefaultState()
+        {
+            base.ResetToDefaultState();
+            storedVessels = new List<StoredVessel>();
+        }
+
 
         // static functions, that make live a lot easier
 

@@ -465,7 +465,8 @@ namespace KerbalKonstructs.Core
             }
             groupCenter = StaticDatabase.GetGroupCenter(groupCenterName);
 
-            if (RelativePosition.Equals(Vector3.zero))
+            // no position in the group, but one on the body: an old config, or a new static. Neither: exactly at the group center
+            if (RelativePosition.Equals(Vector3.zero) && !RadialPosition.Equals(Vector3.zero))
             {
                 Log.Normal("LegacySpawnInstance called for " + groupCenterName + "_" + model.name);
                 LegacySpawnInstance();
@@ -524,7 +525,11 @@ namespace KerbalKonstructs.Core
             gameObject.transform.localPosition = RadialPosition.normalized * (float)(CelestialBody.Radius + alt);
             gameObject.transform.localRotation = Quaternion.FromToRotation(Orientation, gameObject.transform.localPosition.normalized) * Quaternion.AngleAxis(RotationAngle, Vector3.up);
 
-            KerbalKonstructs.convertLegacyConfigs = true;
+            // only an old config file has to be converted, not a static that was just placed or one of the save game
+            if (configUrl != null && !isInSavegame)
+            {
+                KerbalKonstructs.convertLegacyConfigs = true;
+            }
         }
 
 
@@ -685,6 +690,12 @@ namespace KerbalKonstructs.Core
         internal void Destroy()
         {
             if (StaticsEditorGUI.selectedObject == this) StaticsEditorGUI.selectedObject = null;
+
+            if (isActive)
+            {
+                // the landing guide markers would go on using it
+                GroupCenter.DeActivateInstance(this);
+            }
 
             if (launchSite != null)
             {

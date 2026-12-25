@@ -99,6 +99,9 @@ namespace KerbalKonstructs.Modules
         }
 
 
+        // the career settings as they were before a save was loaded (staff, production, ...)
+        private readonly Dictionary<string, object> careerDefaults = new Dictionary<string, object>();
+
         private bool openState = false;
         private string openString = "Closed";
         internal string defaultState = "Closed";
@@ -142,6 +145,10 @@ namespace KerbalKonstructs.Modules
                 if (Attribute.IsDefined(field, typeof(CFGSetting)))
                 {
                     ConfigUtil.ReadCFGNode(this, field, cfgNode);
+                }
+                if (Attribute.IsDefined(field, typeof(CareerSetting)))
+                {
+                    careerDefaults[field.Name] = field.GetValue(this);
                 }
             }
 
@@ -333,9 +340,14 @@ namespace KerbalKonstructs.Modules
             isOpen = false;
         }
 
-        // Resets the facility/LaunchSite to its default state
+        // Resets the facility to its default state: nothing of another save stays (see also the overrides)
         internal virtual void ResetToDefaultState()
         {
+            foreach (KeyValuePair<string, object> setting in careerDefaults)
+            {
+                allFields[this.GetType().Name][setting.Key].SetValue(this, setting.Value);
+            }
+
             if (OpenCloseState != defaultState)
             {
                 if (isOpen)

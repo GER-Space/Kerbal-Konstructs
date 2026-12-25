@@ -346,6 +346,15 @@ namespace KerbalKonstructs.Core
 
 
         /// <summary>
+        /// Is there a body with this name? (GetCelestialBody without the error in the log; true without a name)
+        /// </summary>
+        internal static bool IsBodyInstalled(string name)
+        {
+            return string.IsNullOrEmpty(name) || name == "HomeWorld" || FlightGlobals.Bodies.Exists(body => body.name == name);
+        }
+
+
+        /// <summary>
         /// Fast convert of a bodyname to a CelestianBody object also Supports "Homeworld" as a key
         /// </summary>
         /// <param name="name"></param>

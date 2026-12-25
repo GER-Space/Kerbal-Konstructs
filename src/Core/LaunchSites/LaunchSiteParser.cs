@@ -74,6 +74,12 @@ namespace KerbalKonstructs.Core
                     cfgNode.SetValue("OpenCloseState", site.defaultState, true);
                     continue;
                 }
+                if (field.Key == "LaunchSiteIsHidden")
+                {
+                    // the config's setting: the property is false while the site is open or discovered
+                    cfgNode.SetValue("LaunchSiteIsHidden", site.IsHiddenInConfig, true);
+                    continue;
+                }
 
                 if (Attribute.IsDefined(field.Value, typeof(CFGSetting)))
                     ConfigUtil.Write2CfgNode(site, field.Value, cfgNode);
@@ -98,6 +104,11 @@ namespace KerbalKonstructs.Core
 
             foreach (var field in launchSiteProperties)
             {
+                if (field.Key == "isOpen")
+                {
+                    cfgNode.SetValue("isOpen", site.IsOpenInCareer, true);
+                    continue;
+                }
                 if (Attribute.IsDefined(field.Value, typeof(CareerSetting)))
                 {
                     ConfigUtil.Write2CfgNode(site, field.Value, cfgNode);

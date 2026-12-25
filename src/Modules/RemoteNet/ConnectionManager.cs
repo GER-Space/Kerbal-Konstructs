@@ -301,9 +301,14 @@ namespace KerbalKonstructs.Modules
             if (openCNStations.Contains(instance))
             {
                 Log.Normal("Closing Antenna for " + instance.Group);
-                CommNetHome commNetGroundStation = instance.gameObject.GetComponent<CommNetHome>();
-                //commNetGroundStation.enabled = false;
-                UnityEngine.Object.Destroy(commNetGroundStation);
+                // (the static may be gone already; one closed before in this frame is still there)
+                if (instance.gameObject != null)
+                {
+                    foreach (CommNetHome commNetGroundStation in instance.gameObject.GetComponents<CommNetHome>())
+                    {
+                        UnityEngine.Object.Destroy(commNetGroundStation);
+                    }
+                }
                 openCNStations.Remove(instance);
             }
         }
