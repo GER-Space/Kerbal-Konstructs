@@ -48,7 +48,10 @@ namespace KerbalKonstructs.UIKit
 
         public override void Text(float x, float y, float w, float h, string text, float size, string color, Align align = Align.Left, bool bold = false, bool middle = false)
         {
-            TextMeshProUGUI label = Place("Text", x, y, w, h).gameObject.AddComponent<TextMeshProUGUI>();
+            RectTransform rect = Place("Text", x, y, w, h);
+            TextMeshProUGUI label = rect.gameObject.AddComponent<TextMeshProUGUI>();
+            // TextMeshPro gives a new text its default size (200 × 50), whatever the RectTransform had before
+            rect.sizeDelta = new Vector2(w, h);
             label.font = Kit.Font;
             label.color = Kit.Hex(color);
             label.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal;

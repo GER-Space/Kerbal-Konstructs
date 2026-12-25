@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -258,6 +259,7 @@ namespace KerbalKonstructs.UIKit
             viewport.offsetMin = Vector2.zero;
             viewport.offsetMax = new Vector2(-12f, 0f);
             viewport.gameObject.AddComponent<RectMask2D>();
+            viewport.gameObject.AddComponent<ScrollCulling>();
             Background(viewport, null, new Color(0f, 0f, 0f, 0.001f));     // catches the wheel over gaps
 
             RectTransform content = Column(viewport, spacing, 0, "Content");
@@ -482,6 +484,39 @@ namespace KerbalKonstructs.UIKit
                 GameObject child = container.GetChild(i).gameObject;
                 child.SetActive(false);
                 UnityEngine.Object.Destroy(child);
+            }
+        }
+
+
+        /// <summary>
+        /// Keeps the rows of a scroll area visible. Unity 2019.4's RectMask2D only looks again whether a graphic is
+        /// inside the area when it notices that the graphic moved. It misses moves when the content is built, laid out
+        /// and scrolled within one frame (Window.Rebuild): rows that were outside for a moment stayed invisible. Later
+        /// Unity versions check every graphic every frame, as this does.
+        /// </summary>
+        private class ScrollCulling : MonoBehaviour
+        {
+            private static readonly List<MaskableGraphic> graphics = new List<MaskableGraphic>();
+            private RectMask2D mask;
+
+            private void Awake() => mask = GetComponent<RectMask2D>();
+
+            private void LateUpdate()
+            {
+                Rect area = mask.canvasRect;
+                if (area.width <= 0f || area.height <= 0f)
+                {
+                    return;
+                }
+                GetComponentsInChildren(false, graphics);
+                foreach (MaskableGraphic graphic in graphics)
+                {
+                    if (graphic.gameObject != gameObject)
+                    {
+                        graphic.Cull(area, true);
+                    }
+                }
+                graphics.Clear();
             }
         }
     }
