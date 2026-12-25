@@ -33,6 +33,11 @@ namespace KerbalKonstructs.Modules
         private ScrollRect scroll;
         private Toggle tab;
         private RectTransform list;
+        // in the list: the search field, the tree (built again when what it shows changes) and the text when nothing matches
+        private RectTransform treeRoot;
+        private TextMeshProUGUI noMatchText;
+        private const float searchHeight = 24f;
+        private const string searchLockName = "KK_TrackingSiteSearch";
         private ToggleGroup rowGroup;
         // the list the side bar showed before the tab was selected
         private RectTransform previousContent;
@@ -175,9 +180,20 @@ namespace KerbalKonstructs.Modules
                 rowGroup = list.gameObject.AddComponent<ToggleGroup>();
             }
             rowGroup.allowSwitchOff = true;
+            // the search field at the top of the list, the tree below it (LaunchSiteTree.Build empties what it builds in)
+            SiteSearchField.Create(list, searchHeight, ControlTypes.KEYBOARDINPUT, searchLockName, OnSearchChanged);
+            GameObject treeObject = new GameObject("KK_SiteTree", typeof(RectTransform));
+            treeObject.transform.SetParent(list, false);
+            VerticalLayoutGroup treeLayout = treeObject.AddComponent<VerticalLayoutGroup>();
+            LaunchSiteTree.ConfigureLayout(treeLayout);
+            treeLayout.spacing = spacing;
+            treeRoot = (RectTransform)treeObject.transform;
+            noMatchText = SiteSearchField.NoMatchLabel(list, searchHeight);
+
             list.gameObject.SetActive(false);
 
             tree = new LaunchSiteTree(rowHeight, spacing, AddBodyRow, AddSiteRow);
+            tree.search = SiteSearchField.searchText;
             LaunchSiteTree.Subscribe(OnListChanged);
         }
 
@@ -320,6 +336,16 @@ namespace KerbalKonstructs.Modules
         }
 
 
+        private void OnSearchChanged(string value)
+        {
+            if (tree != null)
+            {
+                tree.search = value;
+                rebuildPending = true;
+            }
+        }
+
+
         private void Rebuild()
         {
             rebuildPending = false;
@@ -328,7 +354,8 @@ namespace KerbalKonstructs.Modules
             holder = holderObject.transform;
             try
             {
-                tree.Build(list);
+                tree.Build(treeRoot);
+                noMatchText.gameObject.SetActive(tree.Searching && tree.shownCount == 0);
             }
             finally
             {

@@ -49,11 +49,7 @@ namespace KerbalKonstructs.Modules
 
         private RectTransform content;
         private LaunchSiteTree tree;
-        // the search (kept for the session, in the editors and the flight map alike)
-        private static string searchText = string.Empty;
-        private TMP_InputField searchField;
         private TextMeshProUGUI noMatchText;
-        private bool searchLocked;
         // what the list shows changed (LaunchSiteTree.Subscribe): built again once, at the end of the frame
         private bool rebuildPending;
         private bool inputLocked;
@@ -176,7 +172,12 @@ namespace KerbalKonstructs.Modules
             closeText.alignment = TextAlignmentOptions.Center;
             Stretch(closeText.rectTransform);
 
-            BuildSearch(panel, skin);
+            // the search field below the title (SiteSearchField); while it has the focus KSP's keys are locked, in the
+            // editors the editor's too
+            float searchTop = -titleHeight - 2f;
+            SiteSearchField search = SiteSearchField.Create(panel, searchHeight,
+                InEditor ? (ControlTypes.KEYBOARDINPUT | ControlTypes.EDITOR_LOCK) : ControlTypes.KEYBOARDINPUT, searchLockName, OnSearchChanged);
+            Place((RectTransform)search.transform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(8f, searchTop - searchHeight), new Vector2(-8f, searchTop));
 
             // scroll view
             GameObject scrollObject = new GameObject("Scroll", typeof(RectTransform));
@@ -213,11 +214,11 @@ namespace KerbalKonstructs.Modules
             scroll.verticalScrollbar = NewScrollbar(scrollObject.transform, skin);
             scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
 
-            noMatchText = NewText(scrollObject.transform, "NoMatch", "No launch site matches the search", 12, infoColor, FontStyles.Italic);
+            noMatchText = NewText(scrollObject.transform, "NoMatch", SiteSearchField.noMatchText, 12, infoColor, FontStyles.Italic);
             Place(noMatchText.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(6f, -24f), new Vector2(-6f, -4f));
 
             tree = InEditor ? new LaunchSiteTree(rowHeight, rowSpacing, AddBodyRow, AddSiteRow, ShowsInEditor) : new LaunchSiteTree(rowHeight, rowSpacing, AddBodyRow, AddSiteRow);
-            tree.search = searchText;
+            tree.search = SiteSearchField.searchText;
             BuildTree();
             LaunchSiteTree.Subscribe(OnListChanged);
         }
@@ -230,88 +231,12 @@ namespace KerbalKonstructs.Modules
         }
 
 
-        /// <summary>
-        /// The search field below the title, with a button that clears it. The list follows each key press. While the
-        /// field has the focus, KSP's keys (in the editors also the editor's) are locked.
-        /// </summary>
-        private void BuildSearch(RectTransform panel, UISkinDef skin)
-        {
-            const float clearWidth = 22f;
-            float top = -titleHeight - 2f;
-
-            // made inactive and switched on when it's set up (the input field needs its parts when it's enabled)
-            GameObject fieldObject = new GameObject("Search", typeof(RectTransform));
-            fieldObject.SetActive(false);
-            fieldObject.transform.SetParent(panel, false);
-            Place((RectTransform)fieldObject.transform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(8f, top - searchHeight), new Vector2(-8f - clearWidth - 4f, top));
-            Image fieldBackground = fieldObject.AddComponent<Image>();
-            SetSprite(fieldBackground, skin.textField.normal.background, Color.white);
-
-            GameObject area = new GameObject("Text Area", typeof(RectTransform));
-            area.transform.SetParent(fieldObject.transform, false);
-            Place((RectTransform)area.transform, Vector2.zero, Vector2.one, new Vector2(6f, 2f), new Vector2(-6f, -2f));
-            area.AddComponent<RectMask2D>();
-
-            TextMeshProUGUI placeholder = NewText(area.transform, "Placeholder", "Search: name, group, planet, kind", 12, infoColor, FontStyles.Italic);
-            Stretch(placeholder.rectTransform);
-            TextMeshProUGUI text = NewText(area.transform, "Text", string.Empty, 12, Color.white, FontStyles.Normal);
-            text.overflowMode = TextOverflowModes.Overflow;
-            Stretch(text.rectTransform);
-
-            searchField = fieldObject.AddComponent<TMP_InputField>();
-            searchField.textViewport = (RectTransform)area.transform;
-            searchField.textComponent = text;
-            searchField.placeholder = placeholder;
-            searchField.fontAsset = UISkinManager.TMPFont;
-            searchField.pointSize = 12;
-            searchField.targetGraphic = fieldBackground;
-            searchField.lineType = TMP_InputField.LineType.SingleLine;
-            searchField.caretColor = Color.white;
-            searchField.text = searchText;
-            searchField.onValueChanged.AddListener(OnSearchChanged);
-            searchField.onSelect.AddListener(delegate { LockSearchKeys(); });
-            searchField.onDeselect.AddListener(delegate { ReleaseSearchLock(); });
-            searchField.onEndEdit.AddListener(delegate { ReleaseSearchLock(); });
-            fieldObject.SetActive(true);
-
-            GameObject clear = new GameObject("ClearSearch", typeof(RectTransform));
-            clear.transform.SetParent(panel, false);
-            Place((RectTransform)clear.transform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-8f - clearWidth, top - searchHeight), new Vector2(-8f, top));
-            Image clearImage = clear.AddComponent<Image>();
-            SetSprite(clearImage, skin.button.normal.background, Color.white);
-            Button clearButton = clear.AddComponent<Button>();
-            clearButton.targetGraphic = clearImage;
-            clearButton.onClick.AddListener(delegate { searchField.text = string.Empty; });
-            TextMeshProUGUI clearText = NewText(clear.transform, "X", "X", 11, Color.white, FontStyles.Bold);
-            clearText.alignment = TextAlignmentOptions.Center;
-            Stretch(clearText.rectTransform);
-        }
-
-
         private void OnSearchChanged(string value)
         {
-            searchText = value ?? string.Empty;
             if (tree != null)
             {
-                tree.search = searchText;
+                tree.search = value;
                 rebuildPending = true;
-            }
-        }
-
-
-        private void LockSearchKeys()
-        {
-            InputLockManager.SetControlLock(InEditor ? (ControlTypes.KEYBOARDINPUT | ControlTypes.EDITOR_LOCK) : ControlTypes.KEYBOARDINPUT, searchLockName);
-            searchLocked = true;
-        }
-
-
-        private void ReleaseSearchLock()
-        {
-            if (searchLocked)
-            {
-                InputLockManager.RemoveControlLock(searchLockName);
-                searchLocked = false;
             }
         }
 
@@ -580,7 +505,6 @@ namespace KerbalKonstructs.Modules
         {
             LaunchSiteTree.Unsubscribe(OnListChanged);
             ReleaseInputLock();
-            ReleaseSearchLock();
             KKFlightRow.selected = null;
             if (instance == this)
             {
