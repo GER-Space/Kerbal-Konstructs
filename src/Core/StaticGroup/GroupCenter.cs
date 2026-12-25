@@ -473,6 +473,15 @@ namespace KerbalKonstructs.Core
 
         public void RenameGroup(string newName)
         {
+            // its map decals move along
+            foreach (MapDecalInstance decal in DecalsDatabase.allMapDecalInstances)
+            {
+                if (decal.CelestialBody == CelestialBody && decal.Group == Group)
+                {
+                    decal.Group = newName;
+                }
+            }
+
             StaticDatabase.RemoveGroupCenter(this);
             Group = newName;
             StaticDatabase.AddGroupCenter(this);

@@ -140,8 +140,20 @@ namespace KerbalKonstructs.Modules.Career
                 return null;
             }
             MapDecalUtils.PlaceDecal(newMapDecalInstance, false);
-            newMapDecalInstance.Group = DecalsDatabase.GetCloesedCenter(newMapDecalInstance.mapDecal.transform.position).Group;
+            // its group may be one of the save game, which are loaded after the decals: checked then (SetMissingGroups)
             return newMapDecalInstance;
+        }
+
+
+        /// <summary>
+        /// After the save game's groups were loaded: its decals whose group doesn't exist get the closest one
+        /// </summary>
+        internal static void SetMissingGroups()
+        {
+            foreach (MapDecalInstance decal in DecalsDatabase.allMapDecalInstances.Where(d => d.isInSavegame))
+            {
+                MapDecalUtils.SetGroupIfMissing(decal);
+            }
         }
     }
 }

@@ -311,7 +311,7 @@ namespace KerbalKonstructs.Core
 
                     instance.Update(false);
 
-                    instance.Group = DecalsDatabase.GetCloesedCenter(instance.mapDecal.transform.position).Group;
+                    MapDecalUtils.SetGroupIfMissing(instance);
                 }
 
             }
@@ -600,8 +600,7 @@ namespace KerbalKonstructs.Core
 
             foreach (MapDecalInstance mapDecalInstance in DecalsDatabase.allMapDecalInstances)
             {
-
-                mapDecalInstance.Group = DecalsDatabase.GetCloesedCenter(mapDecalInstance.gameObject.transform.position).Group;
+                if (mapDecalInstance.isInSavegame) continue;
 
                 if (!System.IO.Directory.Exists(basePath + mapDecalInstance.Group))
                 {

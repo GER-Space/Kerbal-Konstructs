@@ -197,6 +197,24 @@ namespace KerbalKonstructs.Core
 
 
         /// <summary>
+        /// A decal keeps the group that was chosen for it. Only when that doesn't exist (none chosen yet, deleted), it gets
+        /// the closest one on its body.
+        /// </summary>
+        internal static void SetGroupIfMissing(MapDecalInstance decal)
+        {
+            if (StaticDatabase.HasGroupCenter(decal.CelestialBody.name + "_" + decal.Group))
+            {
+                return;
+            }
+            GroupCenter closest = GetClosestCenter(decal.CelestialBody, decal.mapDecal.transform.position);
+            if (closest != null)
+            {
+                decal.Group = closest.Group;
+            }
+        }
+
+
+        /// <summary>
         /// Puts a decal at its latitude, longitude and altitude (AbsolutOffset) and applies its settings to the terrain.
         /// rebuildSphere: rebuild the body's terrain now (false when several decals change: rebuild once after them).
         /// </summary>

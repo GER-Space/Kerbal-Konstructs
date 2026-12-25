@@ -188,7 +188,8 @@ namespace KerbalKonstructs
         /// <summary>
         /// Places a static at a position, alt meters above the terrain. inSavegame: the static belongs to the save
         /// game (saved and loaded with it, like the statics of the career editor); false: it is written to an instance
-        /// config file in GameData right away, like the statics of the instance editor. Returns its UUID, or null.
+        /// config file in GameData right away, like the statics of the instance editor. groupname: a group on this body;
+        /// "SaveGame" is used when there is none with this name. Returns its UUID, or null.
         /// </summary>
         public static string PlaceStatic(string modelName, string bodyName, double lat, double lng, float alt, float rotation, bool isScanable = false, string groupname = "SaveGame", string variant = default, bool inSavegame = true)
         {
@@ -202,7 +203,7 @@ namespace KerbalKonstructs
                 //instance.mesh = UnityEngine.Object.Instantiate(model.prefab);
                 instance.RadiusOffset = alt;
                 instance.CelestialBody = ConfigUtil.GetCelestialBody(bodyName);
-                if (StaticDatabase.HasGroupCenter(groupname))
+                if (StaticDatabase.HasGroupCenter(instance.CelestialBody.name + "_" + groupname))
                 {
                     instance.Group = groupname;
                 }
@@ -295,9 +296,13 @@ namespace KerbalKonstructs
             return false;
         }
 
+        /// <summary>
+        /// Creates a group on the current main body, at the active vessel or at RadialPosition. Returns its name, or an
+        /// empty string when the body already has a group with this name (use GetGroupCenter for that one).
+        /// </summary>
         public static string CreateGroup(string groupName, Vector3 RadialPosition = default(Vector3), float heading = 0f)
         {
-            if (!StaticDatabase.HasGroupCenter(groupName))
+            if (!StaticDatabase.HasGroupCenter(FlightGlobals.currentMainBody.name + "_" + groupName))
             {
                 GroupCenter groupCenter = new GroupCenter
                 {

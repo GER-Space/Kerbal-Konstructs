@@ -29,6 +29,32 @@ namespace KerbalKonstructs.Core
         private static Vector3 vPlayerPos = Vector3.zero;
 
 
+        /// <summary>
+        /// Empties the database, except for what is made from KSP's own objects: the built-in groups (KSC, Making
+        /// History) with KSP's launch sites, and the models of KSP's buildings
+        /// </summary>
+        internal static void ResetToBuiltin()
+        {
+            GroupCenter[] builtinCenters = allGroupCenters.Where(center => center.isBuiltIn).ToArray();
+            StaticModel[] builtinModels = allStaticModels.Where(model => model.isSquad && model.config == null).ToArray();
+
+            Reset();
+
+            foreach (GroupCenter center in builtinCenters)
+            {
+                // the statics from the configs are gone, with their launch sites
+                center.childInstances.Clear();
+                center.launchsites.RemoveAll(site => !site.isSquad);
+                center.hidden = false;
+                AddGroupCenter(center);
+            }
+            foreach (StaticModel model in builtinModels)
+            {
+                RegisterModel(model, model.name);
+            }
+        }
+
+
         internal static void Reset()
         {
 

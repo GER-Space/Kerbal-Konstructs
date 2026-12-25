@@ -25,6 +25,10 @@ namespace KerbalKonstructs
         private bool shouldBeActive = false;
 
         private bool isRunning = false;
+        // switched off while an animation was running
+        private bool wasInterrupted = false;
+        // so fast that it isn't seen
+        private const float instantRate = 1000f;
         private bool isInitialized = false;
 
         private bool revAnimation = false;
@@ -83,7 +87,7 @@ namespace KerbalKonstructs
             revAnimation = bool.Parse(reverseAnimation);
             warpAnimation = bool.Parse(timeWarpAnimation);
 
-            StartCoroutine("ResetAnimationState");
+            StartCoroutine(PlayAnimation(false, instantRate));
 
             SetupCenter();
 
@@ -124,25 +128,22 @@ namespace KerbalKonstructs
                 Initialize();
             }
 
-            if (isActive == shouldBeActive)
+            if (isRunning)
             {
+                // wait until the running animation has finished
                 return;
-            } 
-            else
+            }
+
+            if (wasInterrupted)
             {
-                if (isRunning)
-                {
-                    // wait until the running animation has finished
-                    return;
-                }
-                if (shouldBeActive)
-                {
-                    this.StartCoroutine("SetActive");
-                }
-                else
-                {
-                    this.StartCoroutine("SetInActive");
-                }
+                wasInterrupted = false;
+                StartCoroutine(PlayAnimation(shouldBeActive, instantRate));
+                return;
+            }
+
+            if (isActive != shouldBeActive)
+            {
+                StartCoroutine(PlayAnimation(shouldBeActive, warpAnimation ? TimeWarp.CurrentRate : 1f));
             }
         }
 
@@ -162,101 +163,36 @@ namespace KerbalKonstructs
         }
 
 
-        private IEnumerator ResetAnimationState()
+        /// <summary>
+        /// The group is switched off (out of range, scene change): Unity ends the coroutine of a running animation
+        /// without its last lines. It is caught up on when the static is back (Update).
+        /// </summary>
+        private void OnDisable()
         {
-            isRunning = true;
-            float waitTime = GetRealTimeLength();
-
-            if (revAnimation)
+            if (isRunning)
             {
-                targetAnimation.speed = animationSpeed;
-                targetAnimation.time = 0;
+                StopAllCoroutines();
+                isRunning = false;
+                wasInterrupted = true;
             }
-            else
-            {
-                targetAnimation.speed = -animationSpeed;
-                targetAnimation.time = animLength;
-            }
-
-                targetAnimation.speed *= 1000f;
-                waitTime /= 1000f;
-
-            animationComponent.Play(animationName);
-            isActive = false;
-            yield return new WaitForSeconds(waitTime);
-            isRunning = false;
-
         }
 
 
-
-        private IEnumerator SetActive()
+        /// <summary>
+        /// Plays the animation to the lights' on or off state, rate times as fast as configured
+        /// </summary>
+        private IEnumerator PlayAnimation(bool active, float rate)
         {
-            //Log.Normal("first");
-            while (isRunning)
-            {
-                //Log.Normal("Still running");
-                yield return null;
-            }
-            //Log.Normal("playing");
             isRunning = true;
+            isActive = active;
 
-            float waitTime = GetRealTimeLength();
-
-            if (revAnimation)
-            {
-                targetAnimation.speed = -animationSpeed;
-                targetAnimation.time = animLength;
-            }
-            else
-            {
-                targetAnimation.speed = animationSpeed;
-                targetAnimation.time = 0;
-            }
-
-            if (warpAnimation)
-            {
-                targetAnimation.speed *= TimeWarp.CurrentRate;
-                waitTime /= TimeWarp.CurrentRate;
-            }
+            // forwards switches on, unless the animation is reversed
+            bool forward = (active != revAnimation);
+            targetAnimation.speed = (forward ? animationSpeed : -animationSpeed) * rate;
+            targetAnimation.time = forward ? 0 : animLength;
 
             animationComponent.Play(animationName);
-            isActive = true;
-            yield return new WaitForSeconds(waitTime);
-            isRunning = false;
-        }
-
-
-        private IEnumerator SetInActive()
-        {
-            while (isRunning)
-            {
-                yield return null;
-            }
-            isRunning = true;
-
-            float waitTime = GetRealTimeLength();
-
-            if (revAnimation)
-            {
-                targetAnimation.speed = animationSpeed;
-                targetAnimation.time = 0;
-            }
-            else
-            {
-                targetAnimation.speed = -animationSpeed;
-                targetAnimation.time = animLength;
-            }
-
-            if (warpAnimation)
-            {
-                targetAnimation.speed *= TimeWarp.CurrentRate;
-                waitTime /= TimeWarp.CurrentRate;
-            }
-
-            animationComponent.Play(animationName);
-            isActive = false;
-            yield return new WaitForSeconds(waitTime);
+            yield return new WaitForSeconds(GetRealTimeLength() / rate);
             isRunning = false;
         }
 

@@ -31,11 +31,14 @@ namespace KerbalKonstructs.Modules.Career
         {
             RemoveAllGroups();
 
-            if (!cfgNode.HasNode(groupCFGNodeName)) return;
+            if (cfgNode.HasNode(groupCFGNodeName))
+            {
+                ConfigNode groupNode = cfgNode.GetNode(groupCFGNodeName);
 
-            ConfigNode groupNode = cfgNode.GetNode(groupCFGNodeName);
+                foreach (ConfigNode instanceNode in groupNode.GetNodes()) LoadGroup(instanceNode);
+            }
 
-            foreach (ConfigNode instanceNode in groupNode.GetNodes()) LoadGroup(instanceNode);
+            CareerMapDecals.SetMissingGroups();
         }
 
         public static void RemoveAllGroups() => StaticDatabase.allGroupCenters.Where(g => g.isInSavegame).ToList().ForEach(g => g.DeleteGroupCenter());
