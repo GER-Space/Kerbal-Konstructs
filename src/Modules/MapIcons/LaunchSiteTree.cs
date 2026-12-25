@@ -1,4 +1,5 @@
 using KerbalKonstructs.Core;
+using KSP.Localization;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -43,6 +44,17 @@ namespace KerbalKonstructs.Modules
         private readonly Func<KKLaunchSite, bool> shows;
 
         private Dictionary<CelestialBody, List<KKLaunchSite>> sitesByBody = new Dictionary<CelestialBody, List<KKLaunchSite>>();
+
+        /// <summary>
+        /// The search of the list's view: only the sites with every word of it in their name, group, planet or kind
+        /// (e.g. "duna runway"); empty: all
+        /// </summary>
+        internal string search = string.Empty;
+
+        /// <summary>The number of sites in the list as it was built last</summary>
+        internal int shownCount { get; private set; }
+
+        internal bool Searching => !string.IsNullOrEmpty(search) && search.Trim().Length > 0;
 
         /// <param name="shows">the sites in the list (by default those the map filters let through)</param>
         internal LaunchSiteTree(float rowHeight, float spacing, BodyRowMaker bodyRow, SiteRowMaker siteRow, Func<KKLaunchSite, bool> shows = null)
@@ -93,12 +105,15 @@ namespace KerbalKonstructs.Modules
             }
 
             sitesByBody = new Dictionary<CelestialBody, List<KKLaunchSite>>();
+            shownCount = 0;
+            string[] words = Searching ? search.ToLowerInvariant().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries) : null;
             foreach (KKLaunchSite site in LaunchSiteManager.allLaunchSites)
             {
-                if (site == null || site.body == null || !shows(site))
+                if (site == null || site.body == null || !shows(site) || (words != null && !Matches(site, words)))
                 {
                     continue;
                 }
+                shownCount++;
                 if (!sitesByBody.TryGetValue(site.body, out List<KKLaunchSite> sites))
                 {
                     sites = new List<KKLaunchSite>();
@@ -183,7 +198,8 @@ namespace KerbalKonstructs.Modules
             }
 
             GameObject children = NewGroup(group.transform, "KK_Children", 0f);
-            bool collapsed = collapsedBodies.Contains(body.name);
+            // while searching, the planets show what was found below them
+            bool collapsed = !Searching && collapsedBodies.Contains(body.name);
             children.SetActive(!collapsed);
             GameObject header = bodyRow(group.transform, body, sites.Count, CountSites(body) - sites.Count, collapsed, children);
             header.transform.SetAsFirstSibling();
@@ -316,7 +332,8 @@ namespace KerbalKonstructs.Modules
 
         internal static bool ToggleCollapsed(CelestialBody body, GameObject children)
         {
-            bool hide = !collapsedBodies.Contains(body.name);
+            // by what is shown (while searching, a collapsed planet shows what was found below it)
+            bool hide = children.activeSelf;
             if (hide)
             {
                 collapsedBodies.Add(body.name);
@@ -333,6 +350,23 @@ namespace KerbalKonstructs.Modules
 
 
         #region texts
+
+        /// <summary>
+        /// Every word in the site's name, group, planet or kind (the words in lower case)
+        /// </summary>
+        private static bool Matches(KKLaunchSite site, string[] words)
+        {
+            string text = (site.LaunchSiteName + " " + ((site.staticInstance != null) ? site.staticInstance.Group : string.Empty) + " "
+                + site.body.bodyDisplayName.LocalizeRemoveGender() + " " + CategoryName(site.sitecategory)).ToLowerInvariant();
+            foreach (string word in words)
+            {
+                if (!text.Contains(word))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
 
         internal const string hiddenText = "Hidden, click to show";
 

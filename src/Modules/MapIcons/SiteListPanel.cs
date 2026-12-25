@@ -31,6 +31,8 @@ namespace KerbalKonstructs.Modules
         private const float rowHeight = 50f;
         private const float rowSpacing = 2f;
         private const float titleHeight = 28f;
+        private const float searchHeight = 24f;
+        private const string searchLockName = "KK_SiteListSearch";
         private const float scrollbarWidth = 10f;
         private const string inputLockName = "KK_SiteListPanel";
         // editors: between the panel's right edge and the screen's center, where the site window opens
@@ -47,6 +49,7 @@ namespace KerbalKonstructs.Modules
 
         private RectTransform content;
         private LaunchSiteTree tree;
+        private TextMeshProUGUI noMatchText;
         // what the list shows changed (LaunchSiteTree.Subscribe): built again once, at the end of the frame
         private bool rebuildPending;
         private bool inputLocked;
@@ -169,10 +172,17 @@ namespace KerbalKonstructs.Modules
             closeText.alignment = TextAlignmentOptions.Center;
             Stretch(closeText.rectTransform);
 
+            // the search field below the title (SiteSearchField); while it has the focus KSP's keys are locked, in the
+            // editors the editor's too
+            float searchTop = -titleHeight - 2f;
+            SiteSearchField search = SiteSearchField.Create(panel, searchHeight,
+                InEditor ? (ControlTypes.KEYBOARDINPUT | ControlTypes.EDITOR_LOCK) : ControlTypes.KEYBOARDINPUT, searchLockName, OnSearchChanged);
+            Place((RectTransform)search.transform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(8f, searchTop - searchHeight), new Vector2(-8f, searchTop));
+
             // scroll view
             GameObject scrollObject = new GameObject("Scroll", typeof(RectTransform));
             scrollObject.transform.SetParent(panel, false);
-            Place((RectTransform)scrollObject.transform, Vector2.zero, Vector2.one, new Vector2(6f, 8f), new Vector2(-6f, -titleHeight - 2f));
+            Place((RectTransform)scrollObject.transform, Vector2.zero, Vector2.one, new Vector2(6f, 8f), new Vector2(-6f, -titleHeight - searchHeight - 6f));
             ScrollRect scroll = scrollObject.AddComponent<ScrollRect>();
             scroll.horizontal = false;
             scroll.vertical = true;
@@ -204,9 +214,30 @@ namespace KerbalKonstructs.Modules
             scroll.verticalScrollbar = NewScrollbar(scrollObject.transform, skin);
             scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
 
+            noMatchText = NewText(scrollObject.transform, "NoMatch", SiteSearchField.noMatchText, 12, infoColor, FontStyles.Italic);
+            Place(noMatchText.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(6f, -24f), new Vector2(-6f, -4f));
+
             tree = InEditor ? new LaunchSiteTree(rowHeight, rowSpacing, AddBodyRow, AddSiteRow, ShowsInEditor) : new LaunchSiteTree(rowHeight, rowSpacing, AddBodyRow, AddSiteRow);
-            tree.Build(content);
+            tree.search = SiteSearchField.searchText;
+            BuildTree();
             LaunchSiteTree.Subscribe(OnListChanged);
+        }
+
+
+        private void BuildTree()
+        {
+            tree.Build(content);
+            noMatchText.gameObject.SetActive(tree.Searching && tree.shownCount == 0);
+        }
+
+
+        private void OnSearchChanged(string value)
+        {
+            if (tree != null)
+            {
+                tree.search = value;
+                rebuildPending = true;
+            }
         }
 
 
@@ -438,7 +469,7 @@ namespace KerbalKonstructs.Modules
             if (rebuildPending && tree != null && content != null)
             {
                 rebuildPending = false;
-                tree.Build(content);
+                BuildTree();
             }
         }
 
