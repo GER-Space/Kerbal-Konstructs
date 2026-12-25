@@ -16,8 +16,10 @@ namespace KerbalKonstructs.Core
     /// - airless bodies get no sky box and no fog (KSP's star field shows), other bodies with an atmosphere a sky and fog
     ///   tinted with the ground color; the home world keeps its sky
     /// - gas giants (KSP's "Terrain/Gas Giant" shader: no main texture, the color comes from a cloud pattern looked up in a
-    ///   color ramp) get the ramp's color at the site's pattern, a dark sky and fog in the color of their atmosphere
-    ///   (the rim color ramp of their map), as from their cloud tops in flight
+    ///   color ramp) get the ramp's color at the site's pattern and a dark sky tinted with the color of their atmosphere
+    ///   (the rim color ramp of their map). The terrain and the grass become clouds (the planet's pattern in its ramp's
+    ///   colors), the terrain see-through where they are thin, fading into the sky at the horizon (fog in the sky's
+    ///   color); the tarmac and asphalt (crawlerway, the pad's ramps) become metal plates
     /// It follows the launch site chosen in the editor; for the KSC's own sites the scenery stays as it is.
     /// </summary>
     [KSPAddon(KSPAddon.Startup.EditorAny, false)]
@@ -47,6 +49,12 @@ namespace KerbalKonstructs.Core
         private Material terrainCopy;
         private Material skybox;
         private Material skyboxCopy;
+        // a gas giant: clouds and metal (see Show)
+        private Material cloudMap;
+        private readonly Dictionary<Material, Material> metalCopies = new Dictionary<Material, Material>();
+        private static readonly Dictionary<Material, Texture2D[]> cloudTextures = new Dictionary<Material, Texture2D[]>();
+        private static Texture2D metalTexture;
+        private static readonly Color metalTint = new Color(0.42f, 0.44f, 0.47f, 1f);
         private bool fog;
         private Color fogColor;
         private CameraClearFlags clearFlags;
@@ -145,6 +153,7 @@ namespace KerbalKonstructs.Core
             // darker than the editor's light makes them, tried in the game against Jool from a site on it)
             float groundScale = gasGiant ? 1f : 2f;
             groundColor = new Color(Mathf.Clamp01(ground.r * groundScale), Mathf.Clamp01(ground.g * groundScale), Mathf.Clamp01(ground.b * groundScale), 1f);
+            cloudMap = gasGiant ? map : null;
             foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
             {
                 if (renderer.name.Equals("ksc_terrain", StringComparison.OrdinalIgnoreCase))
@@ -152,10 +161,21 @@ namespace KerbalKonstructs.Core
                     terrain = renderer;
                     terrainMaterial = renderer.sharedMaterial;
                     terrainCopy = new Material(terrainMaterial);
-                    Texture grey = GreyTexture(terrainMaterial.mainTexture);
+                    Texture grey = (cloudMap != null) ? CloudTextures(cloudMap)[0] : GreyTexture(terrainMaterial.mainTexture);
                     if (grey != null)
                     {
                         terrainCopy.mainTexture = grey;
+                    }
+                    if (cloudMap != null)
+                    {
+                        // clouds: see-through where they are thin (the sky box shows below them), drawn after the
+                        // opaque scenery
+                        Shader transparent = Shader.Find("Legacy Shaders/Transparent/Diffuse");
+                        if (transparent != null)
+                        {
+                            terrainCopy.shader = transparent;
+                            terrainCopy.renderQueue = 3000;
+                        }
                     }
                     // the grey texture averages 0.5
                     terrainCopy.color = groundColor;
@@ -177,6 +197,17 @@ namespace KerbalKonstructs.Core
                         ReplaceGround(renderer, terrainCopy);
                     }
                 }
+                if (cloudMap != null)
+                {
+                    // the asphalt of the pad's ramps and shoulders: metal like the tarmac of the grounds
+                    foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(false))
+                    {
+                        if (renderer != terrain && renderer.enabled && !(renderer is ParticleSystemRenderer))
+                        {
+                            ReplaceAsphalt(renderer);
+                        }
+                    }
+                }
             }
 
             fog = RenderSettings.fog;
@@ -196,14 +227,15 @@ namespace KerbalKonstructs.Core
             }
             else if (gasGiant && TryHorizonColor(map, out Color horizon))
             {
-                // a dark sky over a band of the atmosphere's color at the horizon (the fog), as from Jool's cloud tops
+                // a dark sky tinted with the atmosphere's color; the fog in the sky's color at the horizon, so the clouds
+                // fade into the sky (tried in the game)
                 if (skybox != null && skybox.HasProperty("_Tint"))
                 {
                     skyboxCopy = new Material(skybox);
                     skyboxCopy.SetColor("_Tint", horizon * 0.12f);
                     RenderSettings.skybox = skyboxCopy;
                 }
-                RenderSettings.fogColor = horizon * 0.8f;
+                RenderSettings.fogColor = horizon * 0.28f;
             }
             else if (!site.body.isHomeWorld)
             {
@@ -323,6 +355,57 @@ namespace KerbalKonstructs.Core
         }
 
 
+        /// <summary>
+        /// A gas giant: the asphalt materials of a renderer (the pad's ramps and shoulders, KSP's diffuse scenery shader)
+        /// become metal plates with a little shine
+        /// </summary>
+        private void ReplaceAsphalt(Renderer renderer)
+        {
+            Material[] current = renderer.sharedMaterials;
+            Material[] site = null;
+            for (int i = 0; i < current.Length; i++)
+            {
+                Material material = current[i];
+                if (material == null || !material.name.Contains("asphalt") || !material.HasProperty("_MainTex") || material.HasProperty("_TarmacTexture"))
+                {
+                    continue;
+                }
+                if (!metalCopies.TryGetValue(material, out Material copy))
+                {
+                    copy = new Material(material);
+                    Shader specular = Shader.Find("KSP/Scenery/Specular");
+                    if (specular != null)
+                    {
+                        copy.shader = specular;
+                    }
+                    copy.mainTexture = MetalTexture();
+                    copy.color = metalTint;
+                    if (copy.HasProperty("_SpecColor"))
+                    {
+                        copy.SetColor("_SpecColor", new Color(0.12f, 0.12f, 0.12f, 1f));
+                    }
+                    if (copy.HasProperty("_Shininess"))
+                    {
+                        copy.SetFloat("_Shininess", 0.35f);
+                    }
+                    metalCopies[material] = copy;
+                }
+                site = site ?? (Material[])current.Clone();
+                site[i] = copy;
+            }
+            if (site == null)
+            {
+                return;
+            }
+            // put back with the grounds (a ground renderer is there already, with its own materials)
+            if (!grounds.ContainsKey(renderer))
+            {
+                grounds[renderer] = current;
+            }
+            renderer.sharedMaterials = site;
+        }
+
+
         private static bool IsGround(Renderer renderer)
         {
             foreach (Material material in renderer.sharedMaterials)
@@ -360,7 +443,8 @@ namespace KerbalKonstructs.Core
             {
                 if (copy.HasProperty(property))
                 {
-                    Texture grey = GreyTexture(copy.GetTexture(property));
+                    // a gas giant: clouds (without alpha: KSP's ground shader reads it as its shine)
+                    Texture grey = (cloudMap != null && copy.GetTexture(property) != null) ? CloudTextures(cloudMap)[1] : GreyTexture(copy.GetTexture(property));
                     if (grey != null)
                     {
                         copy.SetTexture(property, grey);
@@ -368,6 +452,22 @@ namespace KerbalKonstructs.Core
                 }
             }
             copy.SetColor("_GrassColor", color);
+            if (cloudMap != null && copy.HasProperty("_TarmacTexture") && copy.GetTexture("_TarmacTexture") != null)
+            {
+                // the tarmac (crawlerway, roads, the pad's concrete): metal plates; textures with markings keep them, tinted
+                if (copy.GetTexture("_TarmacTexture").name == "ksc_exterior_terrain_asphalt")
+                {
+                    copy.SetTexture("_TarmacTexture", MetalTexture());
+                }
+                if (copy.HasProperty("_TarmacColor"))
+                {
+                    copy.SetColor("_TarmacColor", metalTint);
+                }
+                if (copy.HasProperty("_SpecularColor"))
+                {
+                    copy.SetColor("_SpecularColor", new Color(0.08f, 0.08f, 0.08f, 1f));
+                }
+            }
             groundCopies[material] = copy;
             return copy;
         }
@@ -476,6 +576,12 @@ namespace KerbalKonstructs.Core
                 Destroy(copy);
             }
             groundCopies.Clear();
+            foreach (Material copy in metalCopies.Values)
+            {
+                Destroy(copy);
+            }
+            metalCopies.Clear();
+            cloudMap = null;
             foreach (GameObject facility in hidden)
             {
                 if (facility != null)
@@ -546,10 +652,6 @@ namespace KerbalKonstructs.Core
 
 
         /// <summary>
-        /// The surface color at the position, from the body's scaled space texture: the scaled mesh's vertex closest to
-        /// the position gives the texture coordinate (whatever mapping the body's texture uses)
-        /// </summary>
-        /// <summary>
         /// KSP's gas giant shader (Jool): the color comes from a cloud pattern (a map of the planet, its red channel)
         /// looked up in a color ramp, there is no main texture
         /// </summary>
@@ -597,12 +699,21 @@ namespace KerbalKonstructs.Core
         /// </summary>
         private static Color[] ReadTexture(Texture texture, int width, int height)
         {
+            return ReadTexture(texture, width, height, Vector2.one, Vector2.zero);
+        }
+
+
+        /// <summary>
+        /// A part of a texture (scale and offset in texture coordinates) at the given size
+        /// </summary>
+        private static Color[] ReadTexture(Texture texture, int width, int height, Vector2 scale, Vector2 offset)
+        {
             RenderTexture target = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32);
             RenderTexture active = RenderTexture.active;
             Texture2D read = new Texture2D(width, height, TextureFormat.RGBA32, false);
             try
             {
-                Graphics.Blit(texture, target);
+                Graphics.Blit(texture, target, scale, offset);
                 RenderTexture.active = target;
                 read.ReadPixels(new Rect(0, 0, width, height), 0, 0);
                 read.Apply(false);
@@ -617,6 +728,11 @@ namespace KerbalKonstructs.Core
         }
 
 
+        /// <summary>
+        /// The surface color at the position, from the body's scaled space texture: the scaled mesh's vertex closest to
+        /// the position gives the texture coordinate (whatever mapping the body's texture uses). A gas giant: its cloud
+        /// pattern there, looked up in its color ramp.
+        /// </summary>
         private static Color SurfaceColor(CelestialBody body, double latitude, double longitude)
         {
             Color fallback = new Color(0.45f, 0.45f, 0.45f, 1f);
@@ -759,6 +875,104 @@ namespace KerbalKonstructs.Core
                 RenderTexture.active = active;
                 RenderTexture.ReleaseTemporary(target);
             }
+        }
+
+
+        /// <summary>
+        /// Seamless clouds from a gas giant's map, kept for the game session: a piece of its cloud pattern at the equator
+        /// (mirrored, so it tiles without seams) in the colors of its color ramp, around a mean of 0.5 like the grey
+        /// textures (the material's color gives the ground color), with half the contrast of the planet's. [0] has alpha
+        /// (thin clouds see-through, for the terrain), [1] none (KSP's ground shader reads the alpha as its shine).
+        /// </summary>
+        private static Texture2D[] CloudTextures(Material map)
+        {
+            if (cloudTextures.TryGetValue(map, out Texture2D[] cached) && cached[0] != null && cached[1] != null)
+            {
+                return cached;
+            }
+            const int half = 256;
+            const int size = half * 2;
+            // 512 x 512 texels of the 8192 x 4096 pattern, at the equator
+            Color[] pattern = ReadTexture(map.GetTexture("_CloudPatternTexture"), half, half, new Vector2(0.0625f, 0.125f), new Vector2(0.3f, 0.4375f));
+            Color[] ramp = ReadTexture(map.GetTexture("_CloudColorMap"), 4, 256);
+            Color mean = Color.clear;
+            foreach (Color texel in pattern)
+            {
+                mean += ramp[Mathf.Clamp(Mathf.RoundToInt(texel.r * 255f), 0, 255) * 4 + 1];
+            }
+            mean /= pattern.Length;
+            Color[] seeThrough = new Color[size * size];
+            Color[] opaque = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    int sx = (x < half) ? x : size - 1 - x;
+                    int sy = (y < half) ? y : size - 1 - y;
+                    float value = pattern[sy * half + sx].r;
+                    Color color = ramp[Mathf.Clamp(Mathf.RoundToInt(value * 255f), 0, 255) * 4 + 1];
+                    Color relative = new Color(
+                        Mathf.Clamp01(Mathf.Lerp(0.5f, 0.5f * color.r / Mathf.Max(mean.r, 0.01f), 0.5f)),
+                        Mathf.Clamp01(Mathf.Lerp(0.5f, 0.5f * color.g / Mathf.Max(mean.g, 0.01f), 0.5f)),
+                        Mathf.Clamp01(Mathf.Lerp(0.5f, 0.5f * color.b / Mathf.Max(mean.b, 0.01f), 0.5f)),
+                        Mathf.Lerp(0.25f, 0.9f, Mathf.InverseLerp(0.3f, 0.7f, value)));
+                    seeThrough[y * size + x] = relative;
+                    relative.a = 0f;
+                    opaque[y * size + x] = relative;
+                }
+            }
+            Texture2D[] textures = { NewTexture(size, seeThrough), NewTexture(size, opaque) };
+            cloudTextures[map] = textures;
+            return textures;
+        }
+
+
+        /// <summary>
+        /// Grey metal plates (around 0.5, tinted by the material): brushed, with seams and rivets every 64 texels; a low
+        /// alpha, as KSP's ground shader reads it as its shine
+        /// </summary>
+        private static Texture2D MetalTexture()
+        {
+            if (metalTexture != null)
+            {
+                return metalTexture;
+            }
+            const int size = 256;
+            Color[] pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float value = 0.5f + 0.08f * (Mathf.PerlinNoise(x * 0.015f, y * 0.9f) - 0.5f) + 0.04f * (Mathf.PerlinNoise(x * 0.11f + 7f, y * 0.11f + 3f) - 0.5f);
+                    int px = x % 64;
+                    int py = y % 64;
+                    if (px < 2 || py < 2)
+                    {
+                        value *= 0.55f;
+                    }
+                    else if (px < 3 || py < 3)
+                    {
+                        value *= 1.15f;
+                    }
+                    if ((px == 6 || px == 58) && (py == 6 || py == 58))
+                    {
+                        value *= 0.6f;
+                    }
+                    pixels[y * size + x] = new Color(value, value, value, 0.1f);
+                }
+            }
+            metalTexture = NewTexture(size, pixels);
+            return metalTexture;
+        }
+
+
+        private static Texture2D NewTexture(int size, Color[] pixels)
+        {
+            Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            texture.SetPixels(pixels);
+            texture.wrapMode = TextureWrapMode.Repeat;
+            texture.Apply(true);
+            return texture;
         }
 
 
