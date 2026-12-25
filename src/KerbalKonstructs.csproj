@@ -271,6 +271,7 @@
 		<Compile Include="UI2\Editor\Terrain\MapDecalList.cs" />
 		<Compile Include="UI2\Editor\Terrain\TerrainEditor.cs" />
 		<Compile Include="UI2\Editor\Terrain\TerrainEditorToolbar.cs" />
+		<Compile Include="UI2\Editor\Terrain\TerrainPreview.cs" />
 		<Compile Include="UI2\KKControls.cs" />
 		<Compile Include="UI2\KKStyle.cs" />
 		<Compile Include="UI2\KKWindow2.cs" />
