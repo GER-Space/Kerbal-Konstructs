@@ -29,7 +29,7 @@ namespace KerbalKonstructs.UI2
 
         protected override string WindowName => "CareerEditor";
         protected override string WindowTitle => "Placement Editor";
-        protected override float WindowWidth => 340f;
+        protected override float WindowWidth => 360f;
         protected override Vector2 DefaultPosition => new Vector2(0.8f, 0.5f);
 
         #region Variable Declarations
@@ -257,8 +257,8 @@ namespace KerbalKonstructs.UI2
             }
             content.Add(SwitchRow(delegate { return (referenceSystem == Space.Self) ? "Reference: model axes" : "Reference: group center axes"; },
                 delegate { return referenceSystem == Space.Self; },
-                delegate (bool useModel) { referenceSystem = useModel ? Space.Self : Space.World; UpdateGizmo(); UpdateVectors(); },
-                "On: move along the model's own axes. Off: move along the group center's axes."));
+                delegate (bool useModel) { SetReference(useModel ? Space.Self : Space.World); },
+                "On: move along the model's own axes. Off: move along the group center's axes. (Key: F)"));
 
             Separator();
 
@@ -333,6 +333,15 @@ namespace KerbalKonstructs.UI2
 
 
         #region Actions
+
+        private void SetReference(Space reference)
+        {
+            referenceSystem = reference;
+            UpdateGizmo();
+            UpdateVectors();
+            MiscUtils.HUDMessage("Reference: " + ((reference == Space.Self) ? "model axes" : "group center axes"), 3, 2);
+        }
+
 
         private void SetRadiusOffset(string text)
         {
@@ -831,6 +840,10 @@ namespace KerbalKonstructs.UI2
             if (turnKey(KeyCode.Q))
             {
                 SetRotation(-TurnStep);
+            }
+            if (Input.GetKeyDown(KeyCode.F))
+            {
+                SetReference((referenceSystem == Space.Self) ? Space.World : Space.Self);
             }
             if (Input.GetKey(KeyCode.PageUp))
             {
