@@ -29,8 +29,8 @@ namespace KerbalKonstructs.Modules.Career
 
         public static void LoadGroups(ConfigNode cfgNode)
         {
-            RemoveAllGroups();
             newNames.Clear();
+            RemoveAllGroups();
 
             if (cfgNode.HasNode(groupCFGNodeName))
             {
@@ -52,13 +52,13 @@ namespace KerbalKonstructs.Modules.Career
 
             center.ParseCFGNode(cfgNode);
 
-            string savedKey = center.dbKey;
-            string savedName = center.Group;
             center.Spawn();
+            // Spawn adds a number to a name that is taken
+            string savedName = cfgNode.GetValue("Group");
             if (center.Group != savedName)
             {
                 Log.UserWarning("LoadFromSave: a group from config files has the name " + savedName + ", the save game's is now " + center.Group);
-                newNames[savedKey] = center.Group;
+                newNames[center.CelestialBody.name + "_" + savedName] = center.Group;
             }
         }
 
