@@ -1,6 +1,7 @@
 using KerbalKonstructs.Core;
 using KerbalKonstructs.UI2;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace KerbalKonstructs
@@ -22,15 +23,21 @@ namespace KerbalKonstructs
         /// </summary>
         public static Texture2D GetModelPreview(string modelName, int size = 128)
         {
-            string key = modelName + "@" + size;
-            if (stills.TryGetValue(key, out Texture2D cached) && cached != null)
-            {
-                return cached;
-            }
             StaticModel model = StaticDatabase.GetModelByName(modelName);
             if (model == null)
             {
                 return null;
+            }
+            string key = modelName + "@" + size;
+            // (the modules of a model config have no Unity object behind them: compare the references, see ModelPreviewModules)
+            if (model.modules != null && model.modules.Any(module => !ReferenceEquals(module, null) && module.moduleClassname == "FlagDecal"))
+            {
+                // another game, another flag
+                key += "@" + HighLogic.CurrentGame?.flagURL;
+            }
+            if (stills.TryGetValue(key, out Texture2D cached) && cached != null)
+            {
+                return cached;
             }
             if (stillRenderer == null || stillRendererSize != size)
             {

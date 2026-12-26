@@ -8,7 +8,7 @@ using UnityEngine;
 namespace KerbalKonstructs.UI2
 {
     /// <summary>
-    /// Applies the look of a model's AdvancedTextures, GrassColor2 and KKTerrain modules to a
+    /// Applies the look of a model's AdvancedTextures, FlagDecal, GrassColor2 and KKTerrain modules to a
     /// preview copy of the model (see ModelPreviewRenderer).
     /// The real modules need a placed static (its body, position and group), so they can't run on a
     /// preview. This does the same material changes from the module settings in the model config.
@@ -97,6 +97,9 @@ namespace KerbalKonstructs.UI2
                     {
                         case "AdvancedTextures":
                             ApplyAdvancedTextures(module.moduleFields, previewMeshes, ownMaterials, createdMaterials);
+                            break;
+                        case "FlagDecal":
+                            ApplyFlagDecal(module.moduleFields, previewMeshes, ownMaterials, createdMaterials);
                             break;
                         case "GrassColor2":
                         // the preview shows the grass with GrassColor2's shader, tinted like the terrain at the group center
@@ -271,6 +274,28 @@ namespace KerbalKonstructs.UI2
                     {
                         material.SetTexture(property, texture);
                     }
+                }
+            }
+        }
+
+
+        /// <summary>
+        /// The game's flag on the model's flag meshes (like FlagDecal.setTexture); outside of a game they stay as they are
+        /// </summary>
+        private static void ApplyFlagDecal(Dictionary<string, string> fields, GameObject root, HashSet<Renderer> ownMaterials, List<Material> createdMaterials)
+        {
+            string flagURL = HighLogic.CurrentGame?.flagURL;
+            Texture2D flag = string.IsNullOrEmpty(flagURL) ? null : GameDatabase.Instance.GetTexture(flagURL, false);
+            if (flag == null)
+            {
+                return;
+            }
+            foreach (Renderer renderer in RenderersNamed(root, GetField(fields, "textureQuadName", "")))
+            {
+                Material[] materials = GetOwnMaterials(renderer, ownMaterials, createdMaterials);
+                if (materials.Length > 0 && materials[0] != null)
+                {
+                    materials[0].mainTexture = flag;
                 }
             }
         }
