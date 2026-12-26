@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using KerbalKonstructs.Core;
+using KerbalKonstructs.Modules.Career;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -38,8 +39,24 @@ namespace KerbalKonstructs.UI2
             DialogGUIButton resetButton = new DialogGUIButton("Reset Window Positions", ResetWindowPositions, 140.0f, 30.0f, false);
             resetButton.tooltipText = "All Kerbal Konstructs windows go back to their default positions";
             content.Add(resetButton);
+            AddBrokenEntries(content);
             AddBuiltinSiteView(content);
             content.Add(new DialogGUIButton("Close", delegate { Close(); }, 140.0f, 30.0f, false));
+        }
+
+
+        /// <summary>
+        /// Debug mode, in the Space Center scene: the number of save game entries KK can't use, and their window
+        /// </summary>
+        private static void AddBrokenEntries(List<DialogGUIBase> content)
+        {
+            if (!KerbalKonstructs.instance.debugMode || HighLogic.LoadedScene != GameScenes.SPACECENTER)
+            {
+                return;
+            }
+            DialogGUIButton button = new DialogGUIButton("Broken Save Entries: " + BrokenSaveEntries.Count, BrokenEntriesWindow.Open, 140.0f, 30.0f, false);
+            button.tooltipText = "Entries of the save game that KK can't use, e.g. of a mod that was removed: shows and deletes them";
+            content.Add(button);
         }
 
 
@@ -97,6 +114,12 @@ namespace KerbalKonstructs.UI2
         internal static void Close()
         {
             frame.Close();
+        }
+
+
+        internal static void ReloadLater()
+        {
+            frame.ReloadLater();
         }
 
 
