@@ -29,7 +29,8 @@ namespace KerbalKonstructs
 
         /// <summary>
         /// Switches a static to another variant of its model and respawns it, as KK's variant selector does. Its
-        /// other settings stay (the grass settings are kept over the respawn). Returns false for an unknown static or
+        /// other settings stay (the grass settings are kept over the respawn), except for the blend mask when the
+        /// variants have one (blendMaskTexture in the VARIANT node). Returns false for an unknown static or
         /// variant.
         /// </summary>
         public static bool SetVariant(string uuid, string variantName)
@@ -43,12 +44,7 @@ namespace KerbalKonstructs
             {
                 return true;
             }
-            instance.VariantName = variantName;
-            if (instance.isSpawned)
-            {
-                instance.Despawn();
-                instance.TrySpawn();
-            }
+            ModelVariant.Switch(instance, variantName);
             return true;
         }
     }
