@@ -34,7 +34,8 @@ namespace KerbalKonstructs
         /// at least one is needed. altitude: the height the decal works from (absolute, above sea level);
         /// null: the terrain height at the center. heightMapDeformity: how high the height map's white is above its
         /// black (0: flat). angle: rotation in degrees. group: the KK group it belongs to, null for the closest group on
-        /// the body. inSavegame: stored in the save game (default) instead of a config file.
+        /// the body. inSavegame: stored in the save game (default) instead of a config file. A save-game decal only goes
+        /// into save-game groups, chosen or created like in PlaceStatic.
         /// name: a number is added when it's taken (default "KK_MapDecal").
         /// cullBlack: the height map's black parts leave the terrain as it is; only the rest changes it. A large decal
         /// with a white shape on black changes the ground in that shape only (e.g. a long, narrow strip for a runway):

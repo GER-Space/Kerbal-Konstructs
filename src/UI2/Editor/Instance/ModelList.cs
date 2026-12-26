@@ -303,8 +303,14 @@ namespace KerbalKonstructs.UI2
             {
                 return;
             }
-            StaticsEditorGUI.ResetLocalGroupList();
-            GroupCenter center = StaticsEditorGUI.GetCloesedCenter(FlightGlobals.ActiveVessel.transform.position);
+            // the static goes into a config file: not into a group that only exists in this save game
+            GroupCenter active = StaticsEditorGUI.GetActiveGroup();
+            if (active != null && !active.CanHold(false))
+            {
+                MiscUtils.HUDMessage("The active group " + active.Group + " belongs to the save game. Select another one, or use the career editor.", 10, 2);
+                return;
+            }
+            GroupCenter center = StaticsEditorGUI.GetCenterForNew(FlightGlobals.ActiveVessel.transform.position, false);
             if (center == null)
             {
                 Log.UserError("No Local Group found");

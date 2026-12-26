@@ -34,6 +34,8 @@ namespace KerbalKonstructs.UI2
         internal static bool showOnlyLocal = true;
         internal static Action<GroupCenter> callBack = delegate { };
         internal static string titleText = "unset";
+        // shows only the groups it is true for; null: all
+        internal static Func<GroupCenter, bool> filter = null;
 
         internal static GroupSelectorUI instance
         {
@@ -69,6 +71,7 @@ namespace KerbalKonstructs.UI2
             };
             selectedCenter = null;
             titleText = "unset";
+            filter = null;
         }
 
 
@@ -178,7 +181,7 @@ namespace KerbalKonstructs.UI2
             Vessel vessel = FlightGlobals.ActiveVessel;
             foreach (GroupCenter center in StaticDatabase.allGroupCenters)
             {
-                if (center == null || center.gameObject == null)
+                if (center == null || center.gameObject == null || (filter != null && !filter(center)))
                 {
                     continue;
                 }

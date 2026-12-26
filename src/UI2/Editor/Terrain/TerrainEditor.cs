@@ -654,6 +654,8 @@ namespace KerbalKonstructs.UI2
             GroupSelectorUI.instance.Close();
             GroupSelectorUI.showOnlyLocal = true;
             GroupSelectorUI.titleText = "Select a new Group";
+            bool inSavegame = selectedDecal.isInSavegame;
+            GroupSelectorUI.filter = group => group.CanHold(inSavegame);
             GroupSelectorUI.callBack = SetGroup;
             GroupSelectorUI.instance.Open();
         }
@@ -664,6 +666,15 @@ namespace KerbalKonstructs.UI2
             if (newGroup == null || selectedDecal == null)
             {
                 return;
+            }
+            // (the list only shows groups that can hold it)
+            if (!newGroup.CanHold(selectedDecal.isInSavegame))
+            {
+                return;
+            }
+            if (selectedDecal.isInSavegame)
+            {
+                newGroup.MoveToSavegame();
             }
             selectedDecal.Group = newGroup.Group;
         }

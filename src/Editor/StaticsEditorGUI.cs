@@ -140,6 +140,23 @@ namespace KerbalKonstructs.UI
         }
 
 
+        /// <summary>
+        /// The group new statics and map decals go into: the active one, or the closest local one, that can hold them
+        /// (GroupCenter.CanHold); null without one
+        /// </summary>
+        internal static GroupCenter GetCenterForNew(Vector3 myPosition, bool inSavegame)
+        {
+            ResetLocalGroupList();
+            GroupCenter center = GetCloesedCenter(myPosition);
+            if (center == null || center.isInSavegame == inSavegame)
+            {
+                return center;
+            }
+            return localGroups.Where(group => group.isInSavegame == inSavegame)
+                .OrderBy(group => Vector3.Distance(myPosition, group.gameObject.transform.position)).FirstOrDefault();
+        }
+
+
         internal static void ResetInstancesList()
         {
             lastloaded = 0f;

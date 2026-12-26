@@ -67,12 +67,21 @@ namespace KerbalKonstructs.Core
             {
                 MapDecalUtils.RebuildSphere(body);
             }
+            // KSP's own maps and "None" have no config (MapDecalUtils.GetSquadMaps): they stay
+            List<MapDecalsMap> builtinMaps = allHeightMaps.FindAll(map => string.IsNullOrEmpty(map.path));
+            builtinMaps.AddRange(allColorMaps.FindAll(map => string.IsNullOrEmpty(map.path)));
+
             heightMapList.Clear();
             colorMapList.Clear();
             allHeightMaps.Clear();
             allColorMaps.Clear();
             _allMapDecalInstances.Clear();
             allMapDecalInstances = new MapDecalInstance[0];
+
+            foreach (MapDecalsMap map in builtinMaps)
+            {
+                RegisterMap(map);
+            }
 
         }
 
@@ -151,27 +160,6 @@ namespace KerbalKonstructs.Core
             {
                 return colorMapList[name];
             }
-        }
-
-        internal static GroupCenter GetCloesedCenter(Vector3 myPosition)
-        {
-            if (StaticDatabase.allGroupCenters.Length == 0)
-            {
-                return null;
-            }
-
-            GroupCenter closest = StaticDatabase.allGroupCenters[0];
-            float dist = Vector3.Distance(myPosition, closest.gameObject.transform.position);
-            foreach (GroupCenter center in StaticDatabase.allGroupCenters)
-            {
-                if (Vector3.Distance(myPosition, center.gameObject.transform.position) < dist)
-                {
-                    dist = Vector3.Distance(myPosition, center.gameObject.transform.position);
-                    closest = center;
-                }
-            }
-
-            return closest;
         }
 
     }

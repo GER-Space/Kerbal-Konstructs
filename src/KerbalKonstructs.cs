@@ -737,7 +737,21 @@ namespace KerbalKonstructs
         {
             Log.UserWarning("GameDatabase Load Event triggered. Trying to rebuild all assets");
 
+            // in a running game: the statics, decals and career states of the save game, loaded again at the end
+            ConfigNode saveGame = null;
+            if (gameTime != -1d && HighLogic.LoadedSceneIsGame)
+            {
+                saveGame = new ConfigNode("SCENARIO");
+                global::KerbalKonstructs.Modules.Career.CareerMapDecals.SaveDecals(saveGame);
+                global::KerbalKonstructs.Modules.Career.CareerGroups.SaveGroups(saveGame);
+                CareerObjects.SaveBuildings(saveGame);
+                CareerState.Save(saveGame);
+            }
+
             // Delete everything
+
+            // while the statics with the ground stations still exist
+            ConnectionManager.ResetAll();
 
             // instances
             if (selectedInstance != null)
@@ -752,41 +766,45 @@ namespace KerbalKonstructs
                 }
                 DeleteInstance(instance);
             }
+            foreach (GroupCenter center in StaticDatabase.allGroupCenters.Where(g => !g.isBuiltIn))
+            {
+                center.DeleteGroupCenter();
+            }
             deletedInstances.Clear();
+            deletedGroups.Clear();
 
-            // reset the Database to empty state, as nothing should be loaded anymore
-            StaticDatabase.Reset();
-            ConnectionManager.ResetAll();
+            // reset the Database, as nothing should be loaded anymore. What is made from KSP's own objects and not from
+            // configs (KSC and Making History groups with their launch sites, KSP's models) stays.
+            StaticDatabase.ResetToBuiltin();
             DecalsDatabase.ResetAll();
 
-            // Load up everything
-            // PQSMapDecal
+            // Load up everything, in the same order as in Awake
             Log.PerfStart("loading MapDecals");
-            MapDecalUtils.GetSquadMaps();
             ConfigParser.LoadAllMapDecalMaps();
+            ConfigParser.LoadAllGroupCenter();
             ConfigParser.LoadAllMapDecals();
             Log.PerfStop("loading MapDecals");
             // end PQSMapDecal
             Log.PerfStart("Loading Instances");
-
-            SquadStatics.LoadSquadModels();
 
             LoadModels();
             //  SDTest.WriteTextures();
 
             LoadModelInstances();
             Log.PerfStop("Loading Instances");
+            if (saveGame != null)
+            {
+                global::KerbalKonstructs.Modules.Career.CareerMapDecals.LoadDecals(saveGame);
+                global::KerbalKonstructs.Modules.Career.CareerGroups.LoadGroups(saveGame);
+                CareerObjects.LoadBuildings(saveGame);
+                CareerState.ResetFacilitiesOpenState();
+                CareerState.Load(saveGame);
+                ConnectionManager.LoadGroundStations();
+            }
             if (HighLogic.LoadedScene != GameScenes.MAINMENU)
             {
-                //ConfigNode careerNode = ConfigNode.Load(KSPUtil.ApplicationRootPath + "saves/" + HighLogic.SaveFolder + "/persistent.sfs");
-                //if (careerNode == null)
-                //{
-                //    Log.Error("Cannot find persitence file");
-                //}
-                //else
-                //{
-                //    CareerState.Load(careerNode.GetNode("SCENARIO", "name", "KerbalKonstructsSettings"));
-                //}
+                // a new group counts as switched on, but its statics are off: as after a scene change
+                StaticDatabase.ToggleActiveAllStatics(false);
                 UpdateCache();
             }
 

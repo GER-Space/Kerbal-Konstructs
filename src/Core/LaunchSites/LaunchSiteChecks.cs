@@ -368,106 +368,77 @@ namespace KerbalKonstructs.Core
                 }
             }
 
-            if (vessel.orbitSnapShot.ReferenceBodyIndex == launchSite.body.flightGlobalsIndex)
+            if (vessel.situation != Vessel.Situations.SPLASHED && vessel.situation != Vessel.Situations.LANDED && vessel.situation != Vessel.Situations.PRELAUNCH)
             {
-                if (vessel.situation == Vessel.Situations.SPLASHED || vessel.situation == Vessel.Situations.LANDED || vessel.situation == Vessel.Situations.PRELAUNCH)
-                {
-                    CelestialBody body = FlightGlobals.Bodies[vessel.orbitSnapShot.ReferenceBodyIndex];
-                    Vector3 position = body.GetWorldSurfacePosition(vessel.latitude, vessel.longitude, vessel.altitude);
-                    float distance = Vector3.Distance(position, launchSite.staticInstance.gameObject.transform.position);
+                return false;
+            }
+            if (vessel.orbitSnapShot.ReferenceBodyIndex != launchSite.body.flightGlobalsIndex)
+            {
+                return false;
+            }
+            if (!GetSpawnLatLon(launchSite, out double siteLatitude, out double siteLongitude))
+            {
+                // one of KSP's own sites without a spawn point KK knows: only the name counts, like in KSP
+                return false;
+            }
 
-                    if (body == null)
-                    {
-                        Log.Normal($"Could not find body for vessel ({vessel.vesselName})");
-                        return false;
-                    }
-
-                    if (body != launchSite.body)
-                    {
-                        Log.Normal($"Vessel ({vessel.vesselName}) is on different body than Launchsite");
-                        return false;
-                    }
-
-                    if (distance == 0)
-                    {
-                        Log.Normal($"Vessel ({vessel.vesselName}) has same position as Launchsite, probably floating point error. Using gps checks instead.");
-
-                        GetStaticLatLon(launchSite.staticInstance, out double siteLatitude, out double siteLongitude);
-                        Vector2d tol = GetLatLonTolerance(siteLatitude, siteLongitude, maxDistance, body.Radius + launchSite.staticInstance.groupCenter.RadiusOffset);
-
-                        if (Math.Abs(vessel.latitude - siteLatitude) > tol.y || Math.Abs(vessel.longitude - siteLongitude) > tol.x)
-                        {
-                            Log.Normal($"Vessel ({vessel.vesselName}) is outside lat/lon tolerance");
-                            Log.Debug($"Lat/Lon tolerance: {tol.y}, {tol.x}");
-                            Log.Debug($"Vessel Lat/Lon: {vessel.latitude}, {vessel.longitude}");
-                            Log.Debug($"Launchsite Lat/Lon: {siteLatitude}, {siteLongitude}");
-                            return false;
-                        }
-                        else
-                        {
-                            Log.Normal($"Found Vessel ({vessel.vesselName}) at Launchsite inside lat/lon tolerance");
-                            Log.Debug($"Lat/Lon tolerance: {tol.y}, {tol.x}");
-                            Log.Debug($"Vessel Lat/Lon: {vessel.latitude}, {vessel.longitude}");
-                            Log.Debug($"Launchsite Lat/Lon: {siteLatitude}, {siteLongitude}");
-                            return true;
-                        }
-                    }
-                    else if (distance < maxDistance)
-                    {
-                        Log.Normal($"Found Vessel ({vessel.vesselName}) at Launchsite with distance: " + distance);
-                        return true;
-                    }
-                }
+            double distance = KKMath.SurfaceDistance(launchSite.body, vessel.latitude, vessel.longitude, siteLatitude, siteLongitude);
+            if (distance < maxDistance)
+            {
+                Log.Normal($"Found Vessel ({vessel.vesselName}) at Launchsite with distance: " + distance);
+                return true;
             }
             return false;
         }
 
         /// <summary>
-        /// The lat / lon of a static: its group center's (double) plus its position relative to the group center, turned
-        /// and scaled like the group
+        /// The lat / lon of the point vessels are launched from (the site's static, when that has no such transform).
+        /// Not from the world position: that is a float, and bodies far away from the scene's origin are in steps of up
+        /// to kilometers there. Instead it is the group center's (double) plus the position relative to it.
+        /// False for KSP's own sites without a spawn point.
         /// </summary>
-        private static void GetStaticLatLon(StaticInstance instance, out double latitude, out double longitude)
+        private static bool GetSpawnLatLon(KKLaunchSite launchSite, out double latitude, out double longitude)
         {
-            GroupCenter center = instance.groupCenter;
-            CelestialBody body = center.CelestialBody;
-            Transform groupTransform = center.gameObject.transform;
-            Vector3d centerPosition = body.GetWorldSurfacePosition(center.RefLatitude, center.RefLongitude, center.RadiusOffset);
-            Vector3d offset = groupTransform.rotation * Vector3.Scale(groupTransform.lossyScale, instance.RelativePosition);
-            body.GetLatLonAlt(centerPosition + offset, out latitude, out longitude, out double _);
-        }
+            latitude = 0d;
+            longitude = 0d;
+            StaticInstance instance = launchSite.staticInstance;
 
-
-        public static Vector2d GetLatLonTolerance(double lat, double lon, double squareSize, double bodySize)
-        {
-            Vector2d dest(double latRad, double lonRad, double bearingRad, double angDist)
+            Transform spawnPoint = null;
+            if (!string.IsNullOrEmpty(launchSite.LaunchPadTransform) && instance.mesh != null)
             {
-                Vector2d res = new Vector2d(0, 0);
-
-                // lon = x, lat = y
-                res.x = Math.Asin(Math.Sin(latRad) * Math.Cos(angDist) + Math.Cos(latRad) * Math.Sin(angDist) * Math.Cos(bearingRad));
-                res.y = lonRad + Math.Atan2(Math.Sin(bearingRad) * Math.Sin(angDist) * Math.Cos(latRad), Math.Cos(angDist) - Math.Sin(latRad) * Math.Sin(res.x));
-
-                res.y = (res.y + Math.PI) % (2 * Math.PI) - Math.PI;
-
-                return res;
+                spawnPoint = instance.mesh.transform.Find(launchSite.LaunchPadTransform);
+            }
+            if (spawnPoint == null)
+            {
+                if (launchSite.isStockSite)
+                {
+                    return false;
+                }
+                spawnPoint = instance.gameObject.transform;
             }
 
-            double s = squareSize / 2d;
+            // position in the group, up to the object that carries the group's statics
+            GroupCenter center = instance.groupCenter;
+            Transform groupTransform = center?.anchorTransform;
+            Vector3 position = Vector3.zero;
+            Transform current = spawnPoint;
+            while (current != null && current != groupTransform)
+            {
+                position = current.localPosition + current.localRotation * Vector3.Scale(current.localScale, position);
+                current = current.parent;
+            }
 
-            double latRads = lat * Math.PI / 180d;
-            double lonRads = lon * Math.PI / 180d;
-            double delta = s / bodySize;
+            if (current == null)
+            {
+                // KSP's own objects (KSC2, Making History) are not in KK's groups; they are on the home world
+                launchSite.body.GetLatLonAlt(spawnPoint.position, out latitude, out longitude, out double _);
+                return true;
+            }
 
-            Vector2d north = dest(latRads, lonRads, 0d, delta);
-            double deltaLat = Math.Abs(north.x - latRads) * 180d / Math.PI;
-
-            Vector2d east = dest(latRads, lonRads, Math.PI / 2d, delta);
-            double deltaLon = Math.Abs(east.y - lonRads) * 180d / Math.PI;
-
-            deltaLat = Math.Min(0.2, deltaLat);
-            deltaLon = Math.Min(0.2, deltaLon);
-
-            return new Vector2d(deltaLon, deltaLat);
+            Vector3d centerPosition = launchSite.body.GetWorldSurfacePosition(center.RefLatitude, center.RefLongitude, center.RadiusOffset);
+            Vector3d offset = groupTransform.rotation * Vector3.Scale(groupTransform.lossyScale, position);
+            launchSite.body.GetLatLonAlt(centerPosition + offset, out latitude, out longitude, out double _);
+            return true;
         }
     }
 

@@ -12,8 +12,8 @@ namespace KerbalKonstructs
     public class PlacementOptions
     {
         /// <summary>
-        /// The group the static goes into. A missing group is created as a save-game group where the static is
-        /// spawned. Null: "SaveGame".
+        /// The save-game group the static goes into. A missing group is created where the static is spawned; it gets a
+        /// number ("Name_0") when a group from config files has the name: see the static's Group. Null: "SaveGame".
         /// </summary>
         public string groupName = null;
 

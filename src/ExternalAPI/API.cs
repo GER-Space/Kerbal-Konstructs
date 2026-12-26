@@ -188,7 +188,11 @@ namespace KerbalKonstructs
         /// <summary>
         /// Places a static at a position, alt meters above the terrain. inSavegame: the static belongs to the save
         /// game (saved and loaded with it, like the statics of the career editor); false: it is written to an instance
-        /// config file in GameData right away, like the statics of the instance editor. Returns its UUID, or null.
+        /// config file in GameData right away, like the statics of the instance editor.
+        /// groupname: the group on this body it goes into. When there is none with this name, it is created at the static.
+        /// When the group is more than 25 km away, or stored somewhere else (a save-game static only goes into a save-game
+        /// group), it goes into another one of the same name with a number ("SaveGame_0"), created if needed: see the
+        /// static's Group. Returns its UUID, or null.
         /// </summary>
         public static string PlaceStatic(string modelName, string bodyName, double lat, double lng, float alt, float rotation, bool isScanable = false, string groupname = "SaveGame", string variant = default, bool inSavegame = true)
         {
@@ -202,14 +206,8 @@ namespace KerbalKonstructs
                 //instance.mesh = UnityEngine.Object.Instantiate(model.prefab);
                 instance.RadiusOffset = alt;
                 instance.CelestialBody = ConfigUtil.GetCelestialBody(bodyName);
-                if (StaticDatabase.HasGroupCenter(groupname))
-                {
-                    instance.Group = groupname;
-                }
-                else
-                {
-                    instance.Group = "SaveGame";
-                }
+                // (a missing group is created in Orientate, see InstanceUtil.CreateGroupCenterIfMissing)
+                instance.Group = string.IsNullOrEmpty(groupname) ? "SaveGame" : groupname;
 
                 instance.RadialPosition = KKMath.GetRadiadFromLatLng(instance.CelestialBody, lat, lng);
                 instance.RotationAngle = rotation;
@@ -221,7 +219,6 @@ namespace KerbalKonstructs
                 instance.model = model;
                 instance.configUrl = null;
                 instance.isInSavegame = inSavegame;
-                instance.configPath = inSavegame ? null : ConfigUtil.NewInstanceDir(instance.Group) + "/" + model.name + "-instances.cfg";
 
                 instance.isScanable = isScanable;
 
@@ -242,6 +239,12 @@ namespace KerbalKonstructs
                 KKTerrain.SetupNewStatic(instance);
                 if (!inSavegame)
                 {
+                    // its group too: without it, the static can't be loaded
+                    if (instance.groupCenter.configPath == null)
+                    {
+                        instance.groupCenter.Save();
+                    }
+                    instance.configPath = ConfigUtil.NewInstanceDir(instance.Group) + "/" + model.name + "-instances.cfg";
                     instance.SaveConfig();
                 }
 
@@ -295,9 +298,13 @@ namespace KerbalKonstructs
             return false;
         }
 
+        /// <summary>
+        /// Creates a group on the current main body, at the active vessel or at RadialPosition. Returns its name, or an
+        /// empty string when the body already has a group with this name (use GetGroupCenter for that one).
+        /// </summary>
         public static string CreateGroup(string groupName, Vector3 RadialPosition = default(Vector3), float heading = 0f)
         {
-            if (!StaticDatabase.HasGroupCenter(groupName))
+            if (!StaticDatabase.HasGroupCenter(FlightGlobals.currentMainBody.name + "_" + groupName))
             {
                 GroupCenter groupCenter = new GroupCenter
                 {
@@ -394,14 +401,10 @@ namespace KerbalKonstructs
             if (StaticDatabase.HasGroupCenter(toGroupNameB) && StaticDatabase.HasGroupCenter(fromGroupNameB))
             {
                 GroupCenter target = StaticDatabase.GetGroupCenter(toGroupNameB);
-                if (inSavegame && !target.isInSavegame)
+                if (inSavegame && !target.MoveToSavegame())
                 {
-                    if (target.isBuiltIn || target.configPath != null || target.childInstances.Count > 0)
-                    {
-                        Log.UserWarning($"API:CopyGroup: the group {toGroupName} is stored in config files and can't move into the save game; copy into a new group or one in the save game");
-                        return false;
-                    }
-                    target.isInSavegame = true;
+                    Log.UserWarning($"API:CopyGroup: the group {toGroupName} is stored in config files and can't move into the save game; copy into a new group or one in the save game");
+                    return false;
                 }
                 StaticsEditorGUI.SetActiveGroup(target);
                 target.CopyGroup(StaticDatabase.GetGroupCenter(fromGroupNameB), launchSiteName);
@@ -416,6 +419,10 @@ namespace KerbalKonstructs
         /// </summary>
         public static void MoveGroup(string groupname, CelestialBody body, Vector3 radialPosition, Vector3 orientation, bool seaLevelAsReference = false) { }
 
+        /// <summary>
+        /// Moves a static into another group. False when one of them doesn't exist, or when one is stored in the save game and
+        /// the other in config files.
+        /// </summary>
         public static bool AddStaticToGroup(string uuid, string groupName, string bodyName = null)
         {
             if (bodyName == null)
@@ -426,6 +433,13 @@ namespace KerbalKonstructs
             {
                 StaticInstance instance = StaticDatabase.instancedByUUID[uuid];
                 GroupCenter group = StaticDatabase.GetGroupCenter($"{bodyName}_{groupName}");
+                if (!group.CanHold(instance.isInSavegame))
+                {
+                    Log.UserWarning(instance.isInSavegame
+                        ? $"API:AddStaticToGroup: {uuid} belongs to the save game, the group {groupName} is stored in config files"
+                        : $"API:AddStaticToGroup: {uuid} is stored in a config file, the group {groupName} only exists in this save game");
+                    return false;
+                }
 
                 InstanceEditor.selectedInstance = instance;
                 InstanceEditor.instance.SetGroup(group);

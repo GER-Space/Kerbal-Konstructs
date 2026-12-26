@@ -465,7 +465,12 @@ namespace KerbalKonstructs.UI2
             if (placementOptions != null && placementOptions.spawnAtGroupCenter)
             {
                 // at the group center instead of the vessel (when the group exists)
-                GroupCenter center = StaticDatabase.GetGroupCenter(instance.groupCenterName);
+                GroupCenter center = StaticDatabase.HasGroupCenter(instance.groupCenterName) ? StaticDatabase.GetGroupCenter(instance.groupCenterName) : null;
+                if (center == null || !center.CanHoldSavegameObjects)
+                {
+                    // the name belongs to a group from config files: the save game's one has a number
+                    center = InstanceUtil.FindLocalGroup(instance.CelestialBody, instance.Group, KKMath.GetLatitudeInDeg(vPosition), KKMath.GetLongitudeInDeg(vPosition), true);
+                }
                 if (center != null)
                 {
                     instance.RadialPosition = center.RadialPosition;

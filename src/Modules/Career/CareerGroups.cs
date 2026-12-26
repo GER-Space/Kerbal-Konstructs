@@ -44,14 +44,18 @@ namespace KerbalKonstructs.Modules.Career
 
         public static void LoadGroups(ConfigNode cfgNode)
         {
+            newNames.Clear();
             RemoveAllGroups();
             unloadable.Clear();
 
-            if (!cfgNode.HasNode(groupCFGNodeName)) return;
+            if (cfgNode.HasNode(groupCFGNodeName))
+            {
+                ConfigNode groupNode = cfgNode.GetNode(groupCFGNodeName);
 
-            ConfigNode groupNode = cfgNode.GetNode(groupCFGNodeName);
+                foreach (ConfigNode instanceNode in groupNode.GetNodes()) LoadGroup(instanceNode);
+            }
 
-            foreach (ConfigNode instanceNode in groupNode.GetNodes()) LoadGroup(instanceNode);
+            CareerMapDecals.SetMissingGroups();
         }
 
         public static void RemoveAllGroups() => StaticDatabase.allGroupCenters.Where(g => g.isInSavegame).ToList().ForEach(g => g.DeleteGroupCenter());
@@ -71,6 +75,28 @@ namespace KerbalKonstructs.Modules.Career
             }
 
             center.Spawn();
+            // Spawn adds a number to a name that is taken
+            string savedName = cfgNode.GetValue("Group");
+            if (center.Group != savedName)
+            {
+                Log.UserWarning("LoadFromSave: a group from config files has the name " + savedName + ", the save game's is now " + center.Group);
+                newNames[center.CelestialBody.name + "_" + savedName] = center.Group;
+            }
+        }
+
+
+        /// <summary>
+        /// Groups of the save game that got a number while loading, because a mod that was added since has a group with the
+        /// same name: body and name in the save, and the new name
+        /// </summary>
+        private static readonly Dictionary<string, string> newNames = new Dictionary<string, string>();
+
+        /// <summary>
+        /// The name a group of the save game has now: its statics and map decals belong to it, and not to the mod's group
+        /// </summary>
+        internal static string CurrentName(CelestialBody body, string savedName)
+        {
+            return newNames.TryGetValue(body.name + "_" + savedName, out string newName) ? newName : savedName;
         }
     }
 }
