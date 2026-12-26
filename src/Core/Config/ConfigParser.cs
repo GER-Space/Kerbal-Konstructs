@@ -283,10 +283,13 @@ namespace KerbalKonstructs.Core
             {
                 //create new Instance and Register in Database
                 MapDecalInstance newMapDecalInstance = new MapDecalInstance();
-                // Load Settings into instance
-                ConfigParser.ParseMapDecalConfig(newMapDecalInstance, conf.config);
                 // set the configpath for saving
                 newMapDecalInstance.configPath = conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg";
+                // Load Settings into instance
+                if (!ConfigUtil.LoadGuarded("Map decal", conf.url, delegate { ParseMapDecalConfig(newMapDecalInstance, conf.config); }))
+                {
+                    RemoveFailedDecal(newMapDecalInstance);
+                }
             }
 
             HashSet<CelestialBody> bodies2Update = new HashSet<CelestialBody>();
@@ -294,10 +297,10 @@ namespace KerbalKonstructs.Core
             // remove all instances where no planet was assigned
             foreach (MapDecalInstance instance in DecalsDatabase.allMapDecalInstances)
             {
-                if (instance.CelestialBody == null)
+                if (instance.CelestialBody == null || instance.CelestialBody.pqsController == null)
                 {
-                    Log.Normal("No valid CelestialBody found: removing MapDecal instance " + instance.configPath);
-                    DecalsDatabase.DeleteMapDecalInstance(instance);
+                    Log.UserWarning("Map decal " + instance.Name + " in " + instance.configPath + " not loaded: " + (instance.CelestialBody == null ? "its body isn't installed" : "no terrain on " + instance.CelestialBody.name));
+                    RemoveFailedDecal(instance);
                     continue;
                 }
                 else
@@ -309,12 +312,14 @@ namespace KerbalKonstructs.Core
                     }
 
 
-                    instance.mapDecal.transform.position = instance.CelestialBody.GetWorldSurfacePosition(instance.Latitude, instance.Longitude, instance.AbsolutOffset);
-                    instance.mapDecal.transform.up = instance.CelestialBody.GetSurfaceNVector(instance.Latitude, instance.Longitude);
-
-                    instance.Update(false);
-
-                    MapDecalUtils.SetGroupIfMissing(instance);
+                    if (!ConfigUtil.LoadGuarded("Map decal " + instance.Name, instance.configPath, delegate
+                    {
+                        MapDecalUtils.PlaceDecal(instance, false);
+                        MapDecalUtils.SetGroupIfMissing(instance);
+                    }))
+                    {
+                        RemoveFailedDecal(instance);
+                    }
                 }
 
             }
@@ -422,38 +427,52 @@ namespace KerbalKonstructs.Core
 
         internal static void LoadAllMapDecalMaps()
         {
-            UrlDir.UrlConfig[] configs = GameDatabase.Instance.GetConfigs("KK_DecalsMap");
-
-            foreach (UrlDir.UrlConfig conf in configs)
+            foreach (UrlDir.UrlConfig conf in GameDatabase.Instance.GetConfigs("KK_DecalsMap"))
             {
-                //create new Instance and Register in Database
-                MapDecalsMap newMapDecalInstance = ScriptableObject.CreateInstance<MapDecalsMap>();
-                // Load Settings into instance
-                ParseDecalsMapConfig(newMapDecalInstance, conf.config);
-
-                newMapDecalInstance.path = Path.GetDirectoryName(Path.GetDirectoryName(conf.url)).Replace('\\', '/');
-                newMapDecalInstance.mapTexture = KKGraphics.GetTexture(newMapDecalInstance.path + "/" + newMapDecalInstance.Image, false);
-
-                if (newMapDecalInstance.mapTexture == null)
-                {
-                    Log.UserError("Image File " + newMapDecalInstance.path + "/" + newMapDecalInstance.Image + " could not be loaded");
-                    continue;
-                }
-
-                if (newMapDecalInstance.UseAsHeighMap)
-                {
-                    newMapDecalInstance.CreateMap(MapSO.MapDepth.Greyscale, newMapDecalInstance.mapTexture);
-                    newMapDecalInstance.isHeightMap = true;
-                }
-                else
-                {
-                    newMapDecalInstance.CreateMap(MapSO.MapDepth.RGBA, newMapDecalInstance.mapTexture);
-                }
-                //Log.Normal("DecalsMap " + newMapDecalInstance.Name + " imported: " + (newMapDecalInstance.isHeightMap? "as HeighMap" : "as ColorMap"));
-
-                newMapDecalInstance.map = newMapDecalInstance as MapSO;
-                DecalsDatabase.RegisterMap(newMapDecalInstance);
+                ConfigUtil.LoadGuarded("Decal map", conf.url, delegate { LoadMapDecalMap(conf); });
             }
+        }
+
+
+        // takes a decal out of the game that couldn't be loaded; its config stays in the file
+        private static void RemoveFailedDecal(MapDecalInstance decal)
+        {
+            decal.gameObject.transform.parent = null;
+            decal.mapDecal.transform.parent = null;
+            decal.gameObject.DestroyGameObject();
+            DecalsDatabase.DeleteMapDecalInstance(decal);
+        }
+
+
+        private static void LoadMapDecalMap(UrlDir.UrlConfig conf)
+        {
+            //create new Instance and Register in Database
+            MapDecalsMap newMapDecalInstance = ScriptableObject.CreateInstance<MapDecalsMap>();
+            // Load Settings into instance
+            ParseDecalsMapConfig(newMapDecalInstance, conf.config);
+
+            newMapDecalInstance.path = Path.GetDirectoryName(Path.GetDirectoryName(conf.url)).Replace('\\', '/');
+            newMapDecalInstance.mapTexture = KKGraphics.GetTexture(newMapDecalInstance.path + "/" + newMapDecalInstance.Image, false);
+
+            if (newMapDecalInstance.mapTexture == null)
+            {
+                Log.UserError("Image File " + newMapDecalInstance.path + "/" + newMapDecalInstance.Image + " could not be loaded");
+                return;
+            }
+
+            if (newMapDecalInstance.UseAsHeighMap)
+            {
+                newMapDecalInstance.CreateMap(MapSO.MapDepth.Greyscale, newMapDecalInstance.mapTexture);
+                newMapDecalInstance.isHeightMap = true;
+            }
+            else
+            {
+                newMapDecalInstance.CreateMap(MapSO.MapDepth.RGBA, newMapDecalInstance.mapTexture);
+            }
+            //Log.Normal("DecalsMap " + newMapDecalInstance.Name + " imported: " + (newMapDecalInstance.isHeightMap? "as HeighMap" : "as ColorMap"));
+
+            newMapDecalInstance.map = newMapDecalInstance as MapSO;
+            DecalsDatabase.RegisterMap(newMapDecalInstance);
         }
 
 
@@ -595,7 +614,30 @@ namespace KerbalKonstructs.Core
         }
 
 
-        // statics that aren't loaded stay in the file: their model or body isn't installed
+        /// <summary>
+        /// The statics in config files that couldn't be loaded because of an error (see StaticKey)
+        /// </summary>
+        internal static readonly HashSet<string> failedStatics = new HashSet<string>();
+
+        /// <summary>
+        /// The UUID of a static's Instances node, or its content if it has none
+        /// </summary>
+        internal static string StaticKey(ConfigNode instanceNode)
+        {
+            string uuid = instanceNode.GetValue("UUID");
+            return string.IsNullOrEmpty(uuid) ? instanceNode.ToString() : uuid;
+        }
+
+        /// <summary>
+        /// Is this static (its Instances node) in the file, but not in the game? Its body isn't installed, or it had an error
+        /// </summary>
+        internal static bool IsNotLoaded(ConfigNode instanceNode)
+        {
+            return !ConfigUtil.IsBodyInstalled(instanceNode.GetValue("CelestialBody")) || failedStatics.Contains(StaticKey(instanceNode));
+        }
+
+
+        // statics that aren't loaded stay in the file: their model or body isn't installed, or they had an error
         private static ConfigNode KeepOfStaticNode(ConfigNode node)
         {
             if (!IsPointerNode(node) || !StaticDatabase.HasModel(node.GetValue("pointername")))
@@ -606,7 +648,7 @@ namespace KerbalKonstructs.Core
             kept.AddValue("pointername", node.GetValue("pointername"));
             foreach (ConfigNode inst in node.GetNodes("Instances"))
             {
-                if (!ConfigUtil.IsBodyInstalled(inst.GetValue("CelestialBody")))
+                if (IsNotLoaded(inst))
                 {
                     kept.AddNode(inst);
                 }
@@ -622,14 +664,15 @@ namespace KerbalKonstructs.Core
 
             foreach (UrlDir.UrlConfig conf in GameDatabase.Instance.GetConfigs("KK_GroupCenter"))
             {
-                GroupCenter center = new GroupCenter();
-                center.ParseCFGNode(conf.config);
-                center.configPath = conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg";
-                center.configUrl = conf;
+                ConfigUtil.LoadGuarded("Group " + conf.config.GetValue("Group"), conf.url, delegate
+                {
+                    GroupCenter center = new GroupCenter();
+                    center.ParseCFGNode(conf.config);
+                    center.configPath = conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg";
+                    center.configUrl = conf;
 
-                center.Spawn();
-
-
+                    center.Spawn();
+                });
             }
         }
 

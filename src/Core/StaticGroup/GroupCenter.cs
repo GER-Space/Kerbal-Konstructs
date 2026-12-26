@@ -582,17 +582,26 @@ namespace KerbalKonstructs.Core
             // in range: detached and placed from lat / lon; out of range: attached to gameObject
             UpdateAnchor();
 
-            foreach (StaticInstance instance in childInstances)
+            // (a copy: a static whose model can't be spawned is removed from the group)
+            foreach (StaticInstance instance in childInstances.ToArray())
             {
-                if (isActive)
+                try
                 {
-                    ActivateInstance(instance);
-                    instance.Activate();
+                    if (isActive)
+                    {
+                        ActivateInstance(instance);
+                        instance.Activate();
+                    }
+                    else
+                    {
+                        DeActivateInstance(instance);
+                        instance.Deactivate();
+                    }
                 }
-                else
+                catch (Exception e)
                 {
-                    DeActivateInstance(instance);
-                    instance.Deactivate();
+                    // the others of the group still have to be switched
+                    Log.UserError("Static " + instance.UUID + " (" + instance.model.name + ") in group " + Group + " could not be switched " + (isActive ? "on" : "off") + ": " + e);
                 }
             }
         }

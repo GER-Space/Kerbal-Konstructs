@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 
 namespace KerbalKonstructs.Core
@@ -11,15 +12,41 @@ namespace KerbalKonstructs.Core
         private static float lastLog = 0f;
 
         /// <summary>
+        /// Are KK's debug messages logged? Always in a debug build, otherwise with the debug mode setting
+        /// </summary>
+        private static bool LogDebugMessages
+        {
+            get
+            {
+#if DEBUG
+                return true;
+#else
+                return DebugMode;
+#endif
+            }
+        }
+
+        private static bool DebugMode => KerbalKonstructs.instance != null && KerbalKonstructs.instance.debugMode;
+
+        // [class] method of the code that logs; skip: calls between it and this method (without the source file, that is slow).
+        // This and the methods that use it aren't inlined: it counts the calls
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static string Source(int skip)
+        {
+            System.Reflection.MethodBase method = new StackFrame(skip + 1, false).GetMethod();
+            return "KK: [" + method?.DeclaringType?.Name + "] " + method?.Name + ": ";
+        }
+
+        /// <summary>
         /// log a normal message, if dbug is aktivated
         /// </summary>
         /// <param name="message"></param>
+        [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void Debug(string message)
         {
-            if (KerbalKonstructs.instance.debugMode)
+            if (DebugMode)
             {
-                StackFrame frame = new StackFrame(1, true);
-                UnityEngine.Debug.Log("KK: [" + frame.GetMethod().DeclaringType.Name + "] " + frame.GetMethod().Name + ": " + message);
+                UnityEngine.Debug.Log(Source(1) + message);
             }
         }
 
@@ -29,7 +56,6 @@ namespace KerbalKonstructs.Core
         /// <param name="message"></param>
         internal static void UserInfo(string message)
         {
-            StackFrame frame = new StackFrame(1, true);
             UnityEngine.Debug.Log("KK: " + message);
         }
 
@@ -37,61 +63,62 @@ namespace KerbalKonstructs.Core
         /// Logs a unity Warning message to the User
         /// </summary>
         /// <param name="message"></param>
+        [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void UserWarning(string message)
         {
-            StackFrame frame = new StackFrame(1, true);
-            UnityEngine.Debug.LogWarning("KK: [" + frame.GetMethod().DeclaringType.Name + "] " + frame.GetMethod().Name + ": " + message);
+            UnityEngine.Debug.LogWarning(Source(1) + message);
         }
 
         /// <summary>
         /// Logs a unity Error message to the User
         /// </summary>
         /// <param name="message"></param>
+        [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void UserError(string message)
         {
-            StackFrame frame = new StackFrame(1, true);
-            UnityEngine.Debug.LogError("KK: " + new StackFrame(1, true).GetMethod().Name + ": " + message);
+            UnityEngine.Debug.LogError(Source(1) + message);
         }
 
         /// <summary>
-        /// Logs a unity debug message
+        /// Logs a unity debug message (see LogDebugMessages)
         /// </summary>
         /// <param name="message"></param>
+        [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void Normal(string message, int skip = 1)
         {
-#if DEBUG
-            StackFrame frame = new StackFrame(skip, true);
-            UnityEngine.Debug.Log("KK: [" + frame.GetMethod().DeclaringType.Name + "] " + frame.GetMethod().Name + ": " + message);
-#endif
+            if (LogDebugMessages)
+            {
+                UnityEngine.Debug.Log(Source(skip) + message);
+            }
         }
 
         /// <summary>
-        /// logs a warning message
+        /// logs a warning message (see LogDebugMessages)
         /// </summary>
         /// <param name="message"></param>
+        [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void Warning(string message)
         {
-#if DEBUG
-            StackFrame frame = new StackFrame(1, true);
-            UnityEngine.Debug.LogWarning("KK: [" + frame.GetMethod().DeclaringType.Name + "] " + frame.GetMethod().Name + ": " + message);
-#endif
+            if (LogDebugMessages)
+            {
+                UnityEngine.Debug.LogWarning(Source(1) + message);
+            }
         }
 
         /// <summary>
-        /// Logs a error message
+        /// Logs a error message, in all builds
         /// </summary>
         /// <param name="message"></param>
+        [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void Error(string message)
         {
-#if DEBUG
-            StackFrame frame = new StackFrame(1, true);
-            UnityEngine.Debug.LogError("KK: [" + frame.GetMethod().DeclaringType.Name + "] " + frame.GetMethod().Name + ": " + message);
-#endif
+            UnityEngine.Debug.LogError(Source(1) + message);
         }
 
         /// <summary>
         /// prints the current call-trace to the debug log
         /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void Trace()
         {
             StackTrace t = new StackTrace(); Log.Normal(t.ToString(), 2);
@@ -117,6 +144,7 @@ namespace KerbalKonstructs.Core
         /// resets the Stopwatchtimer with the (string)id and prints the result.
         /// </summary>
         /// <param name="id"></param>
+        [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void PerfStop(string id = "default")
         {
             if (alltimers.TryGetValue(id, out myWatch))
@@ -157,6 +185,7 @@ namespace KerbalKonstructs.Core
         /// </summary>
         /// <param name="message"></param>
         /// <param name="delay"></param>
+        [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void NoSpam(string message, float delay = 1)
         {
             if ((Time.time - lastLog) > delay)
