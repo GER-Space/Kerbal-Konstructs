@@ -1,6 +1,6 @@
 ﻿using KerbalKonstructs.Core;
 using System.Collections.Generic;
-using System.IO;
+using System.Linq;
 using UnityEngine;
 using Upgradeables;
 
@@ -24,6 +24,17 @@ namespace KerbalKonstructs.Modules
                 unmatchedFacilities.Add(uuid, nodes);
             }
             nodes.Add(facNode.CreateCopy());
+        }
+
+
+        /// <summary>What was kept, for BrokenSaveEntries: the type of each facility, the key of each launch site</summary>
+        internal static IEnumerable<string> UnmatchedFacilityNames => unmatchedFacilities.Values.SelectMany(nodes => nodes).Select(node => node.name);
+        internal static IEnumerable<string> UnmatchedLaunchSiteNames => unmatchedLaunchSites.Keys;
+
+        internal static void DeleteUnmatched()
+        {
+            unmatchedFacilities.Clear();
+            unmatchedLaunchSites.Clear();
         }
 
 
@@ -303,63 +314,30 @@ namespace KerbalKonstructs.Modules
         }
 
 
+        /// <summary>
+        /// KSC buildings without a level in the save start at the first level, not at the highest. Checked once in the first
+        /// Space Center scene of a career, in the scenario data KSP has loaded (KSP fills in new games itself).
+        /// </summary>
         internal static void FixKSCFacilities()
         {
-            if ((HighLogic.LoadedScene == GameScenes.SPACECENTER) && (!KerbalKonstructs.InitialisedFacilities))
+            if (HighLogic.LoadedScene != GameScenes.SPACECENTER || KerbalKonstructs.InitialisedFacilities)
             {
-                bool newGame = false;
-                string saveConfigPath = string.Format("{0}saves/{1}/persistent.sfs", KSPUtil.ApplicationRootPath, HighLogic.SaveFolder);
-                if (File.Exists(saveConfigPath))
+                return;
+            }
+            KerbalKonstructs.InitialisedFacilities = true;
+
+            ProtoScenarioModule scenario = HighLogic.CurrentGame.scenarios.Find(s => s.moduleName == "ScenarioUpgradeableFacilities");
+            ConfigNode levels = scenario?.GetData();
+            if (levels == null)
+            {
+                return;
+            }
+            foreach (UpgradeableFacility facility in GameObject.FindObjectsOfType<UpgradeableFacility>())
+            {
+                if (!string.IsNullOrEmpty(facility.id) && !levels.HasNode(facility.id) && facility.FacilityLevel > 0)
                 {
-                    Log.Debug("Found persistent.sfs");
-                    ConfigNode rootNode = ConfigNode.Load(saveConfigPath);
-                    ConfigNode rootrootNode = rootNode.GetNode("GAME");
-
-                    foreach (ConfigNode ins in rootrootNode.GetNodes("SCENARIO"))
-                    {
-                        // Debug.Log("KK: ConfigNode is " + ins);
-                        if (ins.GetValue("name") == "ScenarioUpgradeableFacilities")
-                        {
-                            Log.Debug("Found ScenarioUpgradeableFacilities in persistent.sfs");
-
-                            foreach (string kscBuilding in new List<string> {
-                                    "SpaceCenter/LaunchPad",
-                                    "SpaceCenter/Runway",
-                                    "SpaceCenter/VehicleAssemblyBuilding",
-                                    "SpaceCenter/SpaceplaneHangar",
-                                    "SpaceCenter/TrackingStation",
-                                    "SpaceCenter/AstronautComplex",
-                                    "SpaceCenter/MissionControl",
-                                    "SpaceCenter/ResearchAndDevelopment",
-                                    "SpaceCenter/Administration",
-                                    "SpaceCenter/FlagPole",
-                                    "SpaceCenter/Observatory" })
-                            {
-                                if (!ins.HasNode(kscBuilding))
-                                {
-                                    Log.Normal("Could not find " + kscBuilding + " node. Creating node.");
-                                    ConfigNode node = ins.AddNode(kscBuilding);
-                                    node.AddValue("lvl", 0);
-                                    rootNode.Save(saveConfigPath);
-                                    newGame = true;
-                                }
-                            }
-                            break;
-                        }
-                    }
-
-                    if (newGame)
-                    {
-                        Log.Normal("Resetting Facilitiy Levels");
-                        rootNode.Save(saveConfigPath);
-                        foreach (UpgradeableFacility facility in GameObject.FindObjectsOfType<UpgradeableFacility>())
-                        {
-                            facility.SetLevel(0);
-                        }
-                    }
-
-
-                    KerbalKonstructs.InitialisedFacilities = true;
+                    Log.UserInfo("No level for " + facility.id + " in the save: set to the first one");
+                    facility.SetLevel(0);
                 }
             }
         }

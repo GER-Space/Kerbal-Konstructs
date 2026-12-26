@@ -72,7 +72,7 @@ namespace KerbalKonstructs.UIKit
             }
             catch (Exception e)
             {
-                Debug.LogError("[UIKit] tooltip: " + e);
+                Core.Log.UserError("UIKit tooltip: " + e);
             }
             if (string.IsNullOrEmpty(content))
             {

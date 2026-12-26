@@ -100,7 +100,7 @@ namespace KerbalKonstructs.Utilities
 
         private IEnumerator EndOfFrameDrawing()
         {
-            Debug.Log("DebugDrawer starting");
+            Core.Log.Normal("DebugDrawer starting");
             while (true)
             {
                 yield return new WaitForEndOfFrame();
@@ -152,7 +152,7 @@ namespace KerbalKonstructs.Utilities
                 }
                 catch (Exception e)
                 {
-                    Debug.Log("EndOfFrameDrawing Exception" + e);
+                    Core.Log.UserError("EndOfFrameDrawing Exception " + e);
                 }
                 finally
                 {

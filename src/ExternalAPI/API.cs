@@ -331,7 +331,7 @@ namespace KerbalKonstructs
                     groupCenter.RadialPosition = RadialPosition;
                 }
                 groupCenter.Spawn();
-                KSPLog.print(groupCenter.Group);
+                Log.Normal("Created group " + groupCenter.Group);
                 return groupCenter.Group;
             }
             Log.UserWarning($"API:CreateGroup: group with name {groupName} already exists.");

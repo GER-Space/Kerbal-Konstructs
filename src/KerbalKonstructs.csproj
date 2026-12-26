@@ -29,7 +29,8 @@
 		<DebugType>pdbonly</DebugType>
 		<Optimize>true</Optimize>
 		<OutputPath>..\GameData\KerbalKonstructs\</OutputPath>
-		<DefineConstants>DEBUG</DefineConstants>
+		<!-- without DEBUG: Log.Normal and Log.Warning only log with KK's debug mode setting -->
+		<DefineConstants></DefineConstants>
 		<ErrorReport>prompt</ErrorReport>
 		<WarningLevel>4</WarningLevel>
 		<PlatformTarget>x64</PlatformTarget>
@@ -180,7 +181,6 @@
 		<Compile Include="Core\StaticObjects\StaticModules\GrassColor\TexturePreset.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\PadSmoke\PadSmoke.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\RunwayPapi\RunwayPapi.cs" />
-		<Compile Include="Core\StaticObjects\StaticModules\AnimateOnSunRise\AnimateOnSunRiseOld.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\TileTextures\TileTextures.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\Water\WaterSurface.cs" />
 		<Compile Include="UI2\Editor\Group\GroupEditor.cs" />
@@ -231,6 +231,7 @@
 		<Compile Include="Facilities\Hangar\HangarGUI.cs" />
 		<Compile Include="Core\LaunchSites\LaunchSite.cs" />
 		<Compile Include="Facilities\Research\Research.cs" />
+	    <Compile Include="Modules\Career\BrokenSaveEntries.cs" />
 	    <Compile Include="Modules\Career\CareerGroups.cs" />
 	    <Compile Include="Modules\Career\CareerMapDecals.cs" />
 	    <Compile Include="Modules\Career\SaveGameSync.cs" />
@@ -314,6 +315,7 @@
 		<Compile Include="Facilities\GroundStation\TrackingStationGUI.cs" />
 		<Compile Include="Facilities\StaffGUI.cs" />
 		<Compile Include="Facilities\SharedInterfaces.cs" />
+		<Compile Include="UI2\BrokenEntriesWindow.cs" />
 		<Compile Include="UI2\KSCManager.cs" />
 		<Compile Include="UI2\TextInputLock.cs" />
 		<Compile Include="UI\NavGuidanceSystem.cs" />

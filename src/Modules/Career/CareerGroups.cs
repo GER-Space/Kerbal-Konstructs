@@ -42,6 +42,14 @@ namespace KerbalKonstructs.Modules.Career
             }
         }
 
+        /// <summary>What was kept, for BrokenSaveEntries: the name of each group</summary>
+        internal static IEnumerable<string> UnloadableNames => unloadable.Select(node => node.GetValue("Group") ?? "?");
+
+        internal static void DeleteUnloadable()
+        {
+            unloadable.Clear();
+        }
+
         public static void LoadGroups(ConfigNode cfgNode)
         {
             newNames.Clear();
@@ -52,7 +60,13 @@ namespace KerbalKonstructs.Modules.Career
             {
                 ConfigNode groupNode = cfgNode.GetNode(groupCFGNodeName);
 
-                foreach (ConfigNode instanceNode in groupNode.GetNodes()) LoadGroup(instanceNode);
+                foreach (ConfigNode instanceNode in groupNode.GetNodes())
+                {
+                    if (!ConfigUtil.LoadGuarded("Group " + instanceNode.GetValue("Group"), "the save game", delegate { LoadGroup(instanceNode); }))
+                    {
+                        unloadable.Add(instanceNode.CreateCopy());
+                    }
+                }
             }
 
             CareerMapDecals.SetMissingGroups();

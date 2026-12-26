@@ -79,7 +79,7 @@ namespace KerbalKonstructs.Addons
                 prefabBundle = AssetBundle.LoadFromFile(bundlePath);
                 if (prefabBundle == null)
                 {
-                    Log.Normal("Failed to load shader asset file: " + bundlePath);
+                    Log.UserError("Failed to load shader asset file: " + bundlePath);
                     return;
                 }
 
