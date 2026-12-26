@@ -69,6 +69,41 @@ namespace KerbalKonstructs
         }
 
         /// <summary>
+        /// Moves the static that is being placed now (SpawnObject, EditStatic) to a position in its group's local
+        /// frame, like the editor's own buttons do: snapped (PlacementOptions.snapPosition), the gizmo follows, and
+        /// it can be undone. For mods with their own way to pick the spot, e.g. a click on their grid.
+        /// Returns false when this static isn't being placed.
+        /// </summary>
+        public static bool MovePlacedStatic(string uuid, Vector3 localPosition)
+        {
+            if (!CareerEditor.instance.IsPlacing(getStaticInstanceByUUID(uuid)))
+            {
+                return false;
+            }
+            CareerEditor.instance.MoveTo(localPosition);
+            return true;
+        }
+
+        /// <summary>
+        /// Places the static that is being placed now where it is, like the editor's "Place here" button: the editor
+        /// closes (PlacementOptions.onClosed), then OnStaticPlaced. Returns false when this static isn't being
+        /// placed or is too far from where it was spawned (SetEditorRange).
+        /// </summary>
+        public static bool ConfirmPlacement(string uuid)
+        {
+            return CareerEditor.instance.IsPlacing(getStaticInstanceByUUID(uuid)) && CareerEditor.instance.PlaceHere();
+        }
+
+        /// <summary>
+        /// Whether the static that is being placed now could be placed at a position in its group's local frame
+        /// (it can only go so far from where it was spawned, SetEditorRange). False when it isn't being placed.
+        /// </summary>
+        public static bool IsPlacementInRange(string uuid, Vector3 localPosition)
+        {
+            return CareerEditor.instance.IsPlacing(getStaticInstanceByUUID(uuid)) && CareerEditor.instance.InRangeAt(localPosition);
+        }
+
+        /// <summary>
         /// Sets the scale of a static object to 0, making it invisible and effectively deactivating it.
         /// </summary>
         public static bool DeactivateStatic(string uuid)
