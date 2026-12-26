@@ -395,13 +395,47 @@ namespace KerbalKonstructs.UI2
         private bool isInRange => DistanceFromStart < maxEditorRange;
 
 
-        private float DistanceFromStart
+        private float DistanceFromStart => DistanceFromStartTo(selectedInstance.position);
+
+        private float DistanceFromStartTo(Vector3 worldPosition)
         {
-            get
+            Vector3 start = selectedInstance.CelestialBody.GetWorldSurfacePosition(startLatitude, startLongitude, startAltitude);
+            return (worldPosition - start).magnitude;
+        }
+
+
+        /// <summary>Whether this static is the one being placed or moved now</summary>
+        internal bool IsPlacing(StaticInstance instance)
+        {
+            return instance != null && instance == selectedInstance && instance.gameObject != null && IsOpen();
+        }
+
+
+        /// <summary>Whether the static could be placed at a position in its group's local frame (maxEditorRange)</summary>
+        internal bool InRangeAt(Vector3 localPosition)
+        {
+            Transform frame = selectedInstance.transform.parent;
+            return DistanceFromStartTo(frame != null ? frame.TransformPoint(localPosition) : localPosition) < maxEditorRange;
+        }
+
+
+        /// <summary>Moves the static to a position in its group's local frame, snapped like any other move</summary>
+        internal void MoveTo(Vector3 localPosition)
+        {
+            selectedInstance.transform.localPosition = localPosition;
+            ApplySettings();
+        }
+
+
+        /// <summary>"Place here": false when the static is out of range</summary>
+        internal bool PlaceHere()
+        {
+            if (!isInRange)
             {
-                Vector3 start = selectedInstance.CelestialBody.GetWorldSurfacePosition(startLatitude, startLongitude, startAltitude);
-                return (selectedInstance.position - start).magnitude;
+                return false;
             }
+            SaveAndClose();
+            return true;
         }
 
 
