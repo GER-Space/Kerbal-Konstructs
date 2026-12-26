@@ -91,7 +91,7 @@ namespace KerbalKonstructs.Core
         /// <param name="instance"></param>
         internal static void DeleteStaticFromDB(StaticInstance instance)
         {
-            if (instancedByUUID.ContainsKey(instance.UUID))
+            if (HasInstance(instance))
             {
                 instancedByUUID.Remove(instance.UUID);
             }
@@ -329,6 +329,11 @@ namespace KerbalKonstructs.Core
             }
         }
 
+        internal static bool HasModel(string name)
+        {
+            return !string.IsNullOrEmpty(name) && modelList.ContainsKey(name);
+        }
+
         internal static StaticModel GetModelByName(string name)
         {
             if (!modelList.ContainsKey(name))
@@ -344,7 +349,8 @@ namespace KerbalKonstructs.Core
 
         internal static bool HasInstance(StaticInstance instance)
         {
-            return instancedByUUID.ContainsKey(instance.UUID);
+            // (this static, not another one with the same UUID)
+            return !string.IsNullOrEmpty(instance.UUID) && instancedByUUID.TryGetValue(instance.UUID, out StaticInstance known) && known == instance;
         }
 
 

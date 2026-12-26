@@ -7,20 +7,22 @@ namespace KerbalKonstructs.Modules.Career
 {
     public class CareerMapDecals
     {
-        private static string decalCFGNodeName = "KKMapDecals";
+        internal const string decalCFGNodeName = "KKMapDecals";
 
         public static void SaveDecals(ConfigNode cfgNode)
         {
             // See ConfigParser.SaveMapDecalInstance
+            WriteDecals(cfgNode);
+        }
 
+        internal static void WriteDecals(ConfigNode cfgNode)
+        {
             if (cfgNode.HasNode(decalCFGNodeName)) cfgNode.RemoveNode(decalCFGNodeName);
 
             ConfigNode decalNode = cfgNode.AddNode(decalCFGNodeName);
 
             DecalsDatabase.allMapDecalInstances.Where(d => d.isInSavegame).ToList().ForEach(decal =>
             {
-                Debug.Log($"Saving decal {decal.Name} in savegame");
-
                 ConfigNode instanceNode = decalNode.AddNode("MapDecalInstance");
                 ConfigParser.WriteMapDecalConfig(decal, instanceNode);
             });

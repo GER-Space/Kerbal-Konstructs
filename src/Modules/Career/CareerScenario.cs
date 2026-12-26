@@ -20,8 +20,13 @@ namespace KerbalKonstructs.Career
         /// <param name="node">The name of the config node</param>
         public override void OnLoad(ConfigNode node)
         {
-            // check if we have been in the mainmenue before (gameTime == -1)
-            if (KerbalKonstructs.gameTime != -1d) return;
+            // a scene of the game that is already loaded (gameTime is -1 after the main menu): KK's statics stay from
+            // scene to scene, so only what is different in the save is loaded, e.g. after a quickload or revert
+            if (KerbalKonstructs.gameTime != -1d)
+            {
+                SaveGameSync.LoadDifferences(node);
+                return;
+            }
 
             // (placed before the scene loaded, unless KK couldn't: see CareerMapDecals.PreloadDecals)
             CareerMapDecals.LoadDecalsOnce(node);
@@ -62,6 +67,8 @@ namespace KerbalKonstructs.Career
             Log.Normal("KKScenario loading facility states");
             CareerState.Load(node);
 
+            // resetting the facilities may have opened stations that are closed in this save
+            ConnectionManager.ResetAll();
             ConnectionManager.LoadGroundStations();
 
         }

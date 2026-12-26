@@ -1,14 +1,13 @@
 ﻿using KerbalKonstructs.Core;
 using System.Collections.Generic;
 using System.Linq;
-using UnityEngine;
 
 namespace KerbalKonstructs.Modules
 {
     public class CareerObjects
     {
 
-        private static string buildingCFGNodeName = "KKBuildings";
+        internal const string buildingCFGNodeName = "KKBuildings";
 
         /// <summary>
         /// Saved statics that couldn't be loaded (their model, body or group is missing, e.g. a mod is uninstalled or
@@ -25,6 +24,15 @@ namespace KerbalKonstructs.Modules
 
         public static void SaveBuildings(ConfigNode cfgNode)
         {
+            WriteBuildings(cfgNode);
+            if (unloadable.Count > 0)
+            {
+                Log.UserWarning("Kept " + unloadable.Count + " saved static(s) that couldn't be loaded in the savegame");
+            }
+        }
+
+        internal static void WriteBuildings(ConfigNode cfgNode)
+        {
 
             if (cfgNode.HasNode(buildingCFGNodeName))
             {
@@ -36,7 +44,6 @@ namespace KerbalKonstructs.Modules
             {
                 if (instance.isInSavegame)
                 {
-                    Debug.Log($"Saving instance {instance.UUID} ({instance.groupCenterName}) in savegame");
                     ConfigNode instanceNode = buildingNode.AddNode("Instance");
                     instanceNode.AddValue("ModelName", instance.model.name);
 
@@ -46,10 +53,6 @@ namespace KerbalKonstructs.Modules
             foreach (ConfigNode node in unloadable)
             {
                 buildingNode.AddNode(node.CreateCopy());
-            }
-            if (unloadable.Count > 0)
-            {
-                Log.UserWarning("Kept " + unloadable.Count + " saved static(s) that couldn't be loaded in the savegame");
             }
         }
 
@@ -97,22 +100,43 @@ namespace KerbalKonstructs.Modules
         public static void LoadBuilding(ConfigNode cfgNode)
         {
             StaticInstance instance = new StaticInstance();
+            try
+            {
+                LoadBuilding(instance, cfgNode);
+            }
+            catch (System.Exception e)
+            {
+                Log.UserError("LoadFromSave: static " + cfgNode.GetValue("UUID") + " (" + cfgNode.GetValue("ModelName") + "): " + e);
+                // already placed: it is saved with the others
+                if (!StaticDatabase.HasInstance(instance))
+                {
+                    KeepUnloadable(instance, cfgNode);
+                }
+            }
+        }
 
+        private static void KeepUnloadable(StaticInstance instance, ConfigNode cfgNode)
+        {
+            unloadable.Add(cfgNode.CreateCopy());
+            instance.Destroy();
+        }
+
+        private static void LoadBuilding(StaticInstance instance, ConfigNode cfgNode)
+        {
             instance.isInSavegame = true;
 
-            Debug.Log($"ModelName: {cfgNode.GetValue("ModelName")}");
             instance.model = StaticDatabase.GetModelByName(cfgNode.GetValue("ModelName"));
             if (instance.model == null)
             {
                 Log.UserError("LoadFromSave: Canot find model named: " + cfgNode.GetValue("ModelName") + ", keeping it in the savegame");
-                unloadable.Add(cfgNode.CreateCopy());
+                KeepUnloadable(instance, cfgNode);
                 return;
             }
             ConfigParser.ParseInstanceConfig(instance, cfgNode);
             if (instance.CelestialBody == null || instance.Group == null)
             {
                 Log.UserError("LoadFromSave: no " + (instance.CelestialBody == null ? "body" : "group") + " for " + instance.model.name + " " + instance.UUID + ", keeping it in the savegame");
-                unloadable.Add(cfgNode.CreateCopy());
+                KeepUnloadable(instance, cfgNode);
                 return;
             }
 
@@ -120,7 +144,8 @@ namespace KerbalKonstructs.Modules
 
             if (!StaticDatabase.HasInstance(instance))
             {
-                instance.Destroy();
+                Log.UserError("LoadFromSave: group " + instance.groupCenterName + " is missing for " + instance.model.name + " " + instance.UUID + ", keeping it in the savegame");
+                KeepUnloadable(instance, cfgNode);
                 return;
             }
 

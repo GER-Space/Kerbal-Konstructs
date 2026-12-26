@@ -395,7 +395,7 @@ namespace KerbalKonstructs.UI2
                 siteTrans = selectedObject.launchSite.LaunchPadTransform;
                 siteDesc = !string.IsNullOrEmpty(sLaunchsiteDesc) ? sLaunchsiteDesc : selectedObject.model.description;
 
-                siteHidden = selectedObject.launchSite.LaunchSiteIsHidden;
+                siteHidden = selectedObject.launchSite.IsHiddenInConfig;
                 ILSActive = selectedObject.launchSite.ILSIsActive;
                 siteType = selectedObject.launchSite.LaunchSiteType;
                 stOpenCost = string.Format("{0}", selectedObject.launchSite.OpenCost);
