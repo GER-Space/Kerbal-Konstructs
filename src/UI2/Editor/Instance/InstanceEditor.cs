@@ -735,10 +735,8 @@ namespace KerbalKonstructs.UI2
             GroupSelectorUI.instance.Close();
             GroupSelectorUI.showOnlyLocal = true;
             GroupSelectorUI.titleText = "Select a new Group";
-            if (selectedInstance.isInSavegame)
-            {
-                GroupSelectorUI.filter = group => group.CanHoldSavegameObjects;
-            }
+            bool inSavegame = selectedInstance.isInSavegame;
+            GroupSelectorUI.filter = group => group.CanHold(inSavegame);
             GroupSelectorUI.callBack = SetGroup;
             GroupSelectorUI.instance.Open();
         }
@@ -755,8 +753,20 @@ namespace KerbalKonstructs.UI2
         {
             StaticInstance original = selectedInstance;
             original.SaveConfig();
+            GroupCenter group = original.groupCenter;
+            if (!group.CanHold(original.isInSavegame))
+            {
+                if (!original.isInSavegame)
+                {
+                    MiscUtils.HUDMessage("Move this static to another group first: " + group.Group + " only exists in this save game", 10, 3);
+                    return;
+                }
+                // placed in a mod's group by an older version: the duplicate goes into a save-game group
+                original.CelestialBody.GetLatLonAlt(original.position, out double latitude, out double longitude, out double _);
+                group = InstanceUtil.FindOrCreateLocalGroup(original.CelestialBody, group.Group, latitude, longitude, true);
+            }
             KerbalKonstructs.DeselectObject(true, true);
-            SpawnInstance(original.model, original.groupCenter, original.position, original.Orientation);
+            Spawn(original.model, group, original.position, original.Orientation, original.isInSavegame);
             MiscUtils.HUDMessage("Spawned duplicate " + original.model.title, 10, 2);
         }
 
@@ -830,12 +840,24 @@ namespace KerbalKonstructs.UI2
 
 
         /// <summary>
-        /// Spawns an Instance of an defined StaticModel
+        /// Spawns an Instance of an defined StaticModel. It is stored in a config file, so not in a group of the save game.
         /// </summary>
         public void SpawnInstance(StaticModel model, GroupCenter groupCenter, Vector3 position, Vector3 rotation)
         {
+            if (!groupCenter.CanHold(false))
+            {
+                Log.UserWarning("InstanceEditor.SpawnInstance: " + model.name + " not spawned, the group " + groupCenter.Group + " only exists in this save game");
+                return;
+            }
+            Spawn(model, groupCenter, position, rotation, false);
+        }
+
+
+        private void Spawn(StaticModel model, GroupCenter groupCenter, Vector3 position, Vector3 rotation, bool inSavegame)
+        {
             StaticInstance instance = new StaticInstance();
             instance.model = model;
+            instance.isInSavegame = inSavegame;
             instance.CelestialBody = FlightGlobals.currentMainBody;
 
             instance.groupCenter = groupCenter;
@@ -847,7 +869,7 @@ namespace KerbalKonstructs.UI2
             instance.RelativePosition = instance.transform.localPosition;
             instance.Orientation = rotation;
 
-            instance.configPath = ConfigUtil.NewInstanceDir(groupCenter.Group) + "/" + model.name + "-instances.cfg";
+            instance.configPath = inSavegame ? null : ConfigUtil.NewInstanceDir(groupCenter.Group) + "/" + model.name + "-instances.cfg";
             instance.configUrl = null;
 
             enableColliders = false;
@@ -1062,10 +1084,16 @@ namespace KerbalKonstructs.UI2
             {
                 return;
             }
-            if (selectedInstance.isInSavegame && !newGroup.MoveToSavegame())
+            if (!newGroup.CanHold(selectedInstance.isInSavegame))
             {
-                MiscUtils.HUDMessage("A static of the save game can't go into " + newGroup.Group + ": that group is stored in config files", 10, 3);
+                MiscUtils.HUDMessage(selectedInstance.isInSavegame
+                    ? "A static of the save game can't go into " + newGroup.Group + ": that group is stored in config files"
+                    : "A static of a config file can't go into " + newGroup.Group + ": that group only exists in this save game", 10, 3);
                 return;
+            }
+            if (selectedInstance.isInSavegame)
+            {
+                newGroup.MoveToSavegame();
             }
             Log.Normal("setting Group from " + selectedInstance.groupCenter.Group + " to " + newGroup.Group);
             StaticDatabase.ChangeGroup(selectedInstance, newGroup);

@@ -420,8 +420,8 @@ namespace KerbalKonstructs
         public static void MoveGroup(string groupname, CelestialBody body, Vector3 radialPosition, Vector3 orientation, bool seaLevelAsReference = false) { }
 
         /// <summary>
-        /// Moves a static into another group. False when one of them doesn't exist, or for a save-game static and a group
-        /// that is stored in config files.
+        /// Moves a static into another group. False when one of them doesn't exist, or when one is stored in the save game and
+        /// the other in config files.
         /// </summary>
         public static bool AddStaticToGroup(string uuid, string groupName, string bodyName = null)
         {
@@ -433,9 +433,11 @@ namespace KerbalKonstructs
             {
                 StaticInstance instance = StaticDatabase.instancedByUUID[uuid];
                 GroupCenter group = StaticDatabase.GetGroupCenter($"{bodyName}_{groupName}");
-                if (instance.isInSavegame && !group.CanHoldSavegameObjects)
+                if (!group.CanHold(instance.isInSavegame))
                 {
-                    Log.UserWarning($"API:AddStaticToGroup: {uuid} belongs to the save game, the group {groupName} is stored in config files");
+                    Log.UserWarning(instance.isInSavegame
+                        ? $"API:AddStaticToGroup: {uuid} belongs to the save game, the group {groupName} is stored in config files"
+                        : $"API:AddStaticToGroup: {uuid} is stored in a config file, the group {groupName} only exists in this save game");
                     return false;
                 }
 

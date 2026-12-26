@@ -163,6 +163,20 @@ namespace KerbalKonstructs.UI2
 
         #region Content
 
+        private void Rename()
+        {
+            if (!selectedGroup.IsNameFree(newGroupName))
+            {
+                // the name field stays open for another one
+                MiscUtils.HUDMessage("There is already a group " + newGroupName + " on " + selectedGroup.CelestialBody.name + ": choose another name", 10, 2);
+                return;
+            }
+            selectedGroup.RenameGroup(newGroupName);
+            showNameField = false;
+            RefreshVisibility();
+        }
+
+
         protected override void CreateContent()
         {
             if (undoStyle == null)
@@ -185,7 +199,7 @@ namespace KerbalKonstructs.UI2
                 undoButton, redoButton));
 
             // the rename row: shown by the name button
-            DialogGUIButton okButton = new DialogGUIButton("OK", delegate { selectedGroup.RenameGroup(newGroupName); showNameField = false; RefreshVisibility(); }, delegate { return !string.IsNullOrEmpty(newGroupName); }, 120f, itemHeight, false);
+            DialogGUIButton okButton = new DialogGUIButton("OK", Rename, delegate { return !string.IsNullOrEmpty(newGroupName); }, 120f, itemHeight, false);
             content.Add(ShowWhen(delegate { return showNameField; },
                 TextRow("New name:", delegate { return newGroupName ?? ""; }, delegate (string s) { newGroupName = s; }, 60, 200f),
                 new DialogGUIHorizontalLayout(okButton, new DialogGUIFlexibleSpace(), new DialogGUIButton("Cancel", delegate { showNameField = false; RefreshVisibility(); }, 120f, itemHeight, false))));

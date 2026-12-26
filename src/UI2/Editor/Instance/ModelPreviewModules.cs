@@ -38,8 +38,7 @@ namespace KerbalKonstructs.UI2
             {
                 return null;
             }
-            StaticsEditorGUI.ResetLocalGroupList();
-            GroupCenter center = StaticsEditorGUI.GetCloesedCenter(FlightGlobals.ActiveVessel.transform.position);
+            GroupCenter center = StaticsEditorGUI.GetCenterForNew(FlightGlobals.ActiveVessel.transform.position, false);
             if (center == null || center.gameObject == null)
             {
                 return null;

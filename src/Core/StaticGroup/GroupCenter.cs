@@ -105,6 +105,15 @@ namespace KerbalKonstructs.Core
         internal bool CanHoldSavegameObjects => isInSavegame || (!isBuiltIn && string.IsNullOrEmpty(configPath) && childInstances.TrueForAll(instance => instance.isInSavegame));
 
         /// <summary>
+        /// Can a static or map decal go into this group? One of the save game: see CanHoldSavegameObjects. One of a config
+        /// file: only into the other groups, a save-game group isn't there when KK loads the config files.
+        /// </summary>
+        internal bool CanHold(bool savegameObject)
+        {
+            return savegameObject ? CanHoldSavegameObjects : !isInSavegame;
+        }
+
+        /// <summary>
         /// Makes sure the group is stored in the save game, before a static or map decal of the save game goes into it.
         /// False when it can't be.
         /// </summary>
@@ -492,8 +501,30 @@ namespace KerbalKonstructs.Core
         }
 
 
+        /// <summary>
+        /// Can the group get this name? Names are unique on a body.
+        /// </summary>
+        internal bool IsNameFree(string newName)
+        {
+            return newName == Group || !StaticDatabase.HasGroupCenter(CelestialBody.name + "_" + newName);
+        }
+
+
+        /// <summary>
+        /// Renames the group, with its statics and map decals. Nothing changes when the body has another group with this name.
+        /// </summary>
         public void RenameGroup(string newName)
         {
+            if (string.IsNullOrEmpty(newName) || newName == Group)
+            {
+                return;
+            }
+            if (!IsNameFree(newName))
+            {
+                Log.UserWarning("Group " + Group + " not renamed: there is already a group " + newName + " on " + CelestialBody.name);
+                return;
+            }
+
             // its map decals move along
             foreach (MapDecalInstance decal in DecalsDatabase.allMapDecalInstances)
             {

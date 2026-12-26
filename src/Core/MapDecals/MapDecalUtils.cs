@@ -323,17 +323,7 @@ namespace KerbalKonstructs.Core
 
             // at the center of the active (or closest local) group, in that group; without one at the vessel
             Vector3 position = FlightGlobals.ActiveVessel.transform.position;
-            StaticsEditorGUI.ResetLocalGroupList();
-            GroupCenter center = StaticsEditorGUI.GetCloesedCenter(position);
-            if (inSavegame && center != null && !center.isInSavegame)
-            {
-                // a decal of the save game: only save-game groups
-                center = GetClosestCenter(newMapDecal.CelestialBody, position, true);
-                if (center != null && Vector3.Distance(position, center.gameObject.transform.position) > KerbalKonstructs.localGroupRange)
-                {
-                    center = null;
-                }
-            }
+            GroupCenter center = StaticsEditorGUI.GetCenterForNew(position, inSavegame);
             if (center != null && center.gameObject != null)
             {
                 position = center.gameObject.transform.position;

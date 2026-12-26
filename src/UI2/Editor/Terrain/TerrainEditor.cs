@@ -654,10 +654,8 @@ namespace KerbalKonstructs.UI2
             GroupSelectorUI.instance.Close();
             GroupSelectorUI.showOnlyLocal = true;
             GroupSelectorUI.titleText = "Select a new Group";
-            if (selectedDecal.isInSavegame)
-            {
-                GroupSelectorUI.filter = group => group.CanHoldSavegameObjects;
-            }
+            bool inSavegame = selectedDecal.isInSavegame;
+            GroupSelectorUI.filter = group => group.CanHold(inSavegame);
             GroupSelectorUI.callBack = SetGroup;
             GroupSelectorUI.instance.Open();
         }
@@ -669,10 +667,14 @@ namespace KerbalKonstructs.UI2
             {
                 return;
             }
-            if (selectedDecal.isInSavegame && !newGroup.MoveToSavegame())
+            // (the list only shows groups that can hold it)
+            if (!newGroup.CanHold(selectedDecal.isInSavegame))
             {
-                MiscUtils.HUDMessage("A map decal of the save game can't go into " + newGroup.Group + ": that group is stored in config files", 10, 3);
                 return;
+            }
+            if (selectedDecal.isInSavegame)
+            {
+                newGroup.MoveToSavegame();
             }
             selectedDecal.Group = newGroup.Group;
         }
