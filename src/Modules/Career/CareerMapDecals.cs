@@ -146,12 +146,14 @@ namespace KerbalKonstructs.Modules.Career
 
 
         /// <summary>
-        /// After the save game's groups were loaded: its decals whose group doesn't exist get the closest one
+        /// After the save game's groups were loaded: its decals whose group doesn't exist, or isn't one of the save game,
+        /// get the closest one of the save game
         /// </summary>
         internal static void SetMissingGroups()
         {
             foreach (MapDecalInstance decal in DecalsDatabase.allMapDecalInstances.Where(d => d.isInSavegame))
             {
+                decal.Group = CareerGroups.CurrentName(decal.CelestialBody, decal.Group);
                 MapDecalUtils.SetGroupIfMissing(decal);
             }
         }

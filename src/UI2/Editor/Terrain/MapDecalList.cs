@@ -178,14 +178,13 @@ namespace KerbalKonstructs.UI2
             InstanceEditor.instance.Close();
             InstanceEditor.selectedInstance = null;
 
-            TerrainEditor.selectedDecal = MapDecalUtils.SpawnNewDecalInstance();
+            TerrainEditor.selectedDecal = MapDecalUtils.SpawnNewDecalInstance(inSavegame);
 
             if (TerrainEditor.selectedDecal == null)
             {
                 Log.UserError("No MapDecalInstance created");
                 return;
             }
-            TerrainEditor.selectedDecal.isInSavegame = inSavegame;
 
             TerrainEditor.Instance.Open();
             Log.Normal("Terrain Editor spawned");

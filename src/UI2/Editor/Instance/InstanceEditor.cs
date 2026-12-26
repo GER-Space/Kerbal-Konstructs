@@ -735,6 +735,10 @@ namespace KerbalKonstructs.UI2
             GroupSelectorUI.instance.Close();
             GroupSelectorUI.showOnlyLocal = true;
             GroupSelectorUI.titleText = "Select a new Group";
+            if (selectedInstance.isInSavegame)
+            {
+                GroupSelectorUI.filter = group => group.CanHoldSavegameObjects;
+            }
             GroupSelectorUI.callBack = SetGroup;
             GroupSelectorUI.instance.Open();
         }
@@ -1056,6 +1060,11 @@ namespace KerbalKonstructs.UI2
         {
             if (newGroup == null || selectedInstance == null)
             {
+                return;
+            }
+            if (selectedInstance.isInSavegame && !newGroup.MoveToSavegame())
+            {
+                MiscUtils.HUDMessage("A static of the save game can't go into " + newGroup.Group + ": that group is stored in config files", 10, 3);
                 return;
             }
             Log.Normal("setting Group from " + selectedInstance.groupCenter.Group + " to " + newGroup.Group);

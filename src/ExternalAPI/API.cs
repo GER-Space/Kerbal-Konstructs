@@ -190,8 +190,9 @@ namespace KerbalKonstructs
         /// game (saved and loaded with it, like the statics of the career editor); false: it is written to an instance
         /// config file in GameData right away, like the statics of the instance editor.
         /// groupname: the group on this body it goes into. When there is none with this name, it is created at the static.
-        /// When the group is more than 25 km away, the static goes into a closer one of the same name with a number
-        /// ("SaveGame_0"), created if needed: see the static's Group. Returns its UUID, or null.
+        /// When the group is more than 25 km away, or stored somewhere else (a save-game static only goes into a save-game
+        /// group), it goes into another one of the same name with a number ("SaveGame_0"), created if needed: see the
+        /// static's Group. Returns its UUID, or null.
         /// </summary>
         public static string PlaceStatic(string modelName, string bodyName, double lat, double lng, float alt, float rotation, bool isScanable = false, string groupname = "SaveGame", string variant = default, bool inSavegame = true)
         {
@@ -239,11 +240,7 @@ namespace KerbalKonstructs
                 if (!inSavegame)
                 {
                     // its group too: without it, the static can't be loaded
-                    if (instance.groupCenter.isInSavegame)
-                    {
-                        Log.UserWarning("API:PlaceStatic: " + instance.UUID + " is saved in a config file, but its group " + instance.Group + " only exists in this save game");
-                    }
-                    else if (instance.groupCenter.configPath == null)
+                    if (instance.groupCenter.configPath == null)
                     {
                         instance.groupCenter.Save();
                     }
@@ -404,14 +401,10 @@ namespace KerbalKonstructs
             if (StaticDatabase.HasGroupCenter(toGroupNameB) && StaticDatabase.HasGroupCenter(fromGroupNameB))
             {
                 GroupCenter target = StaticDatabase.GetGroupCenter(toGroupNameB);
-                if (inSavegame && !target.isInSavegame)
+                if (inSavegame && !target.MoveToSavegame())
                 {
-                    if (target.isBuiltIn || target.configPath != null || target.childInstances.Count > 0)
-                    {
-                        Log.UserWarning($"API:CopyGroup: the group {toGroupName} is stored in config files and can't move into the save game; copy into a new group or one in the save game");
-                        return false;
-                    }
-                    target.isInSavegame = true;
+                    Log.UserWarning($"API:CopyGroup: the group {toGroupName} is stored in config files and can't move into the save game; copy into a new group or one in the save game");
+                    return false;
                 }
                 StaticsEditorGUI.SetActiveGroup(target);
                 target.CopyGroup(StaticDatabase.GetGroupCenter(fromGroupNameB), launchSiteName);
@@ -426,6 +419,10 @@ namespace KerbalKonstructs
         /// </summary>
         public static void MoveGroup(string groupname, CelestialBody body, Vector3 radialPosition, Vector3 orientation, bool seaLevelAsReference = false) { }
 
+        /// <summary>
+        /// Moves a static into another group. False when one of them doesn't exist, or for a save-game static and a group
+        /// that is stored in config files.
+        /// </summary>
         public static bool AddStaticToGroup(string uuid, string groupName, string bodyName = null)
         {
             if (bodyName == null)
@@ -436,6 +433,11 @@ namespace KerbalKonstructs
             {
                 StaticInstance instance = StaticDatabase.instancedByUUID[uuid];
                 GroupCenter group = StaticDatabase.GetGroupCenter($"{bodyName}_{groupName}");
+                if (instance.isInSavegame && !group.CanHoldSavegameObjects)
+                {
+                    Log.UserWarning($"API:AddStaticToGroup: {uuid} belongs to the save game, the group {groupName} is stored in config files");
+                    return false;
+                }
 
                 InstanceEditor.selectedInstance = instance;
                 InstanceEditor.instance.SetGroup(group);

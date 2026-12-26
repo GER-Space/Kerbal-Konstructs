@@ -184,32 +184,41 @@ namespace KerbalKonstructs.Core
         }
 
 
+        // a decal without a group (MapDecalInstance's default)
+        private const string noGroup = "Ungrouped";
+
         /// <summary>
-        /// The group center closest to a point on the same body, or null
+        /// The group center closest to a point on the same body, or null. Decals of the save game only go into save-game
+        /// groups, those of config files into the others.
         /// </summary>
-        internal static GroupCenter GetClosestCenter(CelestialBody body, Vector3 position)
+        internal static GroupCenter GetClosestCenter(CelestialBody body, Vector3 position, bool inSavegame)
         {
             return StaticDatabase.allGroupCenters
-                .Where(g => g.CelestialBody == body && g.gameObject != null)
+                .Where(g => g.CelestialBody == body && g.gameObject != null && g.isInSavegame == inSavegame)
                 .OrderBy(g => Vector3.Distance(position, g.gameObject.transform.position))
                 .FirstOrDefault();
         }
 
 
         /// <summary>
-        /// A decal keeps the group that was chosen for it. Only when that doesn't exist (none chosen yet, deleted), it gets
-        /// the closest one on its body.
+        /// A decal keeps the group that was chosen for it. Only when that doesn't exist (none chosen yet, deleted), or isn't
+        /// a save-game group for a decal of the save game, it gets the closest one on its body.
         /// </summary>
         internal static void SetGroupIfMissing(MapDecalInstance decal)
         {
-            if (StaticDatabase.HasGroupCenter(decal.CelestialBody.name + "_" + decal.Group))
+            string key = decal.CelestialBody.name + "_" + decal.Group;
+            if (StaticDatabase.HasGroupCenter(key) && (!decal.isInSavegame || StaticDatabase.GetGroupCenter(key).isInSavegame))
             {
                 return;
             }
-            GroupCenter closest = GetClosestCenter(decal.CelestialBody, decal.mapDecal.transform.position);
+            GroupCenter closest = GetClosestCenter(decal.CelestialBody, decal.mapDecal.transform.position, decal.isInSavegame);
             if (closest != null)
             {
                 decal.Group = closest.Group;
+            }
+            else if (decal.isInSavegame)
+            {
+                decal.Group = noGroup;
             }
         }
 
@@ -264,11 +273,11 @@ namespace KerbalKonstructs.Core
             Vector3 center = body.GetWorldSurfacePosition(latitude, longitude, decal.AbsolutOffset);
             if (!string.IsNullOrEmpty(group))
             {
-                decal.Group = group;
+                decal.Group = inSavegame ? InstanceUtil.FindOrCreateLocalGroup(body, group, latitude, longitude, true).Group : group;
             }
             else
             {
-                GroupCenter closest = GetClosestCenter(body, center);
+                GroupCenter closest = GetClosestCenter(body, center, inSavegame);
                 if (closest != null)
                 {
                     decal.Group = closest.Group;
@@ -306,15 +315,25 @@ namespace KerbalKonstructs.Core
         #endregion
 
 
-        internal static MapDecalInstance SpawnNewDecalInstance()
+        internal static MapDecalInstance SpawnNewDecalInstance(bool inSavegame)
         {
             MapDecalInstance newMapDecal = new MapDecalInstance();
+            newMapDecal.isInSavegame = inSavegame;
             newMapDecal.CelestialBody = FlightGlobals.currentMainBody;
 
             // at the center of the active (or closest local) group, in that group; without one at the vessel
             Vector3 position = FlightGlobals.ActiveVessel.transform.position;
             StaticsEditorGUI.ResetLocalGroupList();
             GroupCenter center = StaticsEditorGUI.GetCloesedCenter(position);
+            if (inSavegame && center != null && !center.isInSavegame)
+            {
+                // a decal of the save game: only save-game groups
+                center = GetClosestCenter(newMapDecal.CelestialBody, position, true);
+                if (center != null && Vector3.Distance(position, center.gameObject.transform.position) > KerbalKonstructs.localGroupRange)
+                {
+                    center = null;
+                }
+            }
             if (center != null && center.gameObject != null)
             {
                 position = center.gameObject.transform.position;

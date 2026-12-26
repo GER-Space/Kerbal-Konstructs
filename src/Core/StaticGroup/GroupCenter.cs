@@ -97,6 +97,27 @@ namespace KerbalKonstructs.Core
         public bool isBuiltIn = false;
         public bool isInSavegame = false;
 
+        /// <summary>
+        /// Can statics and map decals of the save game go into this group? Groups from config files belong to other mods and
+        /// can change or disappear without the save game knowing: only save-game groups can. A group that isn't stored
+        /// anywhere yet (e.g. from API.CreateGroup) and holds nothing else can still become one (MoveToSavegame).
+        /// </summary>
+        internal bool CanHoldSavegameObjects => isInSavegame || (!isBuiltIn && string.IsNullOrEmpty(configPath) && childInstances.TrueForAll(instance => instance.isInSavegame));
+
+        /// <summary>
+        /// Makes sure the group is stored in the save game, before a static or map decal of the save game goes into it.
+        /// False when it can't be.
+        /// </summary>
+        internal bool MoveToSavegame()
+        {
+            if (!CanHoldSavegameObjects)
+            {
+                return false;
+            }
+            isInSavegame = true;
+            return true;
+        }
+
 
 
 
