@@ -188,10 +188,7 @@ namespace KerbalKonstructs.Core
                 // we have a GroupCenter and a legacy Object we might regroup now
                 if ((instance.RelativePosition.Equals(Vector3.zero)) && (!instance.RadialPosition.Equals(Vector3.zero)))
                 {
-                    Vector3 groupPostion = StaticDatabase.GetGroupCenter(instance.groupCenterName).gameObject.transform.position;
-                    Vector3 instancePosition = instance.CelestialBody.GetWorldSurfacePosition(KKMath.GetLatitudeInDeg(instance.RadialPosition), KKMath.GetLongitudeInDeg(instance.RadialPosition), (instance.CelestialBody.pqsController.GetSurfaceHeight(instance.RadialPosition) - instance.CelestialBody.Radius));
-
-                    if (Vector3.Distance(groupPostion, instancePosition) > KerbalKonstructs.localGroupRange)
+                    if (DistanceToGroup(instance, StaticDatabase.GetGroupCenter(instance.groupCenterName)) > KerbalKonstructs.localGroupRange)
                     {
                         // Check if we have a similar named GC somewhere
                         GroupCenter closestCenter = CheckForClosesCenter(instance);
@@ -218,15 +215,22 @@ namespace KerbalKonstructs.Core
             }
         }
 
+        /// <summary>
+        /// The distance along the surface between a static that isn't placed yet (RadialPosition) and a group center.
+        /// Needs no terrain height, so it also works on bodies without terrain (gas giants).
+        /// </summary>
+        private static double DistanceToGroup(StaticInstance instance, GroupCenter center)
+        {
+            return KKMath.SurfaceDistance(instance.CelestialBody, KKMath.GetLatitudeInDeg(instance.RadialPosition), KKMath.GetLongitudeInDeg(instance.RadialPosition), center.RefLatitude, center.RefLongitude);
+        }
+
         internal static GroupCenter CheckForClosesCenter(StaticInstance instance)
         {
 
             GroupCenter closestCenter = null;
 
-            Vector3 groupPostion = StaticDatabase.GetGroupCenter(instance.groupCenterName).gameObject.transform.position;
-            Vector3 instancePosition = instance.CelestialBody.GetWorldSurfacePosition(KKMath.GetLatitudeInDeg(instance.RadialPosition), KKMath.GetLongitudeInDeg(instance.RadialPosition), (instance.CelestialBody.pqsController.GetSurfaceHeight(instance.RadialPosition) - instance.CelestialBody.Radius));
-            float distance = Vector3.Distance(groupPostion, instancePosition);
-            float oldDistance = KerbalKonstructs.localGroupRange * 2;
+            double distance = DistanceToGroup(instance, StaticDatabase.GetGroupCenter(instance.groupCenterName));
+            double oldDistance = KerbalKonstructs.localGroupRange * 2;
 
 
             if (distance > KerbalKonstructs.localGroupRange)
@@ -235,8 +239,7 @@ namespace KerbalKonstructs.Core
                 int index = 0;
                 while (StaticDatabase.HasGroupCenter(instance.CelestialBody.name + "_" + instance.Group + "_" + index.ToString()))
                 {
-                    groupPostion = StaticDatabase.GetGroupCenter(instance.CelestialBody.name + "_" + instance.Group + "_" + index.ToString()).gameObject.transform.position;
-                    distance = Vector3.Distance(groupPostion, instancePosition);
+                    distance = DistanceToGroup(instance, StaticDatabase.GetGroupCenter(instance.CelestialBody.name + "_" + instance.Group + "_" + index.ToString()));
 
                     if (distance < KerbalKonstructs.localGroupRange)
                     {

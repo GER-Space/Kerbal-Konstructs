@@ -382,7 +382,7 @@ namespace KerbalKonstructs.Core
                 return false;
             }
 
-            double distance = SurfaceDistance(launchSite.body, vessel.latitude, vessel.longitude, siteLatitude, siteLongitude);
+            double distance = KKMath.SurfaceDistance(launchSite.body, vessel.latitude, vessel.longitude, siteLatitude, siteLongitude);
             if (distance < maxDistance)
             {
                 Log.Normal($"Found Vessel ({vessel.vesselName}) at Launchsite with distance: " + distance);
@@ -439,18 +439,6 @@ namespace KerbalKonstructs.Core
             Vector3d offset = groupTransform.rotation * Vector3.Scale(groupTransform.lossyScale, position);
             launchSite.body.GetLatLonAlt(centerPosition + offset, out latitude, out longitude, out double _);
             return true;
-        }
-
-        /// <summary>
-        /// The distance between two points (in degrees) along the surface of a body, in meters at sea level
-        /// </summary>
-        internal static double SurfaceDistance(CelestialBody body, double latitudeA, double longitudeA, double latitudeB, double longitudeB)
-        {
-            // haversine: also precise for a few meters
-            double sinLat = Math.Sin((latitudeB - latitudeA) * Math.PI / 360d);
-            double sinLon = Math.Sin((longitudeB - longitudeA) * Math.PI / 360d);
-            double h = sinLat * sinLat + Math.Cos(latitudeA * Math.PI / 180d) * Math.Cos(latitudeB * Math.PI / 180d) * sinLon * sinLon;
-            return 2d * body.Radius * Math.Asin(Math.Min(1d, Math.Sqrt(h)));
         }
     }
 

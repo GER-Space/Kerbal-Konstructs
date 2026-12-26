@@ -188,8 +188,10 @@ namespace KerbalKonstructs
         /// <summary>
         /// Places a static at a position, alt meters above the terrain. inSavegame: the static belongs to the save
         /// game (saved and loaded with it, like the statics of the career editor); false: it is written to an instance
-        /// config file in GameData right away, like the statics of the instance editor. groupname: a group on this body;
-        /// "SaveGame" is used when there is none with this name. Returns its UUID, or null.
+        /// config file in GameData right away, like the statics of the instance editor.
+        /// groupname: the group on this body it goes into. When there is none with this name, it is created at the static.
+        /// When the group is more than 25 km away, the static goes into a closer one of the same name with a number
+        /// ("SaveGame_0"), created if needed: see the static's Group. Returns its UUID, or null.
         /// </summary>
         public static string PlaceStatic(string modelName, string bodyName, double lat, double lng, float alt, float rotation, bool isScanable = false, string groupname = "SaveGame", string variant = default, bool inSavegame = true)
         {
@@ -203,14 +205,8 @@ namespace KerbalKonstructs
                 //instance.mesh = UnityEngine.Object.Instantiate(model.prefab);
                 instance.RadiusOffset = alt;
                 instance.CelestialBody = ConfigUtil.GetCelestialBody(bodyName);
-                if (StaticDatabase.HasGroupCenter(instance.CelestialBody.name + "_" + groupname))
-                {
-                    instance.Group = groupname;
-                }
-                else
-                {
-                    instance.Group = "SaveGame";
-                }
+                // (a missing group is created in Orientate, see InstanceUtil.CreateGroupCenterIfMissing)
+                instance.Group = string.IsNullOrEmpty(groupname) ? "SaveGame" : groupname;
 
                 instance.RadialPosition = KKMath.GetRadiadFromLatLng(instance.CelestialBody, lat, lng);
                 instance.RotationAngle = rotation;
@@ -222,7 +218,6 @@ namespace KerbalKonstructs
                 instance.model = model;
                 instance.configUrl = null;
                 instance.isInSavegame = inSavegame;
-                instance.configPath = inSavegame ? null : ConfigUtil.NewInstanceDir(instance.Group) + "/" + model.name + "-instances.cfg";
 
                 instance.isScanable = isScanable;
 
@@ -243,6 +238,16 @@ namespace KerbalKonstructs
                 KKTerrain.SetupNewStatic(instance);
                 if (!inSavegame)
                 {
+                    // its group too: without it, the static can't be loaded
+                    if (instance.groupCenter.isInSavegame)
+                    {
+                        Log.UserWarning("API:PlaceStatic: " + instance.UUID + " is saved in a config file, but its group " + instance.Group + " only exists in this save game");
+                    }
+                    else if (instance.groupCenter.configPath == null)
+                    {
+                        instance.groupCenter.Save();
+                    }
+                    instance.configPath = ConfigUtil.NewInstanceDir(instance.Group) + "/" + model.name + "-instances.cfg";
                     instance.SaveConfig();
                 }
 
