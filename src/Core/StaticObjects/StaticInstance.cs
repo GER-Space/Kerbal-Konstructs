@@ -221,13 +221,11 @@ namespace KerbalKonstructs.Core
 
         public void ToggleAllColliders(bool enable)
         {
-            Transform[] gameObjectList = gameObject.GetComponentsInChildren<Transform>();
-
-            List<GameObject> colliderList = (from t in gameObjectList where t.gameObject.GetComponent<Collider>() != null select t.gameObject).ToList();
-
-            foreach (GameObject gocollider in colliderList)
+            // also on parts that are switched off now (they don't collide until they're shown again): one that was
+            // hidden between switching off and on would come back without its collider
+            foreach (Collider collider in gameObject.GetComponentsInChildren<Collider>(true))
             {
-                gocollider.GetComponent<Collider>().enabled = enable;
+                collider.enabled = enable;
             }
         }
 
