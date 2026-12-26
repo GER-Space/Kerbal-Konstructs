@@ -201,7 +201,7 @@ namespace KerbalKonstructs.UIKit
             }
             catch (Exception e)
             {
-                Debug.LogError("[UIKit] " + Name + ": " + e);
+                Core.Log.UserError("UIKit window " + Name + ": " + e);
             }
             finally
             {

@@ -173,8 +173,7 @@ namespace KerbalKonstructs
         {
             if (animateOnClick.HighlightOnHover)
             {
-                gameObject.GetComponent<Renderer>().material.SetFloat("_RimFalloff", 2.5f);
-                gameObject.GetComponent<Renderer>().material.SetColor("_RimColor", Color.green);
+                StaticInstance.SetRim(GetComponents<Renderer>(), Color.green, 2.5f);
             }
         }
 
@@ -182,8 +181,7 @@ namespace KerbalKonstructs
         {
             if (animateOnClick.HighlightOnHover)
             {
-                gameObject.GetComponent<Renderer>().material.SetFloat("_RimFalloff", 2.5f);
-                gameObject.GetComponent<Renderer>().material.SetColor("_RimColor", Color.clear);
+                StaticInstance.SetRim(GetComponents<Renderer>(), Color.clear, 2.5f);
             }
         }
 

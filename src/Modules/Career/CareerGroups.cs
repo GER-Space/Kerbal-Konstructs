@@ -52,7 +52,13 @@ namespace KerbalKonstructs.Modules.Career
             {
                 ConfigNode groupNode = cfgNode.GetNode(groupCFGNodeName);
 
-                foreach (ConfigNode instanceNode in groupNode.GetNodes()) LoadGroup(instanceNode);
+                foreach (ConfigNode instanceNode in groupNode.GetNodes())
+                {
+                    if (!ConfigUtil.LoadGuarded("Group " + instanceNode.GetValue("Group"), "the save game", delegate { LoadGroup(instanceNode); }))
+                    {
+                        unloadable.Add(instanceNode.CreateCopy());
+                    }
+                }
             }
 
             CareerMapDecals.SetMissingGroups();

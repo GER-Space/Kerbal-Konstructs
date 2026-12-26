@@ -96,7 +96,7 @@ namespace KerbalKonstructs
                 shadersBundle = AssetBundle.LoadFromFile(bundlePath);
                 if (shadersBundle == null)
                 {
-                    Log.Normal("Failed to load shader asset file: "+ bundlePath);
+                    Log.UserError("Failed to load shader asset file: "+ bundlePath);
                     return;
                 }
                 foreach (string shadername in shadersBundle.GetAllAssetNames())

@@ -172,7 +172,6 @@ namespace KerbalKonstructs.Core
 
         internal int indexInGroup = 0;
 
-        private List<Renderer> _rendererComponents;
         //internal List<StaticModule> myStaticModules = new List<StaticModule>();
 
 
@@ -207,15 +206,27 @@ namespace KerbalKonstructs.Core
             gameObject.BroadcastMessage("StaticObjectUpdate");
         }
 
+        /// <summary>
+        /// Shows the static with a glowing rim; Color.clear or black: without one. Set on the renderers and not on their
+        /// materials: those would be copied for each renderer, and stay copies.
+        /// </summary>
         internal void HighlightObject(Color highlightColor)
         {
-            Renderer[] rendererList = gameObject.GetComponentsInChildren<Renderer>();
-            _rendererComponents = new List<Renderer>(rendererList);
+            SetRim(gameObject.GetComponentsInChildren<Renderer>(), highlightColor, 1.8f);
+        }
 
-            foreach (Renderer renderer in _rendererComponents)
+        internal static void SetRim(Renderer[] renderers, Color color, float falloff)
+        {
+            MaterialPropertyBlock block = null;
+            if (color.a > 0f && color != Color.black)
             {
-                renderer.material.SetFloat("_RimFalloff", 1.8f);
-                renderer.material.SetColor("_RimColor", highlightColor);
+                block = new MaterialPropertyBlock();
+                block.SetFloat("_RimFalloff", falloff);
+                block.SetColor("_RimColor", color);
+            }
+            foreach (Renderer renderer in renderers)
+            {
+                renderer.SetPropertyBlock(block);
             }
         }
 
@@ -616,6 +627,11 @@ namespace KerbalKonstructs.Core
             }
 
             TrySpawn();
+            if (_mesh == null)
+            {
+                // its model can't be spawned: it was removed (Spawn)
+                return;
+            }
 
             foreach (Collider colloder in gameObject.GetComponentsInChildren<Collider>(true).Where(col => col.isTrigger == false))
             {
