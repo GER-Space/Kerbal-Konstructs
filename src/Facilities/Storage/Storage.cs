@@ -83,5 +83,11 @@ namespace KerbalKonstructs.Modules
 
         }
 
+        internal override void ResetToDefaultState()
+        {
+            base.ResetToDefaultState();
+            storedResources = new HashSet<StoredResource>();
+        }
+
     }
 }

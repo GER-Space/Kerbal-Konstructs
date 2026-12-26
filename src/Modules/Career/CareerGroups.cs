@@ -10,9 +10,20 @@ namespace KerbalKonstructs.Modules.Career
 {
     public class CareerGroups
     {
-        private static string groupCFGNodeName = "KKGroups";
+        internal const string groupCFGNodeName = "KKGroups";
+
+        /// <summary>
+        /// Saved groups whose body is missing (e.g. a planet pack is uninstalled): written back unchanged, like the
+        /// statics that can't be loaded (CareerObjects)
+        /// </summary>
+        private static readonly List<ConfigNode> unloadable = new List<ConfigNode>();
 
         public static void SaveGroups(ConfigNode cfgNode)
+        {
+            WriteGroups(cfgNode);
+        }
+
+        internal static void WriteGroups(ConfigNode cfgNode)
         {
             if (cfgNode.HasNode(groupCFGNodeName)) cfgNode.RemoveNode(groupCFGNodeName);
 
@@ -20,17 +31,22 @@ namespace KerbalKonstructs.Modules.Career
 
             StaticDatabase.allGroupCenters.Where(g => g.isInSavegame).ToList().ForEach(center =>
             {
-                Debug.Log($"Saving group {center.Group} in savegame");
                 ConfigNode instanceNode = buildingNode.AddNode("Group");
 
                 center.WriteConfig(instanceNode);
             });
+
+            foreach (ConfigNode node in unloadable)
+            {
+                buildingNode.AddNode(node.CreateCopy());
+            }
         }
 
         public static void LoadGroups(ConfigNode cfgNode)
         {
             newNames.Clear();
             RemoveAllGroups();
+            unloadable.Clear();
 
             if (cfgNode.HasNode(groupCFGNodeName))
             {
@@ -51,6 +67,12 @@ namespace KerbalKonstructs.Modules.Career
             center.isInSavegame = true;
 
             center.ParseCFGNode(cfgNode);
+            if (center.CelestialBody == null)
+            {
+                Log.UserError("LoadFromSave: no body for group " + center.Group + ", keeping it in the savegame");
+                unloadable.Add(cfgNode.CreateCopy());
+                return;
+            }
 
             center.Spawn();
             // Spawn adds a number to a name that is taken

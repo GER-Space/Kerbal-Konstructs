@@ -93,7 +93,12 @@ namespace KerbalKonstructs.Core
 
         private bool _isHidden = false;
 
-        //[CFGSetting]
+        /// <summary>
+        /// Is the site hidden in its config? LaunchSiteIsHidden is also false once it was discovered or opened.
+        /// </summary>
+        internal bool IsHiddenInConfig => _isHidden;
+
+        [CareerSetting]
         public bool WasSeen = false;
 
         [CFGSetting]
@@ -169,6 +174,18 @@ namespace KerbalKonstructs.Core
                 LaunchSiteManager.LaunchSitesChanged();
             }
         }
+        /// <summary>
+        /// isOpen for the save game: a destroyed site counts as closed, but it is open again once it is repaired
+        /// </summary>
+        internal bool IsOpenInCareer
+        {
+            get
+            {
+                bool destroyed = (staticInstance.destructible != null && staticInstance.destructible.IsDestroyed) || staticInstance.isDestroyed;
+                return destroyed ? (openState || openString == "Open") : isOpen;
+            }
+        }
+
         [CareerSetting]
         public string favouriteSite = "No";
         [CareerSetting]
@@ -286,19 +303,24 @@ namespace KerbalKonstructs.Core
             isOpen = false;
         }
 
-        // Resets the facility/LaunchSite to its default state
+        // Resets the LaunchSite to its default state: nothing of another save stays
         internal void ResetToDefaultState()
         {
             WasSeen = false;
-            if (OpenCloseState != defaultState)
+            favouriteSite = "No";
+            MissionCount = 0f;
+            MissionLog = "No Log";
+
+            bool defaultOpen = (defaultState == "Open");
+            if ((openState || openString == "Open") != defaultOpen)
             {
-                if (isOpen)
+                if (defaultOpen)
                 {
-                    SetClosed();
+                    SetOpen();
                 }
                 else
                 {
-                    SetOpen();
+                    SetClosed();
                 }
             }
         }
