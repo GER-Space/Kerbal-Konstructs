@@ -87,7 +87,7 @@ namespace KerbalKonstructs
         /// <summary>
         /// Places the static that is being placed now where it is, like the editor's "Place here" button: the editor
         /// closes (PlacementOptions.onClosed), then OnStaticPlaced. Returns false when this static isn't being
-        /// placed or is too far from where it was spawned (SetEditorRange).
+        /// placed, is too far from where it was spawned (SetEditorRange) or can't go there (PlacementOptions.placementProblem).
         /// </summary>
         public static bool ConfirmPlacement(string uuid)
         {

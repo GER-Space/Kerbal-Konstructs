@@ -84,7 +84,10 @@ namespace KerbalKonstructs.UI2
 
         // where the static was spawned, as latitude, longitude and altitude (a world position moves with the floating origin)
         private static double startLatitude, startLongitude, startAltitude;
+        // it can be placed where it was in the last frame: in range, and nothing in the way (the static is green, else red)
         private static bool wasInRange = true;
+        // why the mod says that it can't be placed here (PlacementOptions.placementProblem, asked once a frame), or null
+        private static string placementProblem = null;
 
         internal static float maxEditorRange = 250;
 
@@ -178,7 +181,8 @@ namespace KerbalKonstructs.UI2
                 history.Poll();
             }
 
-            bool inRange = isInRange;
+            placementProblem = FindPlacementProblem();
+            bool inRange = isInRange && placementProblem == null;
             if (wasInRange && !inRange)
             {
                 wasInRange = false;
@@ -248,7 +252,11 @@ namespace KerbalKonstructs.UI2
                     }
                     float distance = DistanceFromStart;
                     string text = Math.Round(distance).ToString(CultureInfo.InvariantCulture) + " m of " + maxEditorRange.ToString(CultureInfo.InvariantCulture) + " m from where it was spawned";
-                    return (distance < maxEditorRange) ? text : "<color=red>Out of range: " + text + "</color>";
+                    if (distance >= maxEditorRange)
+                    {
+                        return "<color=red>Out of range: " + text + "</color>";
+                    }
+                    return (placementProblem == null) ? text : "<color=red>" + placementProblem + "</color>";
                 })));
 
             if (!MoveSteps || !HeadingSteps)
@@ -312,7 +320,7 @@ namespace KerbalKonstructs.UI2
             }
 
             // place; destroying asks first and sits apart
-            DialogGUIButton placeButton = new DialogGUIButton("Place here", SaveAndClose, delegate { return selectedInstance != null && isInRange; }, 140f, itemHeight, false);
+            DialogGUIButton placeButton = new DialogGUIButton("Place here", delegate { PlaceHere(); }, delegate { return selectedInstance != null && isInRange && placementProblem == null; }, 140f, itemHeight, false);
             placeButton.tooltipText = "Place the static here (only within " + maxEditorRange + " m of where it was spawned)";
             content.Add(new DialogGUIHorizontalLayout(placeButton, new DialogGUIFlexibleSpace()));
             content.Add(new DialogGUISpace(10f));
@@ -370,7 +378,7 @@ namespace KerbalKonstructs.UI2
             {
                 // the new mesh: still without colliders and highlighted while it's being placed
                 instance.ToggleAllColliders(false);
-                instance.HighlightObject(XKCDColors.FreshGreen);
+                instance.HighlightObject(wasInRange ? XKCDColors.FreshGreen : XKCDColors.Reddish);
             }
         }
 
@@ -427,10 +435,19 @@ namespace KerbalKonstructs.UI2
         }
 
 
-        /// <summary>"Place here": false when the static is out of range</summary>
+        /// <summary>Why the static can't be placed where it is now, as the mod that places it sees it, or null</summary>
+        private string FindPlacementProblem()
+        {
+            string problem = (selectedInstance == null || optionsInstance != selectedInstance) ? null : options?.placementProblem?.Invoke(selectedInstance);
+            return string.IsNullOrEmpty(problem) ? null : problem;
+        }
+
+
+        /// <summary>"Place here": false when the static is out of range, or its mod says it can't go there</summary>
         internal bool PlaceHere()
         {
-            if (!isInRange)
+            // (asked again: it may have moved since the last frame)
+            if (!isInRange || FindPlacementProblem() != null)
             {
                 return false;
             }
@@ -533,6 +550,7 @@ namespace KerbalKonstructs.UI2
             selectedInstance = instance;
             instance.CelestialBody.GetLatLonAlt(instance.position, out startLatitude, out startLongitude, out startAltitude);
             wasInRange = true;
+            placementProblem = null;
 
             instance.Update();
             instance.isInSavegame = true;
@@ -574,6 +592,7 @@ namespace KerbalKonstructs.UI2
             selectedInstance = instance;
             instance.CelestialBody.GetLatLonAlt(instance.position, out startLatitude, out startLongitude, out startAltitude);
             wasInRange = true;
+            placementProblem = null;
             instance.HighlightObject(XKCDColors.FreshGreen);
 
             options = placementOptions;

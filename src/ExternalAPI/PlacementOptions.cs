@@ -41,6 +41,13 @@ namespace KerbalKonstructs
         public Func<StaticInstance, Vector3, Vector3> snapPosition = null;
 
         /// <summary>
+        /// Why the static can't be placed where it is now, in a few words for the player (for example "Another building
+        /// stands there"), or null when it can. Asked every frame while it is being placed: the editor shows the reason,
+        /// marks the static red and doesn't place it ("Place here", API.ConfirmPlacement). Null: only the range counts.
+        /// </summary>
+        public Func<StaticInstance, string> placementProblem = null;
+
+        /// <summary>
         /// Called when the placement editor closes, with the static and whether it was placed ("Place here",
         /// followed by OnStaticPlaced) or not (closed, or destroyed). A moved static (EditStatic) that wasn't
         /// placed again is back where it was.
