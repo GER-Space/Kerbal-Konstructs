@@ -93,9 +93,7 @@ namespace KerbalKonstructs.UI2
             {
                 return;
             }
-            staticInstance.VariantName = variantName;
-            staticInstance.Despawn();
-            staticInstance.TrySpawn();
+            ModelVariant.Switch(staticInstance, variantName);
         }
     }
 }

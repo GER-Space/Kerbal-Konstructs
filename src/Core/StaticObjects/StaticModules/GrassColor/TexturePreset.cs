@@ -125,7 +125,8 @@ namespace KerbalKonstructs.Core
 
 
         /// <summary>
-        /// The textures the models set in their GrassColor2 / KKTerrain modules (e.g. their own tarmac texture).
+        /// The textures the models set in their GrassColor2 / KKTerrain modules (e.g. their own tarmac texture) and the
+        /// blend masks of their variants.
         /// Paths that aren't in the GameDatabase or (BUILTIN:/) among KSP's loaded textures are left out, with a warning
         /// naming the model (e.g. a typo like ksp_ for ksc_ in another mod's model config).
         /// </summary>
@@ -150,22 +151,31 @@ namespace KerbalKonstructs.Core
                         {
                             continue;
                         }
-                        texturePath = texturePath.Trim().Replace("\\", "/");
-                        if (texturePath.Length == 0)
-                        {
-                            continue;
-                        }
-                        bool builtin = texturePath.StartsWith("BUILTIN:");
-                        if ((builtin && KKGraphics.FindBuiltinTexture(texturePath.Replace("BUILTIN:/", "").Replace("BUILTIN:", "")) == null)
-                            || (!builtin && !GameDatabase.Instance.ExistsTexture(texturePath)))
-                        {
-                            Log.UserWarning("Model " + model.name + ": " + field.Key + " " + texturePath + " not found");
-                            continue;
-                        }
-                        Add(texturePath, field.Value);
+                        AddModelTexture(model, field.Key, texturePath, field.Value);
                     }
                 }
+                foreach (ModelVariant variant in model.variants.Values)
+                {
+                    AddModelTexture(model, "variant " + variant.name + ", blendMaskTexture", variant.blendMaskTexture, TextureUsage.BlendMask);
+                }
             }
+        }
+
+        private static void AddModelTexture(StaticModel model, string field, string texturePath, TextureUsage usage)
+        {
+            texturePath = texturePath.Trim().Replace("\\", "/");
+            if (texturePath.Length == 0)
+            {
+                return;
+            }
+            bool builtin = texturePath.StartsWith("BUILTIN:");
+            if ((builtin && KKGraphics.FindBuiltinTexture(texturePath.Replace("BUILTIN:/", "").Replace("BUILTIN:", "")) == null)
+                || (!builtin && !GameDatabase.Instance.ExistsTexture(texturePath)))
+            {
+                Log.UserWarning("Model " + model.name + ": " + field + " " + texturePath + " not found");
+                return;
+            }
+            Add(texturePath, usage);
         }
 
 

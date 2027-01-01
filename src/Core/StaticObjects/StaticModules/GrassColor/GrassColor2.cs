@@ -350,6 +350,8 @@ namespace KerbalKonstructs
         public void ReadConfig()
         {
             instanceConfig = null;
+            // the model variant can have its own blend mask
+            string defaultBlendMask = ModelVariant.GetBlendMask(staticInstance, GrassMeshName) ?? DefaultBlendMaskTexture;
 
             if (staticInstance.grassColor2Configs.Count == 0)
             {
@@ -357,7 +359,7 @@ namespace KerbalKonstructs
                 nearGrassTextureName = DefaultNearGrassTexture;
                 farGrassTextureName = DefaultFarGrassTexture;
                 tarmacTextureName = DefaultTarmacTexture;
-                blendMaskTextureName = DefaultBlendMaskTexture;
+                blendMaskTextureName = defaultBlendMask;
                 nearGrassTiling = float.Parse(DefaultNearGrassTiling);
                 farGrassTiling = float.Parse(DefaultFarGrassTiling);
                 farGrassBlendDistance = float.Parse(DefaultFarGrassBlendDistance);
@@ -412,7 +414,7 @@ namespace KerbalKonstructs
                     farGrassTiling = (grassConfig.HasValue("FarGrassTiling")) ? float.Parse(grassConfig.GetValue("FarGrassTiling")) : 1f;
                     farGrassBlendDistance = (grassConfig.HasValue("FarGrassBlendDistance")) ? float.Parse(grassConfig.GetValue("FarGrassBlendDistance")) : 50f;
 
-                    blendMaskTextureName = (grassConfig.HasValue("BlendMaskTexture")) ? grassConfig.GetValue("BlendMaskTexture") : DefaultBlendMaskTexture;
+                    blendMaskTextureName = (grassConfig.HasValue("BlendMaskTexture")) ? grassConfig.GetValue("BlendMaskTexture") : defaultBlendMask;
 
                     tarmacTextureName = (grassConfig.HasValue("TarmacTexture")) ? grassConfig.GetValue("TarmacTexture") : DefaultTarmacTexture;
                     tarmacColor = (grassConfig.HasValue("TarmacColor")) ? ConfigNode.ParseColor(grassConfig.GetValue("TarmacColor")) : Color.white;
