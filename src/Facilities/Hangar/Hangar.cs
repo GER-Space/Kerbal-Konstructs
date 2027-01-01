@@ -134,29 +134,5 @@ namespace KerbalKonstructs.Modules
             HighLogic.LoadScene(GameScenes.SPACECENTER);
         }
 
-
-
-        internal static Vessel RollOutVessel(StoredVessel storedVessel, Hangar hangar)
-        {
-            if (!hangar.storedVessels.Contains(storedVessel))
-            {
-                Log.Error("no Stored Vessel found:" + storedVessel.vesselName);
-                return null;
-            }
-            hangar.storedVessels.Remove(storedVessel);
-
-            ProtoVessel protoVessel = new ProtoVessel(storedVessel.vesselNode, HighLogic.CurrentGame);
-
-
-            protoVessel.Load(HighLogic.CurrentGame.flightState);
-
-            Vessel vessel = protoVessel.vesselRef;
-
-            return vessel;
-
-        }
-
-
-
     }
 }

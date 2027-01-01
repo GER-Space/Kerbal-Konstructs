@@ -9,6 +9,18 @@ namespace KerbalKonstructs.Modules.Career
     {
         internal const string decalCFGNodeName = "KKMapDecals";
 
+        // decals of the save game on a body that isn't installed: they stay in the save
+        private static readonly List<ConfigNode> unloadable = new List<ConfigNode>();
+
+        /// <summary>What was kept, for BrokenSaveEntries: the name of each decal</summary>
+        internal static IEnumerable<string> UnloadableNames => unloadable.Select(node => node.GetValue("Name") ?? "?");
+
+        internal static void DeleteUnloadable()
+        {
+            unloadable.Clear();
+        }
+
+
         public static void SaveDecals(ConfigNode cfgNode)
         {
             // See ConfigParser.SaveMapDecalInstance
@@ -26,6 +38,10 @@ namespace KerbalKonstructs.Modules.Career
                 ConfigNode instanceNode = decalNode.AddNode("MapDecalInstance");
                 ConfigParser.WriteMapDecalConfig(decal, instanceNode);
             });
+            foreach (ConfigNode node in unloadable)
+            {
+                decalNode.AddNode(node.CreateCopy());
+            }
         }
 
         // the save game's decals were placed before its first scene loaded (PreloadDecals): its OnLoad skips them
@@ -76,6 +92,7 @@ namespace KerbalKonstructs.Modules.Career
         public static void LoadDecals(ConfigNode cfgNode)
         {
             HashSet<CelestialBody> changedBodies = RemoveDecals();
+            unloadable.Clear();
 
             if (cfgNode.HasNode(decalCFGNodeName))
             {
@@ -88,6 +105,10 @@ namespace KerbalKonstructs.Modules.Career
                         if (decal != null)
                         {
                             changedBodies.Add(decal.CelestialBody);
+                        }
+                        else
+                        {
+                            unloadable.Add(instanceNode.CreateCopy());
                         }
                     });
                 }
@@ -140,7 +161,7 @@ namespace KerbalKonstructs.Modules.Career
 
             if (newMapDecalInstance.CelestialBody == null)
             {
-                Log.Normal("No valid CelestialBody found: removing MapDecal instance " + newMapDecalInstance.Name);
+                Log.UserWarning("LoadFromSave: no body " + cfgNode.GetValue("CelestialBody") + " for map decal " + newMapDecalInstance.Name + ", keeping it in the savegame");
                 MapDecalUtils.DeleteDecal(newMapDecalInstance, false);
                 return null;
             }

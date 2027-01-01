@@ -731,7 +731,7 @@ namespace KerbalKonstructs.Core
 
             foreach (PSystemSetup.SpaceCenterFacility center in PSystemSetup.Instance.SpaceCenterFacilities)
             {
-                if (center.facilityDisplayName == site.LaunchSiteName)
+                if (center.facilityName == site.LaunchSiteName)
                 {
                     Log.Normal("Launchsite: " + site.LaunchSiteName + " sucessfully unregistered");
                     continue;

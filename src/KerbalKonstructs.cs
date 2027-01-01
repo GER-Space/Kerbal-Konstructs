@@ -308,11 +308,17 @@ namespace KerbalKonstructs
         {
             if (vessel.situation == Vessel.Situations.PRELAUNCH)
             {
-                KKLaunchSite lastSite = LaunchSiteManager.GetCurrentLaunchSite();
-                if ((lastSite.sitecategory == LaunchSiteCategory.Waterlaunch && !lastSite.ToggleLaunchPositioning) || (lastSite.sitecategory != LaunchSiteCategory.Waterlaunch && lastSite.ToggleLaunchPositioning))
+                // the site this vessel was launched from, not the one used last: it can still wait on its pad while another
+                // one is launched somewhere else
+                if (!LaunchSiteManager.checkLaunchSiteExists(vessel.launchedFrom))
+                {
+                    return;
+                }
+                KKLaunchSite site = LaunchSiteManager.GetLaunchSiteByName(vessel.launchedFrom);
+                if ((site.sitecategory == LaunchSiteCategory.Waterlaunch && !site.ToggleLaunchPositioning) || (site.sitecategory != LaunchSiteCategory.Waterlaunch && site.ToggleLaunchPositioning))
                 {
                     Log.Normal("Trying to bring the vessel back to the spawn point.");
-                    vessel.SetPosition(lastSite.staticInstance.mesh.transform.Find(lastSite.LaunchPadTransform).position);
+                    vessel.SetPosition(site.staticInstance.mesh.transform.Find(site.LaunchPadTransform).position);
                 }
             }
         }

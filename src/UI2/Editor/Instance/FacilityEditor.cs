@@ -119,7 +119,7 @@ namespace KerbalKonstructs.UI2
                     content.Add(TextRow("Max funds:", delegate { return infFundsMax; }, delegate (string s) { infFundsMax = s; }, 8, fieldWidth));
                     break;
                 case KKFacilityType.GroundStation:
-                    content.Add(TextRow("Antenna range:", delegate { return infTrackingShort; }, delegate (string s) { infTrackingShort = s; }, 15, fieldWidth, "m"));
+                    content.Add(TextRow("Antenna range:", delegate { return infTrackingShort; }, delegate (string s) { infTrackingShort = s; }, 15, fieldWidth, "1000 km"));
                     break;
                 case KKFacilityType.Hangar:
                     content.Add(TextRow("Max craft weight:", delegate { return infFacMassCap; }, delegate (string s) { infFacMassCap = s; }, 6, fieldWidth, "t"));
@@ -460,6 +460,7 @@ namespace KerbalKonstructs.UI2
             {
                 case "GroundStation":
                     ((GroundStation)selectedObject.myFacilities[0]).TrackingShort = trackingShort;
+                    ConnectionManager.UpdateGroundStation(selectedObject);
                     break;
                 case "Hangar":
                     if (infFacMassCap != "") ((Hangar)selectedObject.myFacilities[0]).FacilityMassCapacity = massCap;

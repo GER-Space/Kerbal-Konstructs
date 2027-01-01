@@ -137,6 +137,18 @@ namespace KerbalKonstructs.Core
         }
 
 
+        // everything but True is False
+        private static bool ReadBool(string setting, ConfigNode cfgNode)
+        {
+            if (!bool.TryParse(cfgNode.GetValue(setting), out bool result))
+            {
+                Log.UserWarning(setting + " = " + cfgNode.GetValue(setting) + " of " + cfgNode.name + " " + (cfgNode.GetValue("UUID") ?? cfgNode.GetValue("name"))
+                    + ((loadingUrl != null) ? " in " + loadingUrl : "") + " is neither True nor False, using False");
+            }
+            return result;
+        }
+
+
         /// <summary>
         /// Reads a setting from a ConfigNode and writes the content to the targets field with the same name
         /// </summary>
@@ -179,9 +191,7 @@ namespace KerbalKonstructs.Core
                         field.SetValue(target, double.Parse(cfgNode.GetValue(field.Name)));
                         break;
                     case "System.Boolean":
-                        bool result;
-                        bool.TryParse(cfgNode.GetValue(field.Name), out result);
-                        field.SetValue(target, result);
+                        field.SetValue(target, ReadBool(field.Name, cfgNode));
                         break;
                     case "UnityEngine.Vector3":
                         field.SetValue(target, ConfigNode.ParseVector3(cfgNode.GetValue(field.Name)));
@@ -266,9 +276,7 @@ namespace KerbalKonstructs.Core
                         property.SetValue(target, double.Parse(cfgNode.GetValue(property.Name)), null);
                         break;
                     case "System.Boolean":
-                        bool result;
-                        bool.TryParse(cfgNode.GetValue(property.Name), out result);
-                        property.SetValue(target, result, null);
+                        property.SetValue(target, ReadBool(property.Name, cfgNode), null);
                         break;
                     case "UnityEngine.Vector3":
                         property.SetValue(target, ConfigNode.ParseVector3(cfgNode.GetValue(property.Name)), null);

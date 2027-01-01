@@ -24,6 +24,15 @@ namespace KerbalKonstructs.Core
         }
 
 
+        /// <summary>
+        /// Is a size or mass, rounded like in the messages, in the site's limit? The limit itself is allowed, 0 is none.
+        /// </summary>
+        internal static bool IsInLimit(float value, float limit)
+        {
+            return limit == 0f || (float)Math.Round(value, 1) <= limit;
+        }
+
+
         public static PreFlightTests.IPreFlightTest GetSizeCheck(string launchSiteName)
         {
             return new KKPrelaunchSizeCheck(launchSiteName);
@@ -85,11 +94,11 @@ namespace KerbalKonstructs.Core
                 }
 
                 bool retval = false;
-                if (launchSite.LaunchSiteWidth == 0f || launchSite.LaunchSiteWidth > Math.Round(shipSize.x, 1))
+                if (IsInLimit(shipSize.x, launchSite.LaunchSiteWidth))
                 {
                     retval = true;
                 }
-                if (retval && (launchSite.LaunchSiteLength == 0f || (launchSite.LaunchSiteLength > Math.Round(shipSize.z, 1))))
+                if (retval && (IsInLimit(shipSize.z, launchSite.LaunchSiteLength)))
                 {
                     retval = true;
                 }
@@ -97,7 +106,7 @@ namespace KerbalKonstructs.Core
                 {
                     retval = false;
                 }
-                if (retval && (launchSite.LaunchSiteHeight == 0f || (launchSite.LaunchSiteHeight > Math.Round(shipSize.y, 1))))
+                if (retval && (IsInLimit(shipSize.y, launchSite.LaunchSiteHeight)))
                 {
                     retval = true;
                 }
@@ -180,7 +189,7 @@ namespace KerbalKonstructs.Core
                     return false;
                 }
 
-                if (launchSite.MaxCraftMass == 0f || launchSite.MaxCraftMass > Math.Round(shipMass, 1))
+                if (IsInLimit(shipMass, launchSite.MaxCraftMass))
                 {
                     return true;
                 }
@@ -254,7 +263,7 @@ namespace KerbalKonstructs.Core
                     return false;
                 }
 
-                if (launchSite.MaxCraftParts == 0 || launchSite.MaxCraftParts > shipParts)
+                if (launchSite.MaxCraftParts == 0 || launchSite.MaxCraftParts >= shipParts)
                 {
                     return true;
                 }
