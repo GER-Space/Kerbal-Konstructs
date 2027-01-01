@@ -115,10 +115,14 @@ namespace KerbalKonstructs.Modules
             catch (System.Exception e)
             {
                 Log.UserError("LoadFromSave: static " + cfgNode.GetValue("UUID") + " (" + cfgNode.GetValue("ModelName") + "): " + e);
-                // already placed: it is saved with the others
-                if (!StaticDatabase.HasInstance(instance))
+                // also when it is placed already: it would be saved without what is missing, e.g. its facilities
+                try
                 {
                     KeepUnloadable(instance, cfgNode);
+                }
+                catch (System.Exception removeError)
+                {
+                    Log.UserError("LoadFromSave: what was made of it could not be removed: " + removeError);
                 }
             }
         }

@@ -24,6 +24,7 @@ namespace KerbalKonstructs.Modules.Career
             {
                 new Kind { title = "Statics", names = CareerObjects.UnloadableNames.ToArray() },
                 new Kind { title = "Groups", names = CareerGroups.UnloadableNames.ToArray() },
+                new Kind { title = "Map decals", names = CareerMapDecals.UnloadableNames.ToArray() },
                 new Kind { title = "Facility states", names = CareerState.UnmatchedFacilityNames.ToArray() },
                 new Kind { title = "Launch site states", names = CareerState.UnmatchedLaunchSiteNames.ToArray() },
             };
@@ -56,6 +57,7 @@ namespace KerbalKonstructs.Modules.Career
             }
             CareerObjects.DeleteUnloadable();
             CareerGroups.DeleteUnloadable();
+            CareerMapDecals.DeleteUnloadable();
             CareerState.DeleteUnmatched();
         }
     }

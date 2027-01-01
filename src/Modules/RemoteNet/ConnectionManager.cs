@@ -28,6 +28,8 @@ namespace KerbalKonstructs.Modules
             internal string displaynodeName;
             internal Transform nodeTransform;
             internal bool isKSC;
+            internal bool isPermanent;
+            internal double antennaPower;
         }
 
 
@@ -51,6 +53,8 @@ namespace KerbalKonstructs.Modules
 #endif
                 stockStation.nodeTransform = home.nodeTransform;
                 stockStation.isKSC = home.isKSC;
+                stockStation.isPermanent = home.isPermanent;
+                stockStation.antennaPower = home.antennaPower;
 
                 Log.Normal("Added stock CommNet to list: " + home.nodeName);
 
@@ -232,8 +236,8 @@ namespace KerbalKonstructs.Modules
 #endif
                 // force them to be enabled all the time
                 //commNetGroudStation.isKSC = true;
-                commNetGroudStation.comm = new CommNode();
-                commNetGroudStation.comm.antennaTransmit.power = antennaPower;
+                commNetGroudStation.antennaPower = antennaPower;
+                commNetGroudStation.hasOwnRange = true;
                 //commNetGroudStation.enabled = true;
                 openCNStations.Add(instance);
                 CommNet.CommNetNetwork.Reset();
@@ -269,6 +273,19 @@ namespace KerbalKonstructs.Modules
         }
 
 
+
+
+        /// <summary>
+        /// The range of a station was changed: an open one is attached again with the new one
+        /// </summary>
+        internal static void UpdateGroundStation(StaticInstance instance)
+        {
+            if (openCNStations.Contains(instance) || openRTStations.ContainsKey(instance))
+            {
+                DetachGroundStation(instance);
+                AttachGroundStation(instance);
+            }
+        }
 
 
         /// <summary>

@@ -361,7 +361,15 @@ namespace KerbalKonstructs.Core
                         FieldInfo field = mod.GetType().GetField(fieldName);
                         if (field != null)
                         {
-                            field.SetValue(mod, Convert.ChangeType(module.moduleFields[fieldName], field.FieldType));
+                            try
+                            {
+                                field.SetValue(mod, Convert.ChangeType(module.moduleFields[fieldName], field.FieldType));
+                            }
+                            catch (Exception e)
+                            {
+                                // the field keeps its default: without the rest the static would stay invisible
+                                Log.UserError("Cannot read " + fieldName + " = " + module.moduleFields[fieldName] + " of module " + module.moduleClassname + " (" + model.name + "), using the default: " + e.Message);
+                            }
                         }
                         else if (!grassColor2InsteadOfTerrain)
                         {
