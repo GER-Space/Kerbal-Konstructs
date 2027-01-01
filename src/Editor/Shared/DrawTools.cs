@@ -45,7 +45,7 @@ namespace KerbalKonstructs.UI
         public static void NewFrame()
         {
             if (glDepth > 0)
-                MonoBehaviour.print(glDepth);
+                Core.Log.Normal("GL calls not ended: " + glDepth);
             glDepth = 0;
         }
 

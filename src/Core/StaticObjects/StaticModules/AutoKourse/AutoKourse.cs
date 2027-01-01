@@ -43,7 +43,7 @@ namespace BWStatics
             }
             catch
             {
-                Debug.Log("AutoKourseModule: Start failed in setTextures()");
+                Log.UserWarning("AutoKourseModule: Start failed in setTextures()");
             }
         }
 

@@ -101,6 +101,42 @@ namespace KerbalKonstructs.Core
         }
 
 
+        // the config that is being loaded, for the messages
+        private static string loadingUrl = null;
+
+        /// <summary>
+        /// Loads one config or one object of it. An error is logged with the config's place, and doesn't stop the loading of
+        /// the others. False when there was one.
+        /// </summary>
+        internal static bool LoadGuarded(string what, string url, Action load)
+        {
+            string outerUrl = loadingUrl;
+            loadingUrl = url;
+            try
+            {
+                load();
+                return true;
+            }
+            catch (Exception e)
+            {
+                Log.UserError(what + " in " + url + " could not be loaded: " + e);
+                return false;
+            }
+            finally
+            {
+                loadingUrl = outerUrl;
+            }
+        }
+
+
+        // a value that can't be read: the setting keeps its default, the rest of the config is loaded
+        private static void LogBadValue(string setting, ConfigNode cfgNode, Exception e)
+        {
+            Log.UserError("Cannot read " + setting + " = " + cfgNode.GetValue(setting) + " of " + cfgNode.name + " " + (cfgNode.GetValue("UUID") ?? cfgNode.GetValue("name"))
+                + ((loadingUrl != null) ? " in " + loadingUrl : "") + ", using the default: " + (e.InnerException ?? e).Message);
+        }
+
+
         /// <summary>
         /// Reads a setting from a ConfigNode and writes the content to the targets field with the same name
         /// </summary>
@@ -108,6 +144,18 @@ namespace KerbalKonstructs.Core
         /// <param name="field"></param>
         /// <param name="cfgNode"></param>
         internal static void ReadCFGNode(object target, FieldInfo field, ConfigNode cfgNode)
+        {
+            try
+            {
+                ReadValue(target, field, cfgNode);
+            }
+            catch (Exception e)
+            {
+                LogBadValue(field.Name, cfgNode, e);
+            }
+        }
+
+        private static void ReadValue(object target, FieldInfo field, ConfigNode cfgNode)
         {
             if (!cfgNode.HasValue(field.Name))
             {
@@ -185,6 +233,18 @@ namespace KerbalKonstructs.Core
         /// <param name="property"></param>
         /// <param name="cfgNode"></param>
         internal static void ReadCFGNode(object target, PropertyInfo property, ConfigNode cfgNode)
+        {
+            try
+            {
+                ReadValue(target, property, cfgNode);
+            }
+            catch (Exception e)
+            {
+                LogBadValue(property.Name, cfgNode, e);
+            }
+        }
+
+        private static void ReadValue(object target, PropertyInfo property, ConfigNode cfgNode)
         {
             if (!cfgNode.HasValue(property.Name))
                 return;

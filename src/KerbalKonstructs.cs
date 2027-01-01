@@ -772,6 +772,7 @@ namespace KerbalKonstructs
             }
             deletedInstances.Clear();
             deletedGroups.Clear();
+            ConfigParser.failedStatics.Clear();
 
             // reset the Database, as nothing should be loaded anymore. What is made from KSP's own objects and not from
             // configs (KSC and Making History groups with their launch sites, KSP's models) stays.
@@ -989,68 +990,85 @@ namespace KerbalKonstructs
                     configUrl = configurl,
                     configPath = configurl.url.Substring(0, configurl.url.LastIndexOf('/')) + ".cfg",
                 };
-                ConfigParser.ParseInstanceConfig(instance, instanceCfgNode);
-
-                if (instance.CelestialBody == null || instance.Group == null)
+                if (!ConfigUtil.LoadGuarded("Static " + instanceCfgNode.GetValue("UUID") + " (" + model.name + ")", configurl.url, delegate { LoadInstance(instance, instanceCfgNode); }))
                 {
-                    instance.Destroy();
-                    continue;
-                }
-
-                //instance.mesh = Instantiate(model.prefab);
-                //if (instance.mesh == null)
-                //{
-                //    Log.UserError("KK: Could not find " + model.mesh + ".mu! Did the modder forget to include it or did you actually install it?");
-                //    instance = null;
-                //    continue;
-                //}
-
-                // create RadialPosition, If we don't have one.
-                if (instance.RadialPosition.Equals(Vector3.zero) && instance.RelativePosition.Equals(Vector3.zero))
-                {
-                    if (instance.RefLatitude != 361f && instance.RefLongitude != 361f)
+                    // the others go on; its config stays in the file when that is saved
+                    ConfigParser.failedStatics.Add(ConfigParser.StaticKey(instanceCfgNode));
+                    try
                     {
-                        instance.RadialPosition = (instance.CelestialBody.GetRelSurfaceNVector(instance.RefLatitude, instance.RefLongitude).normalized * instance.CelestialBody.Radius);
-                        Log.UserInfo("creating new RadialPosition for: " + instance.configPath + " " + instance.RadialPosition.ToString());
-                    }
-                    // (a RelativePosition of zero in the config is a position too: exactly at the group center)
-                    else if (!instanceCfgNode.HasValue("RelativePosition"))
-                    {
-                        Log.UserError("Neither RelativePosition, RadialPosition or RefLatitude+RefLongitude found: " + instance.configPath);
                         instance.Destroy();
-                        continue;
+                    }
+                    catch (Exception e)
+                    {
+                        Log.UserError("What was made of it could not be removed: " + e);
                     }
                 }
-
-                instance.Orientate();
-
-                if (!StaticDatabase.HasInstance(instance))
-                {
-                    instance.Destroy();
-                    continue;
-                }
-
-                //instance.TrySpawn();
-
-                // before the launch site: registering a launch site spawns the static (instance.mesh), and its grass
-                // modules read their settings from grassColor2Configs when they start
-                instance.grassColor2Configs = instanceCfgNode.GetNodes("GrassColor2").ToList();
-
-                LaunchSiteManager.AttachLaunchSite(instance, instanceCfgNode);
-                AttachFacilities(instance, instanceCfgNode);
-
-
-
-
-                // update the references
-                foreach (var facility in instance.myFacilities)
-                {
-                    facility.staticInstance = instance;
-                }
-
-                instance.Deactivate();
-
             }
+        }
+
+
+        private static void LoadInstance(StaticInstance instance, ConfigNode instanceCfgNode)
+        {
+            ConfigParser.ParseInstanceConfig(instance, instanceCfgNode);
+
+            if (instance.CelestialBody == null || instance.Group == null)
+            {
+                instance.Destroy();
+                return;
+            }
+
+            //instance.mesh = Instantiate(model.prefab);
+            //if (instance.mesh == null)
+            //{
+            //    Log.UserError("KK: Could not find " + model.mesh + ".mu! Did the modder forget to include it or did you actually install it?");
+            //    instance = null;
+            //    continue;
+            //}
+
+            // create RadialPosition, If we don't have one.
+            if (instance.RadialPosition.Equals(Vector3.zero) && instance.RelativePosition.Equals(Vector3.zero))
+            {
+                if (instance.RefLatitude != 361f && instance.RefLongitude != 361f)
+                {
+                    instance.RadialPosition = (instance.CelestialBody.GetRelSurfaceNVector(instance.RefLatitude, instance.RefLongitude).normalized * instance.CelestialBody.Radius);
+                    Log.UserInfo("creating new RadialPosition for: " + instance.configPath + " " + instance.RadialPosition.ToString());
+                }
+                // (a RelativePosition of zero in the config is a position too: exactly at the group center)
+                else if (!instanceCfgNode.HasValue("RelativePosition"))
+                {
+                    Log.UserError("Neither RelativePosition, RadialPosition or RefLatitude+RefLongitude found: " + instance.configPath);
+                    instance.Destroy();
+                    return;
+                }
+            }
+
+            instance.Orientate();
+
+            if (!StaticDatabase.HasInstance(instance))
+            {
+                instance.Destroy();
+                return;
+            }
+
+            //instance.TrySpawn();
+
+            // before the launch site: registering a launch site spawns the static (instance.mesh), and its grass
+            // modules read their settings from grassColor2Configs when they start
+            instance.grassColor2Configs = instanceCfgNode.GetNodes("GrassColor2").ToList();
+
+            LaunchSiteManager.AttachLaunchSite(instance, instanceCfgNode);
+            AttachFacilities(instance, instanceCfgNode);
+
+
+
+
+            // update the references
+            foreach (var facility in instance.myFacilities)
+            {
+                facility.staticInstance = instance;
+            }
+
+            instance.Deactivate();
         }
 
 
@@ -1059,149 +1077,152 @@ namespace KerbalKonstructs
         /// </summary>
 		public void LoadModels()
         {
-            UrlDir.UrlConfig[] configs = GameDatabase.Instance.GetConfigs("STATIC");
-
-            foreach (UrlDir.UrlConfig conf in configs)
+            foreach (UrlDir.UrlConfig conf in GameDatabase.Instance.GetConfigs("STATIC"))
             {
+                ConfigUtil.LoadGuarded("Model", conf.url, delegate { LoadModel(conf); });
+            }
+        }
 
-                // ignore referenced objects
-                if (conf.config.HasValue("pointername"))
+
+        private void LoadModel(UrlDir.UrlConfig conf)
+        {
+            // ignore referenced objects
+            if (conf.config.HasValue("pointername"))
+            {
+                if ((!String.IsNullOrEmpty(conf.config.GetValue("pointername")) && !conf.config.GetValue("pointername").Equals("none", StringComparison.CurrentCultureIgnoreCase)))
                 {
-                    if ((!String.IsNullOrEmpty(conf.config.GetValue("pointername")) && !conf.config.GetValue("pointername").Equals("none", StringComparison.CurrentCultureIgnoreCase)))
-                    {
-                        continue;
-                    }
+                    return;
                 }
-                // Check if an modelname is set we can use, else set one
-                string modelName = conf.config.GetValue("name");
+            }
+            // Check if an modelname is set we can use, else set one
+            string modelName = conf.config.GetValue("name");
+            if (String.IsNullOrEmpty(modelName))
+            {
+                Log.UserWarning("No Name Found in configuration : " + conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg");
+                string modelTitle = conf.config.GetValue("title");
+                // no title either: fall through to the config-path fallback below instead of throwing
+                modelName = String.IsNullOrEmpty(modelTitle) ? "" : Regex.Replace(modelTitle, @"\s+", "");
                 if (String.IsNullOrEmpty(modelName))
                 {
-                    Log.UserWarning("No Name Found in configuration : " + conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg");
-                    string modelTitle = conf.config.GetValue("title");
-                    // no title either: fall through to the config-path fallback below instead of throwing
-                    modelName = String.IsNullOrEmpty(modelTitle) ? "" : Regex.Replace(modelTitle, @"\s+", "");
-                    if (String.IsNullOrEmpty(modelName))
+                    modelName = conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg";
+                }
+                if (!String.IsNullOrEmpty(modelName))
+                {
+                    conf.config.SetValue("name", modelName, true);
+                }
+                else
+                {
+                    Log.Error("No Name Found in configuration : " + conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg");
+                    return;
+                }
+            }
+
+            StaticModel model = new StaticModel
+            {
+                path = Path.GetDirectoryName(Path.GetDirectoryName(conf.url)).Replace("\\", "/"),
+                name = modelName,
+                config = conf.url,
+                configPath = conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg"
+            };
+
+            ConfigParser.ParseModelConfig(model, conf.config);
+
+            if (String.IsNullOrEmpty(model.mesh))
+            {
+                Log.UserError("No mesh found in configuration, skipping: " + model.configPath);
+                return;
+            }
+
+            if (model.mesh.Contains('.'))
+            {
+                model.mesh = model.mesh.Substring(0, model.mesh.LastIndexOf('.'));
+                //                model.settings = KKAPI.loadConfig(conf.config, KKAPI.getModelSettings());
+            }
+            model.prefab = GameDatabase.Instance.GetModelPrefab(model.path + "/" + model.mesh);
+
+            if (model.prefab == null)
+            {
+                Log.UserError("Could not find " + model.path + "/" + model.mesh + ".mu!");
+                return;
+            }
+
+            //foreach (MeshRenderer renderer in model.prefab.GetComponentsInChildren<MeshRenderer>(true))
+            //{
+            //    renderer.sharedMaterial.shader = KKGraphics.GetShader("Standard");
+            //}
+            //model.prefab.isStatic = true;
+            //StaticBatchingUtility.Combine(model.prefab);
+
+            foreach (ConfigNode ins in conf.config.GetNodes("MODULE"))
+            {
+                StaticModule module = new StaticModule();
+                foreach (ConfigNode.Value value in ins.values)
+                {
+                    switch (value.name)
                     {
-                        modelName = conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg";
+                        case "namespace":
+                            module.moduleNamespace = value.value;
+                            break;
+                        case "name":
+                            module.moduleClassname = value.value;
+                            break;
+                        default:
+                            module.moduleFields[value.name] = value.value;
+                            break;
                     }
-                    if (!String.IsNullOrEmpty(modelName))
+                }
+
+                // grass: a KKTerrain module (drawn like the terrain underneath) instead of a GrasColor or GrassColor2 module
+                KKTerrain.ReplaceGrassModule(module, model.name);
+
+                // check for unused AdvTexture Modules
+                if (module.moduleClassname == "AdvancedTextures")
+                {
+                    bool transformFound = false;
+                    string transforms = "";
+                    string[] seperators = new string[] { " ", ",", ";" };
+                    List<string> targetTransforms = new List<string> { "Any" };
+
+                    if (module.moduleFields.ContainsKey("transforms"))
                     {
-                        conf.config.SetValue("name", modelName, true);
+                        transforms = module.moduleFields["transforms"];
+                        targetTransforms = transforms.Split(seperators, StringSplitOptions.RemoveEmptyEntries).ToList();
+                        foreach (MeshRenderer renderer in model.prefab.GetComponentsInChildren<MeshRenderer>(true))
+                        {
+                            if (!transforms.Equals("Any", StringComparison.CurrentCultureIgnoreCase) && !targetTransforms.Contains(renderer.transform.name))
+                            {
+                                continue;
+                            }
+                            transformFound = true;
+                        }
                     }
                     else
                     {
-                        Log.Error("No Name Found in configuration : " + conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg");
+                        transformFound = true;
+                    }
+                    if (!transformFound)
+                    {
+                        //Log.Normal("Adv Texture Preload: transforms not found: " + transforms + " on model: " + model.name);
                         continue;
                     }
                 }
-
-                StaticModel model = new StaticModel
+                if (model.modules == null)
                 {
-                    path = Path.GetDirectoryName(Path.GetDirectoryName(conf.url)).Replace("\\", "/"),
-                    name = modelName,
-                    config = conf.url,
-                    configPath = conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg"
-                };
-
-                ConfigParser.ParseModelConfig(model, conf.config);
-
-                if (String.IsNullOrEmpty(model.mesh))
-                {
-                    Log.UserError("No mesh found in configuration, skipping: " + model.configPath);
-                    continue;
+                    model.modules = new List<StaticModule>();
                 }
-
-                if (model.mesh.Contains('.'))
-                {
-                    model.mesh = model.mesh.Substring(0, model.mesh.LastIndexOf('.'));
-                    //                model.settings = KKAPI.loadConfig(conf.config, KKAPI.getModelSettings());
-                }
-                model.prefab = GameDatabase.Instance.GetModelPrefab(model.path + "/" + model.mesh);
-
-                if (model.prefab == null)
-                {
-                    Log.UserError("Could not find " + model.path + "/" + model.mesh + ".mu!");
-                    continue;
-                }
-
-                //foreach (MeshRenderer renderer in model.prefab.GetComponentsInChildren<MeshRenderer>(true))
-                //{
-                //    renderer.sharedMaterial.shader = KKGraphics.GetShader("Standard");
-                //}
-                //model.prefab.isStatic = true;
-                //StaticBatchingUtility.Combine(model.prefab);
-
-                foreach (ConfigNode ins in conf.config.GetNodes("MODULE"))
-                {
-                    StaticModule module = new StaticModule();
-                    foreach (ConfigNode.Value value in ins.values)
-                    {
-                        switch (value.name)
-                        {
-                            case "namespace":
-                                module.moduleNamespace = value.value;
-                                break;
-                            case "name":
-                                module.moduleClassname = value.value;
-                                break;
-                            default:
-                                module.moduleFields.Add(value.name, value.value);
-                                break;
-                        }
-                    }
-
-                    // grass: a KKTerrain module (drawn like the terrain underneath) instead of a GrasColor or GrassColor2 module
-                    KKTerrain.ReplaceGrassModule(module, model.name);
-
-                    // check for unused AdvTexture Modules
-                    if (module.moduleClassname == "AdvancedTextures")
-                    {
-                        bool transformFound = false;
-                        string transforms = "";
-                        string[] seperators = new string[] { " ", ",", ";" };
-                        List<string> targetTransforms = new List<string> { "Any" };
-
-                        if (module.moduleFields.ContainsKey("transforms"))
-                        {
-                            transforms = module.moduleFields["transforms"];
-                            targetTransforms = transforms.Split(seperators, StringSplitOptions.RemoveEmptyEntries).ToList();
-                            foreach (MeshRenderer renderer in model.prefab.GetComponentsInChildren<MeshRenderer>(true))
-                            {
-                                if (!transforms.Equals("Any", StringComparison.CurrentCultureIgnoreCase) && !targetTransforms.Contains(renderer.transform.name))
-                                {
-                                    continue;
-                                }
-                                transformFound = true;
-                            }
-                        }
-                        else
-                        {
-                            transformFound = true;
-                        }
-                        if (!transformFound)
-                        {
-                            //Log.Normal("Adv Texture Preload: transforms not found: " + transforms + " on model: " + model.name);
-                            continue;
-                        }
-                    }
-                    if (model.modules == null)
-                    {
-                        model.modules = new List<StaticModule>();
-                    }
-                    model.modules.Add(module);
-                }
-
-                if (model.keepConvex != true)
-                {
-                    foreach (MeshCollider collider in model.prefab.GetComponentsInChildren<MeshCollider>(true))
-                    {
-                        Log.Debug("Making collider " + collider.name + " concave.");
-                        collider.convex = false;
-                    }
-                }
-
-                StaticDatabase.RegisterModel(model, modelName);
+                model.modules.Add(module);
             }
+
+            if (model.keepConvex != true)
+            {
+                foreach (MeshCollider collider in model.prefab.GetComponentsInChildren<MeshCollider>(true))
+                {
+                    Log.Debug("Making collider " + collider.name + " concave.");
+                    collider.convex = false;
+                }
+            }
+
+            StaticDatabase.RegisterModel(model, modelName);
         }
 
         /// <summary>
@@ -1226,7 +1247,7 @@ namespace KerbalKonstructs
                 StaticModel model = StaticDatabase.GetModelByName(modelname);
                 if (model != null)
                 {
-                    LoadInstances(conf, model);
+                    ConfigUtil.LoadGuarded("Statics", conf.url, delegate { LoadInstances(conf, model); });
                 }
                 else { Log.UserError("No Model named " + modelname + " found as defined in: " + conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg"); }
             }
@@ -1342,8 +1363,8 @@ namespace KerbalKonstructs
             ConfigParser.WriteModelConfig(model, modelConfig);
 
 
-            // statics on a body that isn't installed weren't loaded: they stay in the file
-            ConfigNode[] notLoaded = modelConfig.GetNodes("Instances").Where(inst => !ConfigUtil.IsBodyInstalled(inst.GetValue("CelestialBody"))).ToArray();
+            // statics that weren't loaded (their body isn't installed, or an error) stay in the file
+            ConfigNode[] notLoaded = modelConfig.GetNodes("Instances").Where(ConfigParser.IsNotLoaded).ToArray();
             modelConfig.RemoveNodes("Instances");
             foreach (ConfigNode inst in notLoaded)
             {

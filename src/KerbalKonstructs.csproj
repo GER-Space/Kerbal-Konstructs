@@ -29,7 +29,8 @@
 		<DebugType>pdbonly</DebugType>
 		<Optimize>true</Optimize>
 		<OutputPath>..\GameData\KerbalKonstructs\</OutputPath>
-		<DefineConstants>DEBUG</DefineConstants>
+		<!-- without DEBUG: Log.Normal and Log.Warning only log with KK's debug mode setting -->
+		<DefineConstants></DefineConstants>
 		<ErrorReport>prompt</ErrorReport>
 		<WarningLevel>4</WarningLevel>
 		<PlatformTarget>x64</PlatformTarget>
@@ -180,7 +181,6 @@
 		<Compile Include="Core\StaticObjects\StaticModules\GrassColor\TexturePreset.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\PadSmoke\PadSmoke.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\RunwayPapi\RunwayPapi.cs" />
-		<Compile Include="Core\StaticObjects\StaticModules\AnimateOnSunRise\AnimateOnSunRiseOld.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\TileTextures\TileTextures.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\Water\WaterSurface.cs" />
 		<Compile Include="UI2\Editor\Group\GroupEditor.cs" />

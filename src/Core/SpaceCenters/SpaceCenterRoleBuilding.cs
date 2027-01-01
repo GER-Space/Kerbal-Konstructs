@@ -251,7 +251,7 @@ namespace KerbalKonstructs.Core
                 }
                 else
                 {
-                    // the materials' own rim (e.g. the editor's selection highlight) shows again
+                    // the materials' own rim shows again
                     renderer.SetPropertyBlock(null);
                 }
             }

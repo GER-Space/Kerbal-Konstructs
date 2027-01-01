@@ -82,11 +82,14 @@ namespace KerbalKonstructs.Modules.Career
                 ConfigNode decalNode = cfgNode.GetNode(decalCFGNodeName);
                 foreach (ConfigNode instanceNode in decalNode.GetNodes())
                 {
-                    MapDecalInstance decal = LoadDecal(instanceNode);
-                    if (decal != null)
+                    ConfigUtil.LoadGuarded("Map decal " + instanceNode.GetValue("Name"), "the save game", delegate
                     {
-                        changedBodies.Add(decal.CelestialBody);
-                    }
+                        MapDecalInstance decal = LoadDecal(instanceNode);
+                        if (decal != null)
+                        {
+                            changedBodies.Add(decal.CelestialBody);
+                        }
+                    });
                 }
             }
 
