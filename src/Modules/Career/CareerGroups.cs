@@ -42,6 +42,14 @@ namespace KerbalKonstructs.Modules.Career
             }
         }
 
+        /// <summary>What was kept, for BrokenSaveEntries: the name of each group</summary>
+        internal static IEnumerable<string> UnloadableNames => unloadable.Select(node => node.GetValue("Group") ?? "?");
+
+        internal static void DeleteUnloadable()
+        {
+            unloadable.Clear();
+        }
+
         public static void LoadGroups(ConfigNode cfgNode)
         {
             newNames.Clear();

@@ -22,6 +22,14 @@ namespace KerbalKonstructs.Modules
             return !string.IsNullOrEmpty(uuid) && unloadable.Any(node => node.GetValue("UUID") == uuid);
         }
 
+        /// <summary>What was kept, for BrokenSaveEntries: the model of each static</summary>
+        internal static IEnumerable<string> UnloadableNames => unloadable.Select(node => node.GetValue("ModelName") ?? "?");
+
+        internal static void DeleteUnloadable()
+        {
+            unloadable.Clear();
+        }
+
         public static void SaveBuildings(ConfigNode cfgNode)
         {
             WriteBuildings(cfgNode);

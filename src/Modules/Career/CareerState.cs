@@ -1,6 +1,6 @@
 ﻿using KerbalKonstructs.Core;
 using System.Collections.Generic;
-using System.IO;
+using System.Linq;
 using UnityEngine;
 using Upgradeables;
 
@@ -24,6 +24,17 @@ namespace KerbalKonstructs.Modules
                 unmatchedFacilities.Add(uuid, nodes);
             }
             nodes.Add(facNode.CreateCopy());
+        }
+
+
+        /// <summary>What was kept, for BrokenSaveEntries: the type of each facility, the key of each launch site</summary>
+        internal static IEnumerable<string> UnmatchedFacilityNames => unmatchedFacilities.Values.SelectMany(nodes => nodes).Select(node => node.name);
+        internal static IEnumerable<string> UnmatchedLaunchSiteNames => unmatchedLaunchSites.Keys;
+
+        internal static void DeleteUnmatched()
+        {
+            unmatchedFacilities.Clear();
+            unmatchedLaunchSites.Clear();
         }
 
 
