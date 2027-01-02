@@ -116,6 +116,26 @@ namespace KerbalKonstructs.UI
             foundBarracks.ProductionRateCurrent++;
         }
 
+        /// <summary>
+        /// A place in the staff list, with the picture in full height. KSP's kerbal pictures have empty space left and
+        /// right of the kerbal: only their middle is shown.
+        /// </summary>
+        private static void DrawPlace(Texture picture)
+        {
+            const float width = 26f;
+            const float height = 50f;
+            Rect place = GUILayoutUtility.GetRect(width, height, GUILayout.Width(width), GUILayout.Height(height));
+            GUILayout.Space(3);
+            GUI.Box(place, GUIContent.none);
+            if (picture == null)
+            {
+                return;
+            }
+            float shownPart = Mathf.Min(1f, (width / height) * picture.height / picture.width);
+            GUI.DrawTextureWithTexCoords(place, picture, new Rect((1f - shownPart) / 2f, 0f, shownPart, 1f), true);
+        }
+
+
         public static void StaffingInterface(StaticInstance selectedFacility)
         {
             Barracks myBarracks = selectedFacility.myFacilities[0] as Barracks;
@@ -198,22 +218,24 @@ namespace KerbalKonstructs.UI
                 float CountEmpty = fMaxStaff - fStaff;
                 float funassigned = myBarracks.ProductionRateCurrent;
 
-                scrollPos = GUILayout.BeginScrollView(scrollPos, GUILayout.Height(58));
+                scrollPos = GUILayout.BeginScrollView(scrollPos, GUILayout.Height(70));
                 {
                     GUILayout.BeginHorizontal();
                     {
                         while (CountCurrent > 0)
                         {
                             bool isFemale = ((int)(fStaff - CountCurrent) % 2 == 1);
-                            GUILayout.Box(isFemale ? tKerbalFemale : tKerbal, GUILayout.Width(38), GUILayout.Height(38));
+                            DrawPlace(isFemale ? tKerbalFemale : tKerbal);
                             CountCurrent = CountCurrent - 1;
                         }
 
                         while (CountEmpty > 0)
                         {
-                            GUILayout.Box(tNoKerbal, GUILayout.Width(38), GUILayout.Height(38));
+                            DrawPlace(tNoKerbal);
                             CountEmpty = CountEmpty - 1;
                         }
+
+                        GUILayout.FlexibleSpace();
                     }
                     GUILayout.EndHorizontal();
                 }
