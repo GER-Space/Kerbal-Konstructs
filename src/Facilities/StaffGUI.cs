@@ -203,8 +203,6 @@ namespace KerbalKonstructs.UI
                 float fHireFundCost = 5000;
                 float fFireRefund = 2500;
                 float fFireRepCost = 1;
-                // sandbox and science games have no funds and no reputation: staff is free there
-                bool hasFunds = Funding.Instance != null;
 
                 bIsOpen = myBarracks.isOpen;
 
@@ -243,6 +241,14 @@ namespace KerbalKonstructs.UI
                 }
                 GUILayout.EndScrollView();
 
+                // without funds and reputation staff would be free: hiring and assigning is a part of career games only
+                if (HighLogic.CurrentGame.Mode != Game.Modes.CAREER)
+                {
+                    GUILayout.Box("Staff can only be hired and assigned in career games.", BoxInfo);
+                    GUILayout.Space(5);
+                    return;
+                }
+
                 GUI.enabled = bIsOpen;
 
                 if (!bIsBarracks)
@@ -268,16 +274,15 @@ namespace KerbalKonstructs.UI
                             }
                             else
                             {
-                                if (hasFunds && fHireFundCost > Funding.Instance.Funds)
+                                double currentfunds = Funding.Instance.Funds;
+
+                                if (fHireFundCost > currentfunds)
                                     MiscUtils.HUDMessage("Insufficient funds to hire staff!", 10,
                                         3);
                                 else
                                 {
                                     myBarracks.StaffCurrent = fStaff + 1;
-                                    if (hasFunds)
-                                    {
-                                        Funding.Instance.AddFunds(-fHireFundCost, TransactionReasons.Cheating);
-                                    }
+                                    Funding.Instance.AddFunds(-fHireFundCost, TransactionReasons.Cheating);
                                     myBarracks.ProductionRateCurrent = myBarracks.ProductionRateCurrent + 1f;
                                 }
                             }
@@ -299,14 +304,8 @@ namespace KerbalKonstructs.UI
                                 {
                                     myBarracks.StaffCurrent = fStaff - 1;
                                     myBarracks.ProductionRateCurrent = myBarracks.ProductionRateCurrent - 1f;
-                                    if (hasFunds)
-                                    {
-                                        Funding.Instance.AddFunds(fFireRefund, TransactionReasons.Cheating);
-                                    }
-                                    if (Reputation.Instance != null)
-                                    {
-                                        Reputation.Instance.AddReputation(-fFireRepCost, TransactionReasons.Cheating);
-                                    }
+                                    Funding.Instance.AddFunds(fFireRefund, TransactionReasons.Cheating);
+                                    Reputation.Instance.AddReputation(-fFireRepCost, TransactionReasons.Cheating);
                                 }
                             }
                         }
@@ -320,10 +319,10 @@ namespace KerbalKonstructs.UI
 
                     GUILayout.Space(2);
 
-                    if (hasFunds && fStaff < fMaxStaff)
+                    if (fStaff < fMaxStaff)
                         GUILayout.Box(sHireTip, BoxInfo, GUILayout.Height(16));
 
-                    if (hasFunds && fStaff > 1)
+                    if (fStaff > 1)
                         GUILayout.Box(sFireTip, BoxInfo, GUILayout.Height(16));
                 }
                 else
