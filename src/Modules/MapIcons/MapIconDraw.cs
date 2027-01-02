@@ -18,8 +18,10 @@ namespace KerbalKonstructs.Modules
     /// KSP only reports right clicks on map icons that don't block input (MapNode.OnClick), so left clicks are detected
     /// here: the left mouse button released while KSP marks the icon as hovered.
     /// Sites on every planet are shown once the camera is close enough to their planet.
-    /// KSP's own site icons (SiteNode) follow the same distance and behind-the-planet rules; those that belong to a KK
-    /// launch site open the same menu, and KK doesn't add a second icon for them.
+    /// KSP's own launch sites (Making History, the Island Airfield, ...) are KK launch sites too: KSP's icon (SiteNode) is
+    /// hidden and KK's shown, so they look the same and follow the filters of the map icon toolbar. The KSC's icon is hidden
+    /// too: its launch pad and runway have KK's icons. A site of KSP that KK doesn't have keeps its icon, with the same
+    /// distance and behind-the-planet rules.
     /// One instance per scene, created when the map view is entered.
     /// </summary>
     internal class MapIconDraw : MonoBehaviour
@@ -99,12 +101,10 @@ namespace KerbalKonstructs.Modules
         private readonly Dictionary<object, SiteIcon> icons = new Dictionary<object, SiteIcon>();
         private readonly List<SiteIcon> iconList = new List<SiteIcon>();
 
-        // KSP's site icons that open KK's menu (with their KK launch site, or their own waypoint for the others, e.g. the
-        // KSC), and those with KK's visibility handler
-        private readonly Dictionary<MapNode, KKLaunchSite> stockSiteMenus = new Dictionary<MapNode, KKLaunchSite>();
+        // KSP's site icons that stay (sites KK doesn't have) and open KK's menu for their waypoint, and KK's visibility
+        // handlers of all of KSP's site icons
         private readonly Dictionary<MapNode, Waypoint> stockOtherSites = new Dictionary<MapNode, Waypoint>();
         private readonly Dictionary<MapNode, Callback<MapNode, MapNode.IconData>> stockVisibleHandlers = new Dictionary<MapNode, Callback<MapNode, MapNode.IconData>>();
-        private readonly HashSet<KKLaunchSite> stockSites = new HashSet<KKLaunchSite>();
 
 
         #region map view
@@ -130,7 +130,7 @@ namespace KerbalKonstructs.Modules
 
             foreach (KKLaunchSite site in LaunchSiteManager.allLaunchSites)
             {
-                if (site == null || site.staticInstance == null || site.body == null || stockSites.Contains(site))
+                if (site == null || site.staticInstance == null || site.body == null)
                 {
                     continue;
                 }
@@ -233,8 +233,9 @@ namespace KerbalKonstructs.Modules
 
 
         /// <summary>
-        /// KSP's own site icons (KSC, launch pad, runway, Making History sites): KSP shows them at any distance, so they get
-        /// the same distance and behind-the-planet rules as KK's icons. Those that belong to a KK launch site open KK's menu.
+        /// KSP's own site icons: those of a KK launch site are hidden, KK's icon is shown instead, and so is the KSC's (KK has
+        /// its launch pad and runway). KSP shows sites at any distance, so the ones KK doesn't have get the same distance and
+        /// behind-the-planet rules as KK's icons.
         /// </summary>
         private void HookStockSites()
         {
@@ -246,33 +247,31 @@ namespace KerbalKonstructs.Modules
                 }
                 MapNode node = siteNode.wayPoint.node;
 
-                if (!stockVisibleHandlers.ContainsKey(node))
+                if (stockVisibleHandlers.ContainsKey(node))
                 {
-                    // runs after KSP's own visibility handler (added when the node was created)
+                    continue;
+                }
+                // the handlers run after KSP's own visibility handler (added when the node was created)
+                Callback<MapNode, MapNode.IconData> visibleHandler;
+                string siteName = siteNode.siteObject.GetName();
+                if (siteName == "KSC" || HasLaunchSite(siteName))
+                {
+                    visibleHandler = delegate (MapNode n, MapNode.IconData data) { data.visible = false; };
+                }
+                else
+                {
                     SiteNode stockSite = siteNode;
-                    Callback<MapNode, MapNode.IconData> visibleHandler = delegate (MapNode n, MapNode.IconData data)
+                    visibleHandler = delegate (MapNode n, MapNode.IconData data)
                     {
                         if (data.visible && stockSite != null && stockSite.siteObject != null)
                         {
                             data.visible = IsShownAt(GetStockSiteBody(stockSite), stockSite.siteObject.GetWorldPos().position);
                         }
                     };
-                    node.OnUpdateVisible += visibleHandler;
-                    stockVisibleHandlers.Add(node, visibleHandler);
-                }
-
-                if (stockSiteMenus.ContainsKey(node) || stockOtherSites.ContainsKey(node))
-                {
-                    continue;
-                }
-                KKLaunchSite site = FindLaunchSite(siteNode.siteObject.GetName());
-                if (site == null)
-                {
                     stockOtherSites.Add(node, siteNode.wayPoint);
-                    continue;
                 }
-                stockSiteMenus.Add(node, site);
-                stockSites.Add(site);
+                node.OnUpdateVisible += visibleHandler;
+                stockVisibleHandlers.Add(node, visibleHandler);
             }
         }
 
@@ -291,16 +290,19 @@ namespace KerbalKonstructs.Modules
         }
 
 
-        private static KKLaunchSite FindLaunchSite(string name)
+        /// <summary>
+        /// Whether KK has a launch site with this name that gets an icon
+        /// </summary>
+        private static bool HasLaunchSite(string name)
         {
             foreach (KKLaunchSite site in LaunchSiteManager.allLaunchSites)
             {
                 if (site != null && site.LaunchSiteName == name)
                 {
-                    return site;
+                    return site.staticInstance != null && site.body != null;
                 }
             }
-            return null;
+            return false;
         }
 
 
@@ -328,14 +330,6 @@ namespace KerbalKonstructs.Modules
                 if (icon.node != null && icon.node.gameObject.activeSelf && icon.node.Hover)
                 {
                     OnClick(icon);
-                    return;
-                }
-            }
-            foreach (KeyValuePair<MapNode, KKLaunchSite> entry in stockSiteMenus)
-            {
-                if (entry.Key != null && entry.Key.gameObject.activeSelf && entry.Key.Hover)
-                {
-                    OpenLaunchSite(entry.Value);
                     return;
                 }
             }
@@ -376,7 +370,6 @@ namespace KerbalKonstructs.Modules
             iconList.Clear();
             icons.Clear();
 
-            stockSiteMenus.Clear();
             stockOtherSites.Clear();
             foreach (KeyValuePair<MapNode, Callback<MapNode, MapNode.IconData>> entry in stockVisibleHandlers)
             {
@@ -386,7 +379,6 @@ namespace KerbalKonstructs.Modules
                 }
             }
             stockVisibleHandlers.Clear();
-            stockSites.Clear();
 
             if (instance == this)
             {
@@ -504,6 +496,15 @@ namespace KerbalKonstructs.Modules
                     if (icon.launchSite.LaunchSiteName == "LaunchPad")
                     {
                         return "KSC LaunchPad";
+                    }
+                    if (icon.launchSite.isStockSite && PSystemSetup.Instance != null)
+                    {
+                        // KSP's name for it, as its own icon had: "Desert Airfield" instead of "Desert_Airfield"
+                        string displayName = PSystemSetup.Instance.GetLaunchSiteDisplayName(icon.launchSite.LaunchSiteName);
+                        if (!string.IsNullOrEmpty(displayName))
+                        {
+                            return displayName;
+                        }
                     }
                     return icon.launchSite.LaunchSiteName;
                 case SiteKind.TrackingStation:
