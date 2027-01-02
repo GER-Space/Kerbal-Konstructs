@@ -21,7 +21,8 @@ namespace KerbalKonstructs.UI
 
         internal static void MerchantInterface(StaticInstance instance)
         {
-            if (instance != lastInstance)
+            // (also when the user has switched to another craft)
+            if (instance != lastInstance || currentVessel != FlightGlobals.ActiveVessel)
             {
                 Initialize(instance);
             }
