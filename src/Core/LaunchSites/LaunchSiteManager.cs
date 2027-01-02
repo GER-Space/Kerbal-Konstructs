@@ -1256,7 +1256,6 @@ namespace KerbalKonstructs.Core
         }
 
         // Returns the nearest open Launchsite to a position and range to the Launchsite in m
-        // The basic ATC feature is in here for now
         public static void GetNearestOpenBase(Vector3 position, out string sBase, out float flRange, out KKLaunchSite lNearest)
         {
             SpaceCenter KSC = SpaceCenter.Instance;
@@ -1309,29 +1308,7 @@ namespace KerbalKonstructs.Core
 
             rangeNearestOpenBase = (float)smallestDist;
 
-            // Air traffic control messaging
-            if (LandingGuideUI.instance.IsOpen())
-            {
-                if (sNearestBase != nearestOpenBase)
-                {
-                    if (rangeNearestOpenBase < 25000)
-                    {
-                        nearestOpenBase = sNearestBase;
-                        MessageSystemButton.MessageButtonColor color = MessageSystemButton.MessageButtonColor.BLUE;
-                        MessageSystem.Message m = new MessageSystem.Message("KK ATC", "You have entered the airspace of " + sNearestBase + " ATC. Please keep this channel open and obey all signal lights. Thank you. " + sNearestBase + " Air Traffic Control out.", color, MessageSystemButton.ButtonIcons.MESSAGE);
-                        MessageSystem.Instance.AddMessage(m);
-                    }
-                    else
-                        if (nearestOpenBase.Length != 0)
-                    {
-                        // you have left ...
-                        MessageSystemButton.MessageButtonColor color = MessageSystemButton.MessageButtonColor.GREEN;
-                        MessageSystem.Message m = new MessageSystem.Message("KK ATC", "You are now leaving the airspace of " + sNearestBase + ". Safe journey. " + sNearestBase + " Air Traffic Control out.", color, MessageSystemButton.ButtonIcons.MESSAGE);
-                        MessageSystem.Instance.AddMessage(m);
-                        nearestOpenBase = "";
-                    }
-                }
-            }
+            nearestOpenBase = sNearestBase;
 
             sBase = sNearestBase;
             flRange = rangeNearestOpenBase;

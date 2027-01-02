@@ -45,7 +45,10 @@ namespace KerbalKonstructs.UI
 
         public Texture tTextureLeft = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/leftoff", false);
         public Texture tTextureRight = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/rightoff", false);
-        public Texture tTextureMiddle = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/siteclosed", false);
+        public Texture tTextureMiddle = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/ngsAway", false);
+        private readonly Texture tCloser = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/ngsCloser", false);
+        private readonly Texture tAway = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/ngsAway", false);
+        private string middleTooltip = "No site selected";
 
         public override void Draw()
         {
@@ -89,11 +92,13 @@ namespace KerbalKonstructs.UI
 
                 if (bClosing)
                 {
-                    tTextureMiddle = UIMain.tIconOpen;
+                    tTextureMiddle = tCloser;
+                    middleTooltip = "Getting closer";
                 }
                 else
                 {
-                    tTextureMiddle = UIMain.tIconClosed;
+                    tTextureMiddle = tAway;
+                    middleTooltip = "Moving away";
                 }
 
                 Vector3 vcraftpos = FlightGlobals.ActiveVessel.GetTransform().position;
@@ -147,7 +152,8 @@ namespace KerbalKonstructs.UI
             }
             else
             {
-                tTextureMiddle = UIMain.tIconClosed;
+                tTextureMiddle = tAway;
+                middleTooltip = "No site selected";
                 tTextureLeft = UIMain.tLeftOff;
                 tTextureRight = UIMain.tRightOff;
             }
@@ -184,7 +190,7 @@ namespace KerbalKonstructs.UI
             {
                 GUILayout.Box(tTextureLeft, UIMain.BoxNoBorderW, GUILayout.Height(25), GUILayout.Width(165));
                 GUILayout.FlexibleSpace();
-                GUILayout.Box(tTextureMiddle, UIMain.BoxNoBorderW, GUILayout.Height(25), GUILayout.Width(25));
+                GUILayout.Box(new GUIContent(tTextureMiddle, middleTooltip), UIMain.BoxNoBorderW, GUILayout.Height(25), GUILayout.Width(25));
                 GUILayout.FlexibleSpace();
                 GUILayout.Box(tTextureRight, UIMain.BoxNoBorderW, GUILayout.Height(25), GUILayout.Width(165));
             }
@@ -223,6 +229,18 @@ namespace KerbalKonstructs.UI
             GUILayout.FlexibleSpace();
             GUILayout.Box(UIMain.tHorizontalSep, UIMain.BoxNoBorderW, GUILayout.Height(4));
             GUILayout.Space(1);
+
+            // the lamp's meaning, on a dark background: it covers the lines behind it
+            if (!string.IsNullOrEmpty(GUI.tooltip))
+            {
+                Vector2 mouse = Event.current.mousePosition;
+                Rect tooltipRect = new Rect(mouse.x + 15f, mouse.y - 24f, 130f, 20f);
+                Color color = GUI.color;
+                GUI.color = new Color(0.1f, 0.11f, 0.12f, 1f);
+                GUI.DrawTexture(tooltipRect, Texture2D.whiteTexture);
+                GUI.color = color;
+                GUI.Box(tooltipRect, GUI.tooltip);
+            }
 
             GUI.DragWindow(new Rect(0, 0, 10000, 10000));
 

@@ -589,12 +589,10 @@ namespace KerbalKonstructs.Core
                 {
                     if (isActive)
                     {
-                        ActivateInstance(instance);
                         instance.Activate();
                     }
                     else
                     {
-                        DeActivateInstance(instance);
                         instance.Deactivate();
                     }
                 }
@@ -626,45 +624,6 @@ namespace KerbalKonstructs.Core
             bool isInRange = (distance < maxDistance);
             SetInstancesEnabled(isInRange);
         }
-
-        public static void ActivateInstance(StaticInstance instance)
-        {
-            switch (instance.FacilityType)
-            {
-                //case "Hangar":
-                //    HangarGUI.CacheHangaredCraft(instance);
-                //    break;
-                case "LandingGuide":
-                    LandingGuideUI.instance.drawLandingGuide(instance);
-                    break;
-                case "TouchdownGuideL":
-                    LandingGuideUI.instance.drawTouchDownGuideL(instance);
-                    break;
-                case "TouchdownGuideR":
-                    LandingGuideUI.instance.drawTouchDownGuideR(instance);
-                    break;
-            }
-        }
-
-        public static void DeActivateInstance(StaticInstance instance)
-        {
-            switch (instance.FacilityType)
-            {
-                //case "Hangar":
-                //    HangarGUI.CacheHangaredCraft(instance);
-                //    break;
-                case "LandingGuide":
-                    LandingGuideUI.instance.drawLandingGuide(null);
-                    break;
-                case "TouchdownGuideL":
-                    LandingGuideUI.instance.drawTouchDownGuideL(null);
-                    break;
-                case "TouchdownGuideR":
-                    LandingGuideUI.instance.drawTouchDownGuideR(null);
-                    break;
-            }
-        }
-
 
         public void Update()
         {

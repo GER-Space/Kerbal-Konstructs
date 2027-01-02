@@ -26,10 +26,11 @@ namespace KerbalKonstructs.UI
         public StaticInstance selectedObject = null;
 
         public Texture tHorizontalSep = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/horizontalsep3", false);
-        public Texture tIconClosed = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/siteclosed", false);
-        public Texture tIconOpen = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/siteopen", false);
-        public Texture tToggle = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/siteopen", false);
-        public Texture tToggle2 = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/siteopen", false);
+        public Texture tIconClosed = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/closedlaunchsite", false);
+        public Texture tIconOpen = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/openedlaunchsite", false);
+        public Texture tToggle2;
+        private readonly Texture tSwitchOn = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/switchOn", false);
+        private readonly Texture tSwitchOff = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/switchOff", false);
         private Rect managerRect = new Rect(10, 25, 320, 520);
 
 
@@ -131,25 +132,18 @@ namespace KerbalKonstructs.UI
             GUILayout.BeginHorizontal();
             {
                 GUILayout.Space(2);
-                GUILayout.Label("Landing Guide ", LabelInfo);
-                if (GUILayout.Button(LandingGuideUI.instance.IsOpen() ? tIconOpen : tIconClosed, GUILayout.Height(18), GUILayout.Width(56)))
-                {
-                    KerbalKonstructs.instance.UpdateCache();
-                    LandingGuideUI.instance.Toggle();
-                }
-
+                GUILayout.Label("Navigation (NGS) ", LabelInfo);
                 GUILayout.FlexibleSpace();
-                GUILayout.Label("NGS ", LabelInfo);
 
                 if (NavGuidanceSystem.instance.IsOpen())
                 {
-                    tToggle2 = tIconOpen;
+                    tToggle2 = tSwitchOn;
                 }
                 else
                 {
-                    tToggle2 = tIconClosed;
+                    tToggle2 = tSwitchOff;
                 }
-                if (GUILayout.Button(tToggle2, GUILayout.Height(18), GUILayout.Width(18)))
+                if (GUILayout.Button(tToggle2, GUIStyle.none, GUILayout.Height(18), GUILayout.Width(36)))
                 {
                     NavGuidanceSystem.instance.Toggle();
                 }

@@ -1328,15 +1328,6 @@ namespace KerbalKonstructs
                 case KKFacilityType.Barracks:
                     instance.myFacilities.Add(instance.gameObject.AddComponent<Barracks>().ParseConfig(cfgNode));
                     break;
-                case KKFacilityType.LandingGuide:
-                    instance.myFacilities.Add(instance.gameObject.AddComponent<LandingGuide>().ParseConfig(cfgNode));
-                    break;
-                case KKFacilityType.TouchdownGuideL:
-                    instance.myFacilities.Add(instance.gameObject.AddComponent<TouchdownGuideL>().ParseConfig(cfgNode));
-                    break;
-                case KKFacilityType.TouchdownGuideR:
-                    instance.myFacilities.Add(instance.gameObject.AddComponent<TouchdownGuideR>().ParseConfig(cfgNode));
-                    break;
                 case KKFacilityType.RecoveryBase:
                     instance.myFacilities.Add(instance.gameObject.AddComponent<RecoveryBase>().ParseConfig(cfgNode));
                     break;

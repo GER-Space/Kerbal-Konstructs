@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+<defs>
+  <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c9cfd4"/></linearGradient>
+</defs>
+<polygon points="24.00,6.50 29.64,17.73 42.07,19.63 33.13,28.47 35.17,40.87 24.00,35.10 12.83,40.87 14.87,28.47 5.93,19.63 18.36,17.73" fill="none" stroke="#1c1c1c" stroke-width="8" stroke-linejoin="round" opacity="0.85"/>
+<polygon points="24.00,6.50 29.64,17.73 42.07,19.63 33.13,28.47 35.17,40.87 24.00,35.10 12.83,40.87 14.87,28.47 5.93,19.63 18.36,17.73" fill="none" stroke="#e9edef" stroke-width="4" stroke-linejoin="round"/>
+</svg>

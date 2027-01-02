@@ -20,10 +20,8 @@ namespace KerbalKonstructs.Modules
         Barracks,
         Research,
         Business,
-        LandingGuide,
-        TouchdownGuideL,
-        TouchdownGuideR,
-        RecoveryBase
+        // (10 to 12 were the types of the old landing guide)
+        RecoveryBase = 13
     }
 
 
@@ -309,7 +307,7 @@ namespace KerbalKonstructs.Modules
         internal void AttachSelector()
         {
             Type myType = this.GetType();
-            if (myType.Name == "LandingGuide" || myType.Name == "TouchdownGuideL" || myType.Name == "TouchdownGuideR" | myType.Name == "RecoveryBase")
+            if (myType.Name == "RecoveryBase")
             {
                 //Log.Normal("Skipping facility mouse support for:" + myType.Name);
                 return;

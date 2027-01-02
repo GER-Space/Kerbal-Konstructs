@@ -389,15 +389,6 @@ namespace KerbalKonstructs.UI2
                 case KKFacilityType.Barracks:
                     selectedObject.myFacilities.Add(selectedObject.gameObject.AddComponent<Barracks>().ParseConfig(cfgNode));
                     break;
-                case KKFacilityType.LandingGuide:
-                    selectedObject.myFacilities.Add(selectedObject.gameObject.AddComponent<LandingGuide>().ParseConfig(cfgNode));
-                    break;
-                case KKFacilityType.TouchdownGuideL:
-                    selectedObject.myFacilities.Add(selectedObject.gameObject.AddComponent<TouchdownGuideL>().ParseConfig(cfgNode));
-                    break;
-                case KKFacilityType.TouchdownGuideR:
-                    selectedObject.myFacilities.Add(selectedObject.gameObject.AddComponent<TouchdownGuideR>().ParseConfig(cfgNode));
-                    break;
                 case KKFacilityType.RecoveryBase:
                     selectedObject.myFacilities.Add(selectedObject.gameObject.AddComponent<RecoveryBase>().ParseConfig(cfgNode));
                     break;

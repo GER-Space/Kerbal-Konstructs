@@ -60,7 +60,6 @@ namespace KerbalKonstructs.UI2
             new string[] { "Research", "Research" },
             new string[] { "TrackingStation", "Tracking Station" },
             new string[] { "CityLights", "City Lights" },
-            new string[] { "LandingGuide", "Landing Guide" },
         };
 
         // the values being edited, as typed
