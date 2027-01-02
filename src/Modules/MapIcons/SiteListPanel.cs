@@ -3,6 +3,7 @@ using KerbalKonstructs.UI;
 using KSP.Localization;
 using KSP.UI;
 using System;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -24,6 +25,8 @@ namespace KerbalKonstructs.Modules
     ///   launch site, set as default). Opened and closed with KK's toolbar button.
     /// - Flight (the navigation window): next to that window, the sites it offers, whatever the map filters are, the
     ///   nearest first. A click on a site chooses it and closes the list.
+    /// It is moved with the mouse, by its title or border, and opens where it was left (for the game session, each of the
+    /// three has its own place).
     /// </summary>
     internal class SiteListPanel : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
     {
@@ -38,6 +41,10 @@ namespace KerbalKonstructs.Modules
             internal Rect window;
         }
         private static Choice choice;
+
+        // where the user has put the panel: on the map, in the editors, for a choice
+        private static readonly Dictionary<string, Vector2> places = new Dictionary<string, Vector2>();
+        private static string PlaceName => InEditor ? "Editor" : (choice != null) ? "Choice" : "Map";
 
         private const float panelWidth = 290f;
         private const float rowHeight = 50f;
@@ -198,7 +205,7 @@ namespace KerbalKonstructs.Modules
                 {
                     left = Mathf.Max(0f, choice.window.xMin - gap - panelWidth * scale);
                 }
-                panel.anchorMin = new Vector2(0f, 0.25f);
+                panel.anchorMin = new Vector2(0f, 0.4f);
                 panel.anchorMax = new Vector2(0f, 0.95f);
                 panel.pivot = new Vector2(0f, 0.5f);
                 panel.anchoredPosition = new Vector2(left / scale, 0f);
@@ -215,6 +222,15 @@ namespace KerbalKonstructs.Modules
             panel.sizeDelta = new Vector2(panelWidth, 0f);
             Image background = gameObject.AddComponent<Image>();
             SetSprite(background, skin.window.normal.background, Color.white);
+
+            string placeName = PlaceName;
+            if (places.TryGetValue(placeName, out Vector2 place))
+            {
+                panel.anchoredPosition = place;
+            }
+            KKPanelDrag drag = gameObject.AddComponent<KKPanelDrag>();
+            drag.moved = position => places[placeName] = position;
+            drag.KeepOnScreen();
 
             TextMeshProUGUI title = NewText(panel, "Title", (choice != null) ? choice.title : "Launch Sites", 15, titleColor, FontStyles.Bold);
             Place(title.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(10f, -titleHeight), new Vector2(-30f, -4f));
@@ -614,6 +630,63 @@ namespace KerbalKonstructs.Modules
         }
 
         #endregion
+    }
+
+
+    /// <summary>
+    /// Moves a panel of KSP's canvas with the mouse, always completely on the screen. (KKWindowDrag does this for
+    /// PopupDialog windows.) Lists and input fields in the panel keep their own dragging.
+    /// </summary>
+    internal class KKPanelDrag : MonoBehaviour, IBeginDragHandler, IDragHandler
+    {
+        /// <summary>Called with the panel's new anchoredPosition</summary>
+        internal Action<Vector2> moved;
+
+        private Vector2 pointerStart;
+        private Vector2 panelStart;
+        private bool isDragging;
+
+
+        public void OnBeginDrag(PointerEventData eventData)
+        {
+            isDragging = eventData.button == PointerEventData.InputButton.Left && Parent != null
+                && RectTransformUtility.ScreenPointToLocalPointInRectangle(Parent, eventData.position, eventData.pressEventCamera, out pointerStart);
+            panelStart = Panel.anchoredPosition;
+        }
+
+
+        public void OnDrag(PointerEventData eventData)
+        {
+            if (!isDragging || !RectTransformUtility.ScreenPointToLocalPointInRectangle(Parent, eventData.position, eventData.pressEventCamera, out Vector2 pointer))
+            {
+                return;
+            }
+            Panel.anchoredPosition = panelStart + pointer - pointerStart;
+            KeepOnScreen();
+            moved?.Invoke(Panel.anchoredPosition);
+        }
+
+
+        private RectTransform Panel => (RectTransform)transform;
+
+        private RectTransform Parent => transform.parent as RectTransform;
+
+
+        internal void KeepOnScreen()
+        {
+            if (Parent == null)
+            {
+                return;
+            }
+            // the panel's rectangle in the canvas (neither is turned or scaled)
+            Rect screen = Parent.rect;
+            Vector2 min = (Vector2)Panel.localPosition + Panel.rect.min;
+            Vector2 max = (Vector2)Panel.localPosition + Panel.rect.max;
+            Vector2 shift = new Vector2(
+                (min.x < screen.xMin) ? screen.xMin - min.x : (max.x > screen.xMax) ? screen.xMax - max.x : 0f,
+                (min.y < screen.yMin) ? screen.yMin - min.y : (max.y > screen.yMax) ? screen.yMax - max.y : 0f);
+            Panel.anchoredPosition += shift;
+        }
     }
 
 

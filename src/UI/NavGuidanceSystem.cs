@@ -28,10 +28,12 @@ namespace KerbalKonstructs.UI
         private const float windowWidth = 400f;
         private const float windowHeight = 124f;
         private const float guideHeight = 88f;
+        private const float contentWidth = 392f;
         private Rect NGSRect = new Rect(340, 50, windowWidth, windowHeight);
 
         private static readonly Color panelColor = new Color(0.08f, 0.1f, 0.11f, 0.85f);
         private static readonly Color tooltipColor = new Color(0.1f, 0.11f, 0.12f, 1f);
+        private static readonly Color idleColor = new Color(0.92f, 0.94f, 0.95f, 1f);
         private static readonly Color dotColor = new Color(0.68f, 0.73f, 0.76f, 1f);
 
         private static KKLaunchSite lTargetSite = null;
@@ -57,6 +59,13 @@ namespace KerbalKonstructs.UI
         private readonly Texture tSwitchOn = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/switchOn", false);
         private readonly Texture tSwitchOff = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/switchOff", false);
         private string middleTooltip = "";
+        // the lamp is dimmed when there is nothing to show: no site, or the vessel has arrived
+        private bool lampIsOn = false;
+
+        private GUIStyle buttonStyle;
+        private GUIStyle closeStyle;
+        private GUIStyle labelStyle;
+        private GUIStyle cellStyle;
         private GUIStyle adviceStyle;
 
 
@@ -190,6 +199,7 @@ namespace KerbalKonstructs.UI
             tTextureLeft = UIMain.tLeftOff;
             tTextureRight = UIMain.tRightOff;
             tTextureMiddle = tAway;
+            lampIsOn = false;
 
             if (Target == null || !OnThisPlanet)
             {
@@ -218,12 +228,18 @@ namespace KerbalKonstructs.UI
                 fOldRange = fRangeToTarget;
                 fOldRangeTime = Time.time;
             }
+            // with the landing guide not straight to the runway, but onto the path to it
+            Vector3d steerTo = (guide != null && LandingGuide.isOn && !vessel.LandedOrSplashed) ? guide.SteerPoint : target;
+            dreqheading = Heading(vessel.mainBody, position, steerTo - position);
+            if (guide != null && vessel.LandedOrSplashed && guide.IsAtRunway)
+            {
+                middleTooltip = "On the runway";
+                return;
+            }
+            lampIsOn = true;
             tTextureMiddle = bClosing ? tCloser : tAway;
             middleTooltip = bClosing ? "Getting closer" : "Moving away";
 
-            // with the landing guide not straight to the runway, but onto the path to it
-            Vector3d steerTo = (guide != null && LandingGuide.isOn) ? guide.SteerPoint : target;
-            dreqheading = Heading(vessel.mainBody, position, steerTo - position);
             double turn = (dreqheading - dshipheading + 540) % 360 - 180;
             if (turn < -5)
             {
@@ -251,32 +267,44 @@ namespace KerbalKonstructs.UI
 
         #region content
 
+        private void CreateStyles()
+        {
+            if (buttonStyle != null)
+            {
+                return;
+            }
+            RectOffset none = new RectOffset(0, 0, 0, 0);
+            buttonStyle = new GUIStyle(GUI.skin.button) { padding = none, alignment = TextAnchor.MiddleCenter };
+            closeStyle = new GUIStyle(UIMain.DeadButtonRed) { padding = none, alignment = TextAnchor.MiddleCenter };
+            labelStyle = new GUIStyle(GUI.skin.label) { padding = none, alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Bold, wordWrap = false };
+            labelStyle.normal.textColor = Color.white;
+            cellStyle = new GUIStyle(GUI.skin.box) { padding = none, alignment = TextAnchor.MiddleCenter, wordWrap = false };
+            adviceStyle = new GUIStyle(cellStyle) { fontStyle = FontStyle.Bold };
+        }
+
+
         void drawNGSWindow(int windowID)
         {
-            GUILayout.BeginHorizontal();
+            CreateStyles();
+            Rect row = GUILayoutUtility.GetRect(contentWidth, 19f, GUILayout.Width(contentWidth), GUILayout.Height(19f));
+            GUI.Box(new Rect(row.x, row.y, 34f, row.height), "-KK-", UIMain.BoxNoBorderW);
+            GUI.Box(new Rect(row.x + 38f, row.y, row.width - 130f, row.height), (Target != null) ? "NGS: " + SiteName(Target) : "NGS: no site selected");
+            if (GUI.Button(new Rect(row.xMax - 88f, row.y, 60f, row.height), new GUIContent("Choose", "Choose the runway to land on"), buttonStyle))
             {
-                GUILayout.Box("-KK-", UIMain.BoxNoBorderW, GUILayout.Width(32), GUILayout.Height(18));
-                GUILayout.Space(2);
-                GUILayout.Box((Target != null) ? "NGS: " + SiteName(Target) : "NGS: no site selected", GUILayout.Height(18));
-                GUILayout.Space(2);
-                if (GUILayout.Button(new GUIContent("Choose", "Choose the runway to land on"), GUILayout.Width(60), GUILayout.Height(18)))
+                if (SiteListPanel.IsChoosing)
                 {
-                    if (SiteListPanel.IsChoosing)
-                    {
-                        SiteListPanel.CloseChoice();
-                    }
-                    else
-                    {
-                        ChooseRunway();
-                    }
+                    SiteListPanel.CloseChoice();
                 }
-                if (GUILayout.Button("X", UIMain.DeadButtonRed, GUILayout.Width(28), GUILayout.Height(18)))
+                else
                 {
-                    this.Close();
-                    return;
+                    ChooseRunway();
                 }
             }
-            GUILayout.EndHorizontal();
+            if (GUI.Button(new Rect(row.xMax - 24f, row.y, 24f, row.height), "X", closeStyle))
+            {
+                this.Close();
+                return;
+            }
 
             string distance = (Target == null) ? "-" : OnThisPlanet ? DistanceText(fRangeToTarget) : "on " + Target.body.bodyDisplayName.LocalizeRemoveGender();
             GUILayout.Box(distance, GUILayout.Height(17));
@@ -285,7 +313,10 @@ namespace KerbalKonstructs.UI
             {
                 GUILayout.Box(tTextureLeft, UIMain.BoxNoBorderW, GUILayout.Height(25), GUILayout.Width(165));
                 GUILayout.FlexibleSpace();
+                Color color = GUI.color;
+                GUI.color = lampIsOn ? color : new Color(color.r, color.g, color.b, color.a * 0.35f);
                 GUILayout.Box(new GUIContent(tTextureMiddle, middleTooltip), UIMain.BoxNoBorderW, GUILayout.Height(25), GUILayout.Width(25));
+                GUI.color = color;
                 GUILayout.FlexibleSpace();
                 GUILayout.Box(tTextureRight, UIMain.BoxNoBorderW, GUILayout.Height(25), GUILayout.Width(165));
             }
@@ -321,51 +352,42 @@ namespace KerbalKonstructs.UI
         }
 
 
+        /// <summary>
+        /// (placed by hand: GUILayout puts boxes and buttons in a row at different heights)
+        /// </summary>
         private void GuideSection(LandingGuide guide)
         {
             bool landed = FlightGlobals.ActiveVessel.LandedOrSplashed;
             bool active = LandingGuide.isOn && guide.InRange && !landed;
-            Color color = active ? LandingGuide.ColorOf(guide.Advice.state) : dotColor;
+            Color color = active ? LandingGuide.ColorOf(guide.Advice.state) : idleColor;
 
-            GUILayout.BeginHorizontal();
-            CrossPointer(GUILayoutUtility.GetRect(78f, 78f, GUILayout.Width(78f), GUILayout.Height(78f)), guide, active, color);
-            GUILayout.Space(6);
-            GUILayout.BeginVertical();
+            Rect area = GUILayoutUtility.GetRect(contentWidth, 78f, GUILayout.Width(contentWidth), GUILayout.Height(78f));
+            CrossPointer(new Rect(area.x, area.y, 78f, 78f), guide, active, color);
 
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Landing guide", UIMain.LabelWhite, GUILayout.Height(20));
-            GUILayout.FlexibleSpace();
-            if (GUILayout.Button(new GUIContent(LandingGuide.isOn ? tSwitchOn : tSwitchOff, "Frames in the air to the runway"), GUIStyle.none, GUILayout.Height(18), GUILayout.Width(36)))
+            float left = area.x + 86f;
+            GUI.Label(new Rect(left, area.y, 150f, 20f), "Landing guide", labelStyle);
+            if (GUI.Button(new Rect(area.xMax - 36f, area.y + 1f, 36f, 18f), new GUIContent(LandingGuide.isOn ? tSwitchOn : tSwitchOff, "Frames in the air to the runway"), GUIStyle.none))
             {
                 LandingGuide.isOn = !LandingGuide.isOn;
             }
-            GUILayout.EndHorizontal();
 
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button(new GUIContent("Runway " + guide.RunwayName, "Change the landing direction"), GUILayout.Width(128), GUILayout.Height(20)))
+            if (GUI.Button(new Rect(left, area.y + 25f, 130f, 22f), new GUIContent("Runway " + guide.RunwayName, "Change the landing direction"), buttonStyle))
             {
                 guide.NextEnd();
             }
-            if (GUILayout.Button(new GUIContent(LandingGuide.GlideAngle.ToString("0") + "°", "Angle of the way down: 3°, 6° or 12°"), GUILayout.Width(36), GUILayout.Height(20)))
+            if (GUI.Button(new Rect(left + 134f, area.y + 25f, 34f, 22f), new GUIContent(LandingGuide.GlideAngle.ToString("0") + "°", "Angle of the way down: 3°, 6° or 12°"), buttonStyle))
             {
                 LandingGuide.NextGlideAngle();
             }
-            GUILayout.Box("Touchdown " + DistanceText(guide.Place.distance), GUILayout.Height(20));
-            GUILayout.EndHorizontal();
+            string touchdown = (guide.Place.distance < 0) ? "Touchdown passed" : "Touchdown " + DistanceText(guide.Place.distance);
+            GUI.Box(new Rect(left + 172f, area.y + 25f, area.xMax - left - 172f, 22f), touchdown, cellStyle);
 
-            if (adviceStyle == null)
-            {
-                adviceStyle = new GUIStyle(GUI.skin.box) { fontStyle = FontStyle.Bold };
-            }
-            adviceStyle.normal.textColor = color;
             string text = !LandingGuide.isOn ? "Off"
                 : landed ? "Landed"
                 : !guide.InRange ? "Starts " + (LandingGuide.range / 1000).ToString("0") + " km before the runway"
                 : guide.Advice.text;
-            GUILayout.Box(text, adviceStyle, GUILayout.Height(24));
-
-            GUILayout.EndVertical();
-            GUILayout.EndHorizontal();
+            adviceStyle.normal.textColor = color;
+            GUI.Box(new Rect(left, area.y + 52f, area.xMax - left, 26f), text, adviceStyle);
         }
 
 

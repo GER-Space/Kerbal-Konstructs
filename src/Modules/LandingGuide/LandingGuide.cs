@@ -43,6 +43,9 @@ namespace KerbalKonstructs.Modules
         /// <summary>The point on the path to fly to; on the runway straight ahead</summary>
         internal Vector3d SteerPoint { get; private set; }
 
+        /// <summary>On the runway or right next to it, or above it</summary>
+        internal bool IsAtRunway { get; private set; }
+
         internal static float GlideAngle => glideAngles[glideIndex];
 
         private RunwayGeometry runway;
@@ -173,8 +176,9 @@ namespace KerbalKonstructs.Modules
             path = new LandingPath(vessel.mainBody.position, Touchdown, direction, GlideAngle);
             Place = path.Locate(position);
             Advice = path.Judge(Place);
-            bool aboveRunway = Place.distance <= 0 && Place.distance > -runway.Length && System.Math.Abs(Place.lateral) < 200 && Place.height < 200;
-            SteerPoint = aboveRunway ? position + direction * 1000 : path.Point(LandingPath.SteerDistance(Place), 0, 0);
+            double along = Vector3d.Dot(position - (Vector3d)runway.Center, runway.Direction);
+            IsAtRunway = System.Math.Abs(along) <= runway.Length / 2 + 50 && System.Math.Abs(Place.lateral) < 200 && Place.height < 200;
+            SteerPoint = (IsAtRunway && Place.distance <= 0) ? position + direction * 1000 : path.Point(LandingPath.SteerDistance(Place), 0, 0);
 
             bool isFixed = end != RunwayEnd.Auto || !runway.HasBothEnds;
             RunwayName = LandingPath.RunwayNumber(NavGuidanceSystem.Heading(vessel.mainBody, Touchdown, direction)) + (isFixed ? "" : " (auto)");
