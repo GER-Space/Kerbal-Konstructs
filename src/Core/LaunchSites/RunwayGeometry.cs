@@ -6,7 +6,8 @@ namespace KerbalKonstructs.Core
     /// <summary>
     /// Where a runway begins and ends: a launch site's spawn point stands on the runway and looks along it, and the
     /// runway's model is measured from there in both directions. So a runway can be landed on from both ends without any
-    /// extra settings or statics.
+    /// extra settings or statics. For the few where this doesn't work the ends are in a config (KK_RUNWAY, see
+    /// BuiltinSites/KK_BuiltinRunways.cfg).
     /// </summary>
     internal class RunwayGeometry
     {
@@ -21,7 +22,10 @@ namespace KerbalKonstructs.Core
 
         private static readonly Dictionary<KKLaunchSite, RunwayGeometry> cache = new Dictionary<KKLaunchSite, RunwayGeometry>();
 
-        // the spawn point, in the space of the site's object: that one moves with the planet
+        private const string configName = "KK_RUNWAY";
+
+        // the spawn point (or the beginning from the config), in m from the site's object and along its axes: that one
+        // moves with the planet
         private readonly Transform root;
         private readonly Vector3 localSpawn;
         private readonly Vector3 localForward;
@@ -50,6 +54,12 @@ namespace KerbalKonstructs.Core
             {
                 return geometry;
             }
+            if (FindInConfigs(site, out Vector3 start, out Vector3 finish))
+            {
+                geometry = new RunwayGeometry(site, start, finish);
+                cache[site] = geometry;
+                return geometry;
+            }
             if (!FindSpawnPoint(site, out Transform model, out Transform spawn))
             {
                 return null;
@@ -66,6 +76,41 @@ namespace KerbalKonstructs.Core
         internal static void Forget()
         {
             cache.Clear();
+        }
+
+
+        private static bool FindInConfigs(KKLaunchSite site, out Vector3 start, out Vector3 finish)
+        {
+            start = Vector3.zero;
+            finish = Vector3.zero;
+            if (site.staticInstance.gameObject == null)
+            {
+                return false;
+            }
+            foreach (UrlDir.UrlConfig config in GameDatabase.Instance.GetConfigs(configName))
+            {
+                if (config.config.GetValue("LaunchSiteName") == site.LaunchSiteName
+                    && config.config.TryGetValue("Start", ref start) && config.config.TryGetValue("End", ref finish)
+                    && Vector3.Distance(start, finish) >= minUsableLength)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+
+        /// <summary>The ends from a config</summary>
+        private RunwayGeometry(KKLaunchSite site, Vector3 start, Vector3 finish)
+        {
+            root = site.staticInstance.transform;
+            localSpawn = start;
+            localForward = (finish - start).normalized;
+            localUp = Vector3.up;
+            nearEnd = 0f;
+            farEnd = Vector3.Distance(start, finish);
+            HasBothEnds = true;
+            Log.Normal("Runway " + site.LaunchSiteName + ": " + Length.ToString("F0") + " m long (from a " + configName + " config)");
         }
 
 
@@ -97,7 +142,7 @@ namespace KerbalKonstructs.Core
         {
             // (the model itself can be replaced, the static's object stays)
             root = (site.staticInstance.gameObject != null && model.IsChildOf(site.staticInstance.transform)) ? site.staticInstance.transform : model;
-            localSpawn = root.InverseTransformPoint(spawn.position);
+            localSpawn = root.InverseTransformDirection(spawn.position - root.position);
             localForward = root.InverseTransformDirection(spawn.forward);
             localUp = root.InverseTransformDirection(spawn.up);
 
@@ -194,7 +239,7 @@ namespace KerbalKonstructs.Core
         {
             Vector3 forward = root.TransformDirection(localForward);
             Vector3 up = root.TransformDirection(localUp);
-            return root.TransformPoint(localSpawn) + forward * along + Vector3.Cross(up, forward) * right + up * above;
+            return root.position + root.TransformDirection(localSpawn) + forward * along + Vector3.Cross(up, forward) * right + up * above;
         }
 
 

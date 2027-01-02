@@ -25,6 +25,7 @@ namespace KerbalKonstructs.UI
 
 
         private const float windowWidth = 320f;
+        private const float contentWidth = windowWidth - 14f;
         // the list of facilities scrolls when there are more
         private const int maxShownFacilities = 6;
         private const float facilityHeight = 27f;
@@ -145,7 +146,8 @@ namespace KerbalKonstructs.UI
 
         private void Separator()
         {
-            GUILayout.Box(tHorizontalSep, BoxNoBorder, GUILayout.Height(4));
+            // (the picture is wider than the window, it would widen it)
+            GUILayout.Box(tHorizontalSep, BoxNoBorder, GUILayout.Height(4), GUILayout.Width(contentWidth));
         }
 
 
@@ -178,11 +180,11 @@ namespace KerbalKonstructs.UI
 
             GUILayout.BeginHorizontal();
             {
-                if (GUILayout.Button("Air Racing", GUILayout.Height(23), GUILayout.Width(windowWidth / 2f - 8f)))
+                if (GUILayout.Button("Air Racing", GUILayout.Height(23), GUILayout.Width(contentWidth / 2f - 2f)))
                 {
                     OpenAirRacing(true);
                 }
-                if (GUILayout.Button("Orbital Data", GUILayout.Height(23)))
+                if (GUILayout.Button("Orbital Data", GUILayout.Height(23), GUILayout.Width(contentWidth / 2f - 2f)))
                 {
                     OpenAirRacing(false);
                 }
