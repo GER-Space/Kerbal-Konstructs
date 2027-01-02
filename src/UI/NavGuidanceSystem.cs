@@ -111,11 +111,27 @@ namespace KerbalKonstructs.UI
 
 
         /// <summary>
-        /// Opens the launch site list with the runways, open and closed ones, next to this window
+        /// Opens the launch site list with the runways, open and closed ones, next to the window that asks
         /// </summary>
-        private void ChooseRunway()
+        private static void ChooseRunway(Rect window)
         {
-            SiteListPanel.OpenForChoice("Where do you want to land?", IsRunwayToLandOn, NavigateTo, NGSRect);
+            SiteListPanel.OpenForChoice("Where do you want to land?", IsRunwayToLandOn, NavigateTo, window);
+        }
+
+
+        /// <summary>
+        /// A "Choose" button: opens the list, or closes it when it's open
+        /// </summary>
+        internal static void ToggleChoice(Rect window)
+        {
+            if (SiteListPanel.IsChoosing)
+            {
+                SiteListPanel.CloseChoice();
+            }
+            else
+            {
+                ChooseRunway(window);
+            }
         }
 
 
@@ -135,7 +151,7 @@ namespace KerbalKonstructs.UI
             base.Open();
             if (Target == null)
             {
-                ChooseRunway();
+                ChooseRunway(NGSRect);
             }
         }
 
@@ -291,14 +307,7 @@ namespace KerbalKonstructs.UI
             GUI.Box(new Rect(row.x + 38f, row.y, row.width - 130f, row.height), (Target != null) ? "NGS: " + SiteName(Target) : "NGS: no site selected");
             if (GUI.Button(new Rect(row.xMax - 88f, row.y, 60f, row.height), new GUIContent("Choose", "Choose the runway to land on"), buttonStyle))
             {
-                if (SiteListPanel.IsChoosing)
-                {
-                    SiteListPanel.CloseChoice();
-                }
-                else
-                {
-                    ChooseRunway();
-                }
+                ToggleChoice(NGSRect);
             }
             if (GUI.Button(new Rect(row.xMax - 24f, row.y, 24f, row.height), "X", closeStyle))
             {

@@ -89,6 +89,7 @@ namespace KerbalKonstructs.UI
         {
             bShowFacilities = false;
             FacilityManager.instance.Close();
+            Modules.SiteListPanel.CloseChoice();
             base.Close();
         }
 
@@ -128,6 +129,20 @@ namespace KerbalKonstructs.UI
 
             GUILayout.Space(5);
             GUILayout.Box("Flight Tools", BoxNoBorder);
+
+            GUILayout.BeginHorizontal();
+            {
+                GUILayout.Space(2);
+                GUILayout.Label("Land at: " + ((NavGuidanceSystem.Target != null) ? NavGuidanceSystem.SiteName(NavGuidanceSystem.Target) : "not chosen"), LabelInfo);
+                GUILayout.FlexibleSpace();
+                // choosing a base also opens the navigation window
+                if (GUILayout.Button("Choose base", GUILayout.Height(21), GUILayout.Width(100)))
+                {
+                    NavGuidanceSystem.ToggleChoice(managerRect);
+                }
+                GUILayout.Space(2);
+            }
+            GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
             {
