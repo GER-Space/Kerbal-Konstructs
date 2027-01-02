@@ -253,7 +253,8 @@ namespace KerbalKonstructs.Modules
                 }
                 // the handlers run after KSP's own visibility handler (added when the node was created)
                 Callback<MapNode, MapNode.IconData> visibleHandler;
-                if (siteNode.siteObject is KSCSiteNode || HasLaunchSite(siteNode.siteObject.GetName()))
+                string siteName = siteNode.siteObject.GetName();
+                if (siteName == "KSC" || HasLaunchSite(siteName))
                 {
                     visibleHandler = delegate (MapNode n, MapNode.IconData data) { data.visible = false; };
                 }
