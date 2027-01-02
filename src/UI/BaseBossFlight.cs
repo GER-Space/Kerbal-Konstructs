@@ -1,5 +1,6 @@
 ﻿using KerbalKonstructs.Core;
 using KerbalKonstructs.Modules;
+using KerbalKonstructs.Modules.SpaceStations;
 using KerbalKonstructs.Utilities;
 using System;
 using System.Collections.Generic;
@@ -178,6 +179,22 @@ namespace KerbalKonstructs.UI
                 GUILayout.Space(2);
             }
             GUILayout.EndHorizontal();
+
+            string stationText = StationWindow.NearestText;
+            if (stationText != "")
+            {
+                GUILayout.BeginHorizontal();
+                {
+                    GUILayout.Label("Space station: " + stationText, LabelInfo);
+                    GUILayout.FlexibleSpace();
+                    if (GUILayout.Button(StationWindow.instance.IsOpen() ? tSwitchOn : tSwitchOff, GUIStyle.none, GUILayout.Height(18), GUILayout.Width(36)))
+                    {
+                        StationWindow.instance.Toggle();
+                    }
+                    GUILayout.Space(2);
+                }
+                GUILayout.EndHorizontal();
+            }
         }
 
 

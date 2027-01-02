@@ -324,7 +324,7 @@ namespace KerbalKonstructs.Modules
 
 
         /// <summary>Unlit and see-through, in the lines' own colors; what is in front of them hides them</summary>
-        private static Material LineMaterial()
+        internal static Material LineMaterial()
         {
             Shader shader = Shader.Find("Hidden/Internal-Colored");
             if (shader == null)

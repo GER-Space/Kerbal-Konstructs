@@ -252,6 +252,16 @@
 		<Compile Include="Modules\MapIcons\TrackingStationSiteList.cs" />
 		<Compile Include="Modules\LandingGuide\LandingGuide.cs" />
 		<Compile Include="Modules\LandingGuide\LandingPath.cs" />
+		<Compile Include="Modules\SpaceStations\BeamCone.cs" />
+		<Compile Include="Modules\SpaceStations\BeamPath.cs" />
+		<Compile Include="Modules\SpaceStations\SpaceStation.cs" />
+		<Compile Include="Modules\SpaceStations\StationBeam.cs" />
+		<Compile Include="Modules\SpaceStations\StationGuests.cs" />
+		<Compile Include="Modules\SpaceStations\StationLayout.cs" />
+		<Compile Include="Modules\SpaceStations\StationManager.cs" />
+		<Compile Include="Modules\SpaceStations\StationPatches.cs" />
+		<Compile Include="Modules\SpaceStations\StationPlaceholder.cs" />
+		<Compile Include="Modules\SpaceStations\StationWindow.cs" />
 		<Compile Include="Modules\MapIcons\SiteListPanel.cs" />
 		<Compile Include="Modules\MapIcons\SiteSearchField.cs" />
 		<Compile Include="Modules\RemoteNet\ConnectionManager.cs" />
