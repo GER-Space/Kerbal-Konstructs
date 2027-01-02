@@ -1,4 +1,5 @@
 ﻿using KerbalKonstructs.Core;
+using KerbalKonstructs.Modules;
 using KerbalKonstructs.Utilities;
 using System;
 using System.Collections.Generic;
@@ -23,85 +24,90 @@ namespace KerbalKonstructs.UI
         }
 
 
-        public StaticInstance selectedObject = null;
+        private const float windowWidth = 320f;
+        // the list of facilities scrolls when there are more
+        private const int maxShownFacilities = 6;
+        private const float facilityHeight = 27f;
+        private const float facilityRange = 5000f;
+        private const float refreshTime = 2f;
 
-        public Texture tHorizontalSep = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/horizontalsep3", false);
-        public Texture tIconClosed = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/closedlaunchsite", false);
-        public Texture tIconOpen = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/openedlaunchsite", false);
-        public Texture tToggle2;
+        private readonly Texture tHorizontalSep = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/horizontalsep3", false);
+        private readonly Texture tIconClosed = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/closedlaunchsite", false);
+        private readonly Texture tIconOpen = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/openedlaunchsite", false);
         private readonly Texture tSwitchOn = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/switchOn", false);
         private readonly Texture tSwitchOff = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/switchOff", false);
-        private Rect managerRect = new Rect(10, 25, 320, 520);
+        private Rect managerRect = new Rect(10, 25, windowWidth, 0);
 
-
-        public float iFundsOpen2 = 0f;
-
-        public bool managingFacility = false;
-        public bool foundingBase = false;
-        public bool bIsOpen = false;
-
-        public bool bShowFacilities = false;
-        private static List<StaticInstance> allFacilities = new List<StaticInstance>();
-
-        public static bool bChangeTarget = false;
-
-        public static string sTargetType = "None";
         private Vector2 scrollPos;
         private GUIStyle KKWindow;
         private GUIStyle DeadButton;
         private GUIStyle DeadButtonRed;
         private GUIStyle BoxNoBorder;
         private GUIStyle LabelInfo;
-
-        internal string Base;
-        internal string Base2;
-        internal float Range;
-        internal KKLaunchSite lBase;
-        internal KKLaunchSite lBase2;
-        internal string smessage = "";
-        internal string sClosed;
-        internal float fOpenCost;
-
         private bool isInitialized = false;
 
-        public override void Draw()
+        // what is around the landed vessel, looked up every few seconds
+        private bool isLanded = false;
+        private float lastRefresh = 0f;
+        private static List<StaticInstance> allFacilities = new List<StaticInstance>();
+        private string nearestName = "";
+        private float nearestRange = 0f;
+        private KKLaunchSite nearestSite = null;
+
+
+        public override void Open()
         {
-            if (MapView.MapIsEnabled)
-            {
-                return;
-            }
-
-            KKWindow = new GUIStyle(GUI.skin.window)
-            {
-                padding = new RectOffset(3, 3, 5, 5)
-            };
-
-            //if (obj != null)
-            //{
-            //    if (selectedObject != obj)
-            //        EditorGUI.updateSelection(obj);
-            //}
-
-            managerRect = GUI.Window(0xB00B1E2, managerRect, DrawBaseManagerWindow, "", KKWindow);
+            lastRefresh = 0f;
+            base.Open();
         }
+
 
         public override void Close()
         {
-            bShowFacilities = false;
             FacilityManager.instance.Close();
-            Modules.SiteListPanel.CloseChoice();
+            SiteListPanel.CloseChoice();
             base.Close();
         }
 
-        private void DrawBaseManagerWindow(int windowID)
-        {
 
+        public override void Draw()
+        {
+            if (MapView.MapIsEnabled || FlightGlobals.ActiveVessel == null)
+            {
+                return;
+            }
             if (!isInitialized)
             {
                 InitializeLayout();
             }
+            if (Event.current.type == EventType.Layout)
+            {
+                Refresh();
+                // as high as its content: it is small in flight and grows when landed
+                managerRect.height = 0f;
+            }
+            managerRect = GUILayout.Window(0xB00B1E2, managerRect, DrawBaseManagerWindow, "", KKWindow, GUILayout.Width(windowWidth));
+        }
 
 
+        /// <summary>
+        /// The base and the facilities near a landed vessel (only at the beginning of a GUI pass: its events must see the same)
+        /// </summary>
+        private void Refresh()
+        {
+            bool landedNow = FlightGlobals.ActiveVessel.Landed;
+            if (landedNow && (!isLanded || lastRefresh <= 0f || Mathf.Abs(Time.unscaledTime - lastRefresh) > refreshTime))
+            {
+                lastRefresh = Time.unscaledTime;
+                CacheFacilities();
+                LaunchSiteManager.getNearestBase(FlightGlobals.ActiveVessel.GetTransform().position, out nearestName, out string _, out nearestRange, out nearestSite, out KKLaunchSite _);
+            }
+            isLanded = landedNow;
+        }
+
+
+        private void DrawBaseManagerWindow(int windowID)
+        {
             GUILayout.BeginHorizontal();
             {
                 GUI.enabled = false;
@@ -117,295 +123,157 @@ namespace KerbalKonstructs.UI
 
                 if (GUILayout.Button("X", DeadButtonRed, GUILayout.Height(16)))
                 {
-                    bShowFacilities = false;
                     this.Close();
                     return;
                 }
             }
             GUILayout.EndHorizontal();
+            Separator();
 
-            GUILayout.Space(1);
+            FlightTools();
+            if (isLanded)
+            {
+                Separator();
+                NearestBase();
+                Facilities();
+            }
+            GUILayout.Space(3);
+
+            GUI.DragWindow(new Rect(0, 0, 10000, 10000));
+        }
+
+
+        private void Separator()
+        {
             GUILayout.Box(tHorizontalSep, BoxNoBorder, GUILayout.Height(4));
+        }
 
-            GUILayout.Space(5);
-            GUILayout.Box("Flight Tools", BoxNoBorder);
 
+        private void FlightTools()
+        {
             GUILayout.BeginHorizontal();
             {
-                GUILayout.Space(2);
-                GUILayout.Label("Land at: " + ((NavGuidanceSystem.Target != null) ? NavGuidanceSystem.SiteName(NavGuidanceSystem.Target) : "not chosen"), LabelInfo);
+                KKLaunchSite target = NavGuidanceSystem.Target;
+                GUILayout.Label("Land at: " + ((target != null) ? NavGuidanceSystem.SiteName(target) : "not chosen"), LabelInfo);
                 GUILayout.FlexibleSpace();
                 // choosing a base also opens the navigation window
                 if (GUILayout.Button("Choose base", GUILayout.Height(21), GUILayout.Width(100)))
                 {
                     NavGuidanceSystem.ToggleChoice(managerRect);
                 }
-                GUILayout.Space(2);
             }
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
             {
-                GUILayout.Space(2);
-                GUILayout.Label("Navigation (NGS) ", LabelInfo);
+                GUILayout.Label("Navigation (NGS)", LabelInfo);
                 GUILayout.FlexibleSpace();
-
-                if (NavGuidanceSystem.instance.IsOpen())
-                {
-                    tToggle2 = tSwitchOn;
-                }
-                else
-                {
-                    tToggle2 = tSwitchOff;
-                }
-                if (GUILayout.Button(tToggle2, GUIStyle.none, GUILayout.Height(18), GUILayout.Width(36)))
+                if (GUILayout.Button(NavGuidanceSystem.instance.IsOpen() ? tSwitchOn : tSwitchOff, GUIStyle.none, GUILayout.Height(18), GUILayout.Width(36)))
                 {
                     NavGuidanceSystem.instance.Toggle();
                 }
-
-
                 GUILayout.Space(2);
             }
             GUILayout.EndHorizontal();
 
-            GUILayout.Space(2);
-            GUILayout.Box(tHorizontalSep, BoxNoBorder, GUILayout.Height(4));
-            GUILayout.Space(2);
-
-            GUILayout.Box("Selected Base", BoxNoBorder);
-
-            GUILayout.Space(2);
-
-
             GUILayout.BeginHorizontal();
             {
-                string sNearestbase = "";
-                LaunchSiteManager.getNearestBase(FlightGlobals.ActiveVessel.GetTransform().position, out Base, out Base2, out Range, out lBase, out lBase2);
-
-                if (FlightGlobals.ActiveVessel.altitude > 75000)
+                if (GUILayout.Button("Air Racing", GUILayout.Height(23), GUILayout.Width(windowWidth / 2f - 8f)))
                 {
-                    GUILayout.Label("No base's beacon in range at this altitude.", LabelInfo);
+                    OpenAirRacing(true);
                 }
-                else
-                if (Base == "")
+                if (GUILayout.Button("Orbital Data", GUILayout.Height(23)))
                 {
-                    GUILayout.Label("No nearest base found.", LabelInfo);
-                }
-                else
-                {
-                    if (Range < 10000)
-                    {
-                        sNearestbase = Base + " at " + Range.ToString("#0.0") + " m";
-                    }
-                    else
-                    {
-                        sNearestbase = Base + " at " + (Range / 1000).ToString("#0.0") + " km";
-                    }
-
-                    GUILayout.Space(5);
-                    GUILayout.Label("Nearest Base: ", LabelInfo);
-                    GUILayout.Label(sNearestbase, LabelInfo, GUILayout.Width(150));
+                    OpenAirRacing(false);
                 }
             }
             GUILayout.EndHorizontal();
-
-            GUILayout.Space(2);
-            GUILayout.Box(tHorizontalSep, BoxNoBorder, GUILayout.Height(4));
-            GUILayout.Space(2);
-            GUILayout.Box("Base Status", BoxNoBorder);
-
-            if (MiscUtils.isCareerGame())
-            {
-
-
-                if (Range < 5000)
-                {
-                    LaunchSiteManager.getSiteOpenCloseState(Base, out sClosed, out fOpenCost);
-                    fOpenCost /= 2f;
-
-                    if (FlightGlobals.ActiveVessel.Landed && sClosed == "Closed")
-                    {
-                        GUILayout.Space(2);
-                        GUILayout.Box(tHorizontalSep, BoxNoBorder, GUILayout.Height(4));
-                        GUILayout.Space(2);
-                        if (GUILayout.Button("Open Base for " + fOpenCost + " funds", GUILayout.Height(23)))
-                        {
-                            double currentfunds = Funding.Instance.Funds;
-
-                            if (fOpenCost > currentfunds)
-                            {
-                                MiscUtils.HUDMessage("Insufficient funds to open this site!", 10, 0);
-                            }
-                            else
-                            {
-                                LaunchSiteManager.OpenLaunchSite(LaunchSiteManager.GetLaunchSiteByName(Base));
-                                if (MiscUtils.isCareerGame())
-                                {
-                                    Funding.Instance.AddFunds(-LaunchSiteManager.GetLaunchSiteByName(Base).OpenCost, TransactionReasons.Cheating);
-                                }
-                                smessage = Base + " opened";
-                                MiscUtils.HUDMessage(smessage, 10, 2);
-                            }
-                        }
-                    }
-
-                    if (FlightGlobals.ActiveVessel.Landed && sClosed == "Open")
-                    {
-                        GUI.enabled = false;
-                        GUILayout.Button("Base is Open", GUILayout.Height(23));
-                        GUI.enabled = true;
-                    }
-
-                    if (FlightGlobals.ActiveVessel.Landed && (sClosed == "OpenLocked" || sClosed == "ClosedLocked"))
-                    {
-                        GUI.enabled = false;
-                        GUILayout.Button("Base cannot be opened or closed", GUILayout.Height(23));
-                        GUI.enabled = true;
-                    }
-
-                    GUILayout.Space(2);
-                    GUILayout.Box(tHorizontalSep, BoxNoBorder, GUILayout.Height(4));
-                    GUILayout.Space(2);
-                }
-                else
-                {
-                    GUILayout.Label("Bases can only be opened or closed at the base when within 5km of the base.", LabelInfo);
-                }
-
-                //if (Range > 100000)
-                //{
-                //    if (bLanded)
-                //    {
-                //        GUILayout.Box(tHorizontalSep, BoxNoBorder, GUILayout.Height(4));
-                //        GUILayout.Space(2);
-                //        GUILayout.Label("This feature is WIP.", LabelInfo);
-                //        GUI.enabled = false;
-                //        if (GUILayout.Button("Found a New Base", GUILayout.Height(23)))
-                //        {
-                //            foundingBase = true;
-                //        }
-                //        GUI.enabled = true;
-                //        GUILayout.Box(tHorizontalSep, BoxNoBorder, GUILayout.Height(4));
-                //        GUILayout.Space(2);
-                //    }
-                //}
-                //else
-                //{
-                //    GUILayout.Label("This feature is WIP.", LabelInfo);
-                //}
-            }
-
-            GUILayout.Space(2);
-            GUILayout.Box(tHorizontalSep, BoxNoBorder, GUILayout.Height(4));
-            GUILayout.Space(2);
-            GUILayout.Box("Operational Facilities", BoxNoBorder);
-
-
-            if (FlightGlobals.ActiveVessel.Landed)
-            {
-                if (GUILayout.Button("Show/Hide", GUILayout.Height(23)))
-                {
-                    if (bShowFacilities)
-                    {
-                        bShowFacilities = false;
-                    }
-                    else
-                    {
-                        CacheFacilities();
-                        bShowFacilities = true;
-                    }
-                }
-                if (bShowFacilities && allFacilities.Count == 0)
-                {
-                    GUILayout.Label("No facilities within 5000m", LabelInfo);
-                }
-
-
-                if (bShowFacilities && allFacilities.Count > 0)
-                {
-                    scrollPos = GUILayout.BeginScrollView(scrollPos);
-                    {
-                        for (int i = 0; i < allFacilities.Count; i++)
-                        {
-
-                            GUILayout.BeginHorizontal();
-                            {
-                                bIsOpen = allFacilities[i].myFacilities[0].isOpen;
-
-                                if (!bIsOpen)
-                                {
-                                    iFundsOpen2 = allFacilities[i].myFacilities[0].OpenCost;
-                                    if (iFundsOpen2 == 0)
-                                    {
-                                        bIsOpen = true;
-                                    }
-                                }
-
-                                if (GUILayout.Button(allFacilities[i].model.title, GUILayout.Height(23)))
-                                {
-                                    selectedObject = allFacilities[i];
-                                    KerbalKonstructs.SelectInstance(allFacilities[i], false);
-                                    FacilityManager.selectedInstance = allFacilities[i];
-                                    FacilityManager.instance.Open();
-                                }
-
-                                if (bIsOpen)
-                                {
-                                    GUILayout.Label(tIconOpen, GUILayout.Height(23), GUILayout.Width(23));
-                                }
-
-                                if (!bIsOpen)
-                                {
-                                    GUILayout.Label(tIconClosed, GUILayout.Height(23), GUILayout.Width(23));
-                                }
-                            }
-                            GUILayout.EndHorizontal();
-
-                        }
-                    }
-                    GUILayout.EndScrollView();
-                }
-                else
-                {
-                    GUILayout.Label("Click the button above to display a list of nearby operational facilities.", LabelInfo);
-                }
-            }
-            else
-            {
-                GUILayout.Label("Nearby facilities can only be shown when landed.", LabelInfo);
-                bShowFacilities = false;
-            }
-
-            GUILayout.FlexibleSpace();
-            GUILayout.Space(2);
-            GUILayout.Box(tHorizontalSep, BoxNoBorder, GUILayout.Height(4));
-            GUILayout.Space(2);
-            GUILayout.Box("Other Features", BoxNoBorder);
-            if (GUILayout.Button("Start Air Racing!", GUILayout.Height(23)))
-            {
-                AirRacing.instance.Open();
-                AirRacing.runningRace = true;
-                NavGuidanceSystem.instance.Close();
-                FacilityManager.instance.Close();
-            }
-            if (GUILayout.Button("Basic Orbital Data", GUILayout.Height(23)))
-            {
-                AirRacing.instance.Open();
-                AirRacing.runningRace = false;
-                AirRacing.basicorbitalhud = true;
-                NavGuidanceSystem.instance.Close();
-                FacilityManager.instance.Close();
-            }
-            GUILayout.Space(5);
-
-            GUILayout.Box(tHorizontalSep, BoxNoBorder, GUILayout.Height(4));
-            GUILayout.Space(2);
-
-            GUI.DragWindow(new Rect(0, 0, 10000, 10000));
         }
+
+
+        /// <param name="race">a race; else the orbital data, which are shown by the same window</param>
+        private static void OpenAirRacing(bool race)
+        {
+            AirRacing.instance.Open();
+            AirRacing.runningRace = race;
+            if (!race)
+            {
+                AirRacing.basicorbitalhud = true;
+            }
+            NavGuidanceSystem.instance.Close();
+            FacilityManager.instance.Close();
+        }
+
+
+        private void NearestBase()
+        {
+            string distance = (nearestRange < 10000f) ? nearestRange.ToString("#0") + " m" : (nearestRange / 1000f).ToString("#0.0") + " km";
+            GUILayout.Label(string.IsNullOrEmpty(nearestName) ? "No base found" : "Nearest base: " + nearestName + ", " + distance, LabelInfo);
+
+            // a closed base can be opened when the vessel is there, for half the price
+            if (!CareerUtils.isCareerGame || nearestSite == null || nearestSite.isOpen || nearestRange >= facilityRange)
+            {
+                return;
+            }
+            float cost = nearestSite.OpenCost / 2f;
+            if (GUILayout.Button("Open " + nearestName + " for " + cost + " funds", GUILayout.Height(23)))
+            {
+                if (cost > Funding.Instance.Funds)
+                {
+                    MiscUtils.HUDMessage("Insufficient funds to open this site!", 10, 0);
+                }
+                else
+                {
+                    LaunchSiteManager.OpenLaunchSite(nearestSite);
+                    Funding.Instance.AddFunds(-cost, TransactionReasons.Cheating);
+                    MiscUtils.HUDMessage(nearestName + " opened", 10, 2);
+                }
+            }
+        }
+
+
+        private void Facilities()
+        {
+            if (allFacilities.Count == 0)
+            {
+                GUILayout.Label("No facilities within " + (facilityRange / 1000f).ToString("0") + " km", LabelInfo);
+                return;
+            }
+
+            GUILayout.Label("Facilities:", LabelInfo);
+            bool scrolls = allFacilities.Count > maxShownFacilities;
+            if (scrolls)
+            {
+                scrollPos = GUILayout.BeginScrollView(scrollPos, GUILayout.Height(maxShownFacilities * facilityHeight));
+            }
+            foreach (StaticInstance facility in allFacilities)
+            {
+                GUILayout.BeginHorizontal();
+                {
+                    if (GUILayout.Button(facility.model.title, GUILayout.Height(23)))
+                    {
+                        KerbalKonstructs.SelectInstance(facility, false);
+                        FacilityManager.selectedInstance = facility;
+                        FacilityManager.instance.Open();
+                    }
+                    bool isOpen = facility.hasFacilities && (facility.myFacilities[0].isOpen || facility.myFacilities[0].OpenCost == 0f);
+                    GUILayout.Label(isOpen ? tIconOpen : tIconClosed, GUILayout.Height(23), GUILayout.Width(23));
+                }
+                GUILayout.EndHorizontal();
+            }
+            if (scrolls)
+            {
+                GUILayout.EndScrollView();
+            }
+        }
+
 
         private void InitializeLayout()
         {
+            KKWindow = new GUIStyle(GUI.skin.window)
+            {
+                padding = new RectOffset(3, 3, 5, 5)
+            };
 
             BoxNoBorder = new GUIStyle(GUI.skin.box);
             BoxNoBorder.normal.background = null;
@@ -449,7 +317,7 @@ namespace KerbalKonstructs.UI
 
 
         /// <summary>
-        /// Caches the facilities on button open
+        /// The facilities near the vessel
         /// </summary>
         private void CacheFacilities()
         {
@@ -473,8 +341,8 @@ namespace KerbalKonstructs.UI
                 {
                     continue;
                 }
-                // Facility is more than 5000m away
-                if (Vector3.Distance(FlightGlobals.ActiveVessel.GetTransform().position, allStatics[i].position) > 5000f)
+                // Facility is more than too far away
+                if (Vector3.Distance(FlightGlobals.ActiveVessel.GetTransform().position, allStatics[i].position) > facilityRange)
                 {
                     continue;
                 }
