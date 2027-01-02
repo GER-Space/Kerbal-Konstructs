@@ -15,9 +15,11 @@ namespace KerbalKonstructs.Core
         private const float touchdownPart = 0.15f;
         private const float minTouchdown = 30f;
         private const float maxTouchdown = 300f;
-        // the parts of the model that are the runway: on its center line, at least this wide, not far above or below the spawn point
+        // the parts of the model that are the runway: on its center line, at least this wide, not far above or below the
+        // spawn point (that one often floats some meters above the runway)
         private const float minPartWidth = 8f;
-        private const float maxPartHeight = 3f;
+        private const float maxAboveSpawn = 3f;
+        private const float maxBelowSpawn = 30f;
         private const float minUsableLength = 50f;
 
         private static readonly Dictionary<KKLaunchSite, RunwayGeometry> cache = new Dictionary<KKLaunchSite, RunwayGeometry>();
@@ -146,65 +148,121 @@ namespace KerbalKonstructs.Core
             localForward = root.InverseTransformDirection(spawn.forward);
             localUp = root.InverseTransformDirection(spawn.up);
 
-            // (a static's grass is a part of its model too, often far larger than the runway)
-            HasBothEnds = Measure(model, spawn, false, out nearEnd, out farEnd) || Measure(model, spawn, true, out nearEnd, out farEnd);
-            if (!HasBothEnds)
+            HasBothEnds = Measure(model, spawn, Parts.Runway, out nearEnd, out farEnd, out float surface)
+                || Measure(model, spawn, Parts.RunwayAndGrass, out nearEnd, out farEnd, out surface)
+                || Measure(model, spawn, Parts.All, out nearEnd, out farEnd, out surface);
+            if (HasBothEnds)
+            {
+                localSpawn += localUp * surface;
+            }
+            else
             {
                 nearEnd = 0f;
                 farEnd = 0f;
             }
             Log.Normal("Runway " + site.LaunchSiteName + ": " + (HasBothEnds
-                ? Length.ToString("F0") + " m long, the spawn point is " + (-nearEnd).ToString("F0") + " m from its beginning"
+                ? Length.ToString("F0") + " m long, the spawn point is " + (-nearEnd).ToString("F0") + " m from its beginning and " + (-surface).ToString("F1") + " m above it"
                 : "its length is unknown, it can only be landed on from its spawn point"));
+            if (Log.LogDebugMessages)
+            {
+                LogParts(model, spawn);
+            }
+        }
+
+
+        private enum Parts
+        {
+            /// <summary>What lies on the center line at about the spawn point's height, without grass (a static's grass is a part of its model too, often far larger than the runway)</summary>
+            Runway,
+            RunwayAndGrass,
+            /// <summary>The whole model</summary>
+            All
         }
 
 
         /// <summary>
-        /// The distances from the spawn point to the model's ends, along the spawn point's direction
+        /// The distances from the spawn point to the model's ends, along the spawn point's direction, and the height of
+        /// the runway's surface there (the spawn point can float above it)
         /// </summary>
-        private static bool Measure(Transform model, Transform spawn, bool withGrass, out float near, out float far)
+        private static bool Measure(Transform model, Transform spawn, Parts parts, out float near, out float far, out float surface)
         {
-            near = float.MaxValue;
-            far = float.MinValue;
-            Vector3 origin = spawn.position;
-            Vector3 forward = spawn.forward;
-            Vector3 up = spawn.up;
-            Vector3 right = spawn.right;
-
-            foreach (MeshFilter filter in model.GetComponentsInChildren<MeshFilter>(true))
+            near = 0f;
+            far = 0f;
+            surface = 0f;
+            float longest = 0f;
+            foreach (Transform part in model.GetComponentsInChildren<Transform>(true))
             {
-                if (filter.sharedMesh == null || !IsShown(filter.transform, model) || (!withGrass && IsGrass(filter)))
+                Mesh shape = ShapeOf(part);
+                if (shape == null || !IsShown(part, model) || (parts == Parts.Runway && IsGrass(part)))
                 {
                     continue;
                 }
-                Bounds bounds = filter.sharedMesh.bounds;
-                float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue, maxY = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
-                for (int i = 0; i < 8; i++)
+                Extent(part, shape.bounds, spawn, out Vector3 min, out Vector3 max);
+                bool onCenterLine = min.x < 1f && max.x > -1f && max.x - min.x >= minPartWidth;
+                bool atGround = min.y < maxAboveSpawn && max.y > -maxBelowSpawn;
+                if (parts != Parts.All && !(onCenterLine && atGround))
                 {
-                    Vector3 corner = bounds.center + Vector3.Scale(bounds.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
-                    Vector3 offset = filter.transform.TransformPoint(corner) - origin;
-                    float x = Vector3.Dot(offset, right);
-                    float y = Vector3.Dot(offset, up);
-                    float z = Vector3.Dot(offset, forward);
-                    minX = Mathf.Min(minX, x);
-                    maxX = Mathf.Max(maxX, x);
-                    minY = Mathf.Min(minY, y);
-                    maxY = Mathf.Max(maxY, y);
-                    minZ = Mathf.Min(minZ, z);
-                    maxZ = Mathf.Max(maxZ, z);
+                    continue;
                 }
-                bool onCenterLine = minX < 1f && maxX > -1f && maxX - minX >= minPartWidth;
-                bool atGround = minY < maxPartHeight && maxY > -maxPartHeight;
-                if (onCenterLine && atGround)
+                near = Mathf.Min(near, min.z);
+                far = Mathf.Max(far, max.z);
+                if (onCenterLine && max.z - min.z > longest)
                 {
-                    near = Mathf.Min(near, minZ);
-                    far = Mathf.Max(far, maxZ);
+                    longest = max.z - min.z;
+                    surface = Mathf.Clamp(max.y, -maxBelowSpawn, 0f);
                 }
             }
-            // the spawn point stands on the runway
-            near = Mathf.Min(near, 0f);
-            far = Mathf.Max(far, 0f);
             return far - near >= minUsableLength;
+        }
+
+
+        private static Mesh ShapeOf(Transform part)
+        {
+            MeshFilter filter = part.GetComponent<MeshFilter>();
+            if (filter != null && filter.sharedMesh != null)
+            {
+                return filter.sharedMesh;
+            }
+            MeshCollider collider = part.GetComponent<MeshCollider>();
+            return (collider != null && !collider.isTrigger) ? collider.sharedMesh : null;
+        }
+
+
+        /// <summary>
+        /// The box around a part, seen from the spawn point: right of it, above it and in front of it (m)
+        /// </summary>
+        private static void Extent(Transform part, Bounds bounds, Transform spawn, out Vector3 min, out Vector3 max)
+        {
+            min = Vector3.one * float.MaxValue;
+            max = Vector3.one * float.MinValue;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = bounds.center + Vector3.Scale(bounds.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
+                Vector3 offset = part.TransformPoint(corner) - spawn.position;
+                Vector3 place = new Vector3(Vector3.Dot(offset, spawn.right), Vector3.Dot(offset, spawn.up), Vector3.Dot(offset, spawn.forward));
+                min = Vector3.Min(min, place);
+                max = Vector3.Max(max, place);
+            }
+        }
+
+
+        /// <summary>
+        /// The model's parts in the log, to see why a runway isn't measured right
+        /// </summary>
+        private static void LogParts(Transform model, Transform spawn)
+        {
+            int count = 0;
+            foreach (Transform part in model.GetComponentsInChildren<Transform>(true))
+            {
+                Mesh shape = ShapeOf(part);
+                if (shape == null || ++count > 40)
+                {
+                    continue;
+                }
+                Extent(part, shape.bounds, spawn, out Vector3 min, out Vector3 max);
+                Log.Normal("  " + part.name + (IsShown(part, model) ? "" : " (off)") + (IsGrass(part) ? " (grass)" : "") + ": from " + min.ToString("F1") + " to " + max.ToString("F1"));
+            }
+            Log.Normal("  (" + count + " parts; right of, above and in front of the spawn point, in m)");
         }
 
 
@@ -222,9 +280,9 @@ namespace KerbalKonstructs.Core
         }
 
 
-        private static bool IsGrass(MeshFilter filter)
+        private static bool IsGrass(Transform part)
         {
-            MeshRenderer renderer = filter.GetComponent<MeshRenderer>();
+            MeshRenderer renderer = part.GetComponent<MeshRenderer>();
             Material material = (renderer != null) ? renderer.sharedMaterial : null;
             string shader = (material != null && material.shader != null) ? material.shader.name : string.Empty;
             return shader == "KSP/Scenery/Diffuse Ground KSC" || shader == "KK/Ground_Multi_NoUV" || shader == "KK/Terrain";
