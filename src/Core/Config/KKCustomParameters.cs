@@ -78,13 +78,35 @@ namespace KerbalKonstructs.Core
         [GameParameters.CustomFloatParameterUI("The master volume for KK sound objects", toolTip = "Set here to adjust the loudness of the AudioPlayer objects.", minValue = 0, maxValue = 1, asPercentage = true, stepCount = 100, autoPersistance = true)]
         public float soundMasterVolume = 1f;
         [GameParameters.CustomParameterUI("Focus last LaunchSite", toolTip = "Switch the SpaceCenter view to the Last LaunchSite used", autoPersistance = true)]
-        public bool focusLastLaunchSite = false;
+        public bool focusLastLaunchSite = true;
         [GameParameters.CustomParameterUI("Focus launch sites on other planets", toolTip = "With \"Focus last LaunchSite\": when the last launch site is on another planet or moon,\n" +
-                                            "the Space Center scene opens there (experimental)", autoPersistance = true)]
+                                            "the Space Center scene opens there", autoPersistance = true)]
         public bool focusOffworldLaunchSites = true;
 
         public override bool Interactible(MemberInfo member, GameParameters parameters)
         {
+            if (member.Name == "focusOffworldLaunchSites")
+            {
+                if (focusLastLaunchSite)
+                {
+                    return true;
+                }
+                else
+                {
+                    return false;
+                }
+            }
+            if (member.Name == "dontRemoveStockCommNet") //This Field must always be Interactible.
+            {
+                if (enableCommNet)
+                {
+                    return true;
+                }
+                else
+                {
+                    return false;
+                }
+            }
             if (member.Name == "enableRT") //This Field must always be Interactible.
             {
                 if (RemoteTechAddon.isInstalled)
@@ -212,12 +234,18 @@ namespace KerbalKonstructs.Core
         [GameParameters.CustomParameterUI("Show hidden bases", toolTip = "Discover every hidden base without traveling there", autoPersistance = true, gameMode = GameParameters.GameMode.ANY)]
         public bool discoverAllBases = false;
 
-        [GameParameters.CustomParameterUI("Leave Stock CommNet", toolTip = "Do not remove the overpowered Stock CommNet Stations around Kerbin", autoPersistance = true, gameMode = GameParameters.GameMode.ANY)]
+        [GameParameters.CustomParameterUI("Don't remove stock CommNet", toolTip = "Do not remove the overpowered Stock CommNet Stations around Kerbin", autoPersistance = true, gameMode = GameParameters.GameMode.ANY)]
         public bool dontRemoveStockCommNet = true;
 
 
-
-
+        public override bool Interactible(MemberInfo member, GameParameters parameters)
+        {
+            if (member.Name == "dontRemoveStockCommNet")
+            {
+                return parameters.CustomParams<KKCustomParameters0>().enableCommNet;
+            }
+            return true;
+        }
 
     }
 
