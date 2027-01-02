@@ -13,17 +13,20 @@ namespace KerbalKonstructs.Modules
     /// In the tracking station the map icon toolbar's buttons sit in KSP's own filter bar at the top instead of in their own
     /// window: while KK's "Launch Sites" tab is open (TrackingStationSiteList) they take the place of KSP's filter buttons,
     /// with the other tabs KSP's buttons are there. Each button is a copy of a KSP filter button (TrackingStationObjectButton)
-    /// with its frame and a dark yellow inside, so it's clear the buttons belong to KK. The icon is white when the kind of
-    /// site is shown and dark when hidden. The last button opens the slider for the opacity of icons behind a planet.
+    /// with KK's icon, and looks like KSP's own: the icon is white when the kind of site is shown and dark when hidden.
+    /// The last button opens the slider for the opacity of icons behind a planet.
     /// </summary>
     internal class TrackingStationMapIconBar : MonoBehaviour
     {
         private static TrackingStationMapIconBar instance;
 
         private static readonly Color onColor = Color.white;
-        private static readonly Color offColor = new Color(0.28f, 0.28f, 0.24f, 1f);
-        // #9B9B4A, the same whether the button is on or off
-        private static readonly Color backgroundColor = new Color32(0x9B, 0x9B, 0x4A, 0xFF);
+        private static readonly Color offColor = new Color(0.16f, 0.17f, 0.2f, 1f);
+        // the background of KSP's buttons, the same for on and off: one color in the upper half, then a step to a darker
+        // one that gets darker to the bottom
+        private static readonly Color backgroundTop = new Color32(95, 112, 120, 255);
+        private static readonly Color backgroundMiddle = new Color32(74, 91, 99, 255);
+        private static readonly Color backgroundBottom = new Color32(45, 62, 70, 255);
         // part of the button's width and height taken by the icon, like KSP's own icons
         private const float iconScale = 0.52f;
         // the inside of the frame in KSP's button picture, as parts of the button's width and height
@@ -277,8 +280,8 @@ namespace KerbalKonstructs.Modules
                 Destroy(copy);
                 return;
             }
-            // KSP's button picture carries its frame and KSP's icon: the frame stays, the inside gets a dark yellow
-            // background with KK's icon on top
+            // KSP's button picture carries its frame and KSP's icon: the frame stays, the inside is covered with
+            // the same background without an icon, and KK's icon on top
             button.spriteTrue = button.spriteFalse;
             button.image.sprite = button.spriteFalse;
 
@@ -291,8 +294,6 @@ namespace KerbalKonstructs.Modules
             insideRect.offsetMax = Vector2.zero;
             Image inside = insideObject.AddComponent<Image>();
             inside.sprite = BackgroundSprite();
-            inside.type = Image.Type.Sliced;
-            inside.color = backgroundColor;
             inside.raycastTarget = false;
 
             GameObject iconObject = new GameObject("KK_Icon", typeof(RectTransform));
@@ -358,7 +359,7 @@ namespace KerbalKonstructs.Modules
 
 
         /// <summary>
-        /// White rounded square with a slightly darker rim, tinted yellow by the image color; 9-sliced so it fits any button size
+        /// The background of KSP's buttons without an icon (KSP's pictures all have one)
         /// </summary>
         private static Sprite BackgroundSprite()
         {
@@ -366,32 +367,19 @@ namespace KerbalKonstructs.Modules
             {
                 return backgroundSprite;
             }
-            const int size = 32;
-            const float radius = 3f;
-            Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            const int height = 64;
+            Texture2D texture = new Texture2D(1, height, TextureFormat.RGBA32, false);
             texture.wrapMode = TextureWrapMode.Clamp;
             texture.filterMode = FilterMode.Bilinear;
-            Color[] pixels = new Color[size * size];
-            for (int y = 0; y < size; y++)
+            for (int y = 0; y < height; y++)
             {
-                for (int x = 0; x < size; x++)
-                {
-                    // signed distance to the rounded square's edge (negative inside)
-                    float qx = Mathf.Abs(x + 0.5f - size / 2f) - (size / 2f - radius);
-                    float qy = Mathf.Abs(y + 0.5f - size / 2f) - (size / 2f - radius);
-                    float distance = Mathf.Sqrt(Mathf.Max(qx, 0f) * Mathf.Max(qx, 0f) + Mathf.Max(qy, 0f) * Mathf.Max(qy, 0f))
-                        + Mathf.Min(Mathf.Max(qx, qy), 0f) - radius;
-                    float alpha = Mathf.Clamp01(0.5f - distance);
-                    // a slightly darker rim; the inside shows the image color as it is
-                    float edge = -distance;
-                    float shade = edge < 1.5f ? 0.8f : 1f;
-                    pixels[y * size + x] = new Color(shade, shade, shade, alpha);
-                }
+                // from the top (0) to the bottom (1), a texture starts at the bottom
+                float down = 1f - (y + 0.5f) / height;
+                Color color = (down < 0.5f) ? backgroundTop : Color.Lerp(backgroundMiddle, backgroundBottom, (down - 0.5f) / 0.43f);
+                texture.SetPixel(0, y, color);
             }
-            texture.SetPixels(pixels);
             texture.Apply(false, true);
-            Vector4 border = new Vector4(radius + 2f, radius + 2f, radius + 2f, radius + 2f);
-            backgroundSprite = Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, border);
+            backgroundSprite = Sprite.Create(texture, new Rect(0, 0, 1, height), new Vector2(0.5f, 0.5f));
             return backgroundSprite;
         }
 
