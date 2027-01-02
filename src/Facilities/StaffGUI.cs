@@ -203,6 +203,8 @@ namespace KerbalKonstructs.UI
                 float fHireFundCost = 5000;
                 float fFireRefund = 2500;
                 float fFireRepCost = 1;
+                // sandbox and science games have no funds and no reputation: staff is free there
+                bool hasFunds = Funding.Instance != null;
 
                 bIsOpen = myBarracks.isOpen;
 
@@ -266,15 +268,16 @@ namespace KerbalKonstructs.UI
                             }
                             else
                             {
-                                double currentfunds = Funding.Instance.Funds;
-
-                                if (fHireFundCost > currentfunds)
+                                if (hasFunds && fHireFundCost > Funding.Instance.Funds)
                                     MiscUtils.HUDMessage("Insufficient funds to hire staff!", 10,
                                         3);
                                 else
                                 {
                                     myBarracks.StaffCurrent = fStaff + 1;
-                                    Funding.Instance.AddFunds(-fHireFundCost, TransactionReasons.Cheating);
+                                    if (hasFunds)
+                                    {
+                                        Funding.Instance.AddFunds(-fHireFundCost, TransactionReasons.Cheating);
+                                    }
                                     myBarracks.ProductionRateCurrent = myBarracks.ProductionRateCurrent + 1f;
                                 }
                             }
@@ -296,8 +299,14 @@ namespace KerbalKonstructs.UI
                                 {
                                     myBarracks.StaffCurrent = fStaff - 1;
                                     myBarracks.ProductionRateCurrent = myBarracks.ProductionRateCurrent - 1f;
-                                    Funding.Instance.AddFunds(fFireRefund, TransactionReasons.Cheating);
-                                    Reputation.Instance.AddReputation(-fFireRepCost, TransactionReasons.Cheating);
+                                    if (hasFunds)
+                                    {
+                                        Funding.Instance.AddFunds(fFireRefund, TransactionReasons.Cheating);
+                                    }
+                                    if (Reputation.Instance != null)
+                                    {
+                                        Reputation.Instance.AddReputation(-fFireRepCost, TransactionReasons.Cheating);
+                                    }
                                 }
                             }
                         }
@@ -311,10 +320,10 @@ namespace KerbalKonstructs.UI
 
                     GUILayout.Space(2);
 
-                    if (fStaff < fMaxStaff)
+                    if (hasFunds && fStaff < fMaxStaff)
                         GUILayout.Box(sHireTip, BoxInfo, GUILayout.Height(16));
 
-                    if (fStaff > 1)
+                    if (hasFunds && fStaff > 1)
                         GUILayout.Box(sFireTip, BoxInfo, GUILayout.Height(16));
                 }
                 else

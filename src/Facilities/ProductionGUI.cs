@@ -201,22 +201,28 @@ namespace KerbalKonstructs.UI
                 GUILayout.EndHorizontal();
                 if (facilityType == "Research")
                 {
+                    // (a sandbox game has no science)
+                    GUI.enabled = ResearchAndDevelopment.Instance != null;
                     if (GUILayout.Button("Transfer Science to KSC R&D", ButtonSmallText, GUILayout.Height(20)))
                     {
                         ResearchAndDevelopment.Instance.AddScience(currentProduced, TransactionReasons.Cheating);
                         myResearch.ScienceOCurrent = 0f;
                         myResearch.LastCheck = currentTime;
                     }
+                    GUI.enabled = true;
 
                 }
                 if (facilityType == "Business")
                 {
+                    // (only a career game has funds)
+                    GUI.enabled = Funding.Instance != null;
                     if (GUILayout.Button("Transfer Funds to KSC Account", ButtonSmallText, GUILayout.Height(20)))
                     {
                         Funding.Instance.AddFunds(currentProduced, TransactionReasons.Cheating);
                         myBusiness.FundsOCurrent = 0f;
                         myBusiness.LastCheck = currentTime;
                     }
+                    GUI.enabled = true;
                 }
 
                 GUILayout.Space(5);
