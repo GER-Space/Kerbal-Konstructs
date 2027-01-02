@@ -152,6 +152,20 @@ namespace KerbalKonstructs
 
         internal static void CheckForExistingMaterial(Renderer renderer)
         {
+            // the ground meshes (GrassColor2 / KKTerrain: terrain shader, blend mask, terrain samples) are set up per
+            // static: sharing one material between statics gave every ground the blend mask and terrain colors of
+            // the one that set them last
+            if (renderer.sharedMaterial != null && renderer.sharedMaterial.HasProperty("_BlendMaskTexture"))
+            {
+                return;
+            }
+            foreach (GrassColor2 grass in renderer.GetComponentsInParent<GrassColor2>(true))
+            {
+                if (grass.GrassRenderers.Contains(renderer) || renderer.name == grass.GrassMeshName)
+                {
+                    return;
+                }
+            }
 
             if (renderer.material.mainTexture == null)
             {

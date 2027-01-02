@@ -17,10 +17,10 @@ namespace KerbalKonstructs.UI
 
         public static Vector2 scrollPos;
 
-        public static Texture tKerbal = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/billeted", false);
+        // KSP's own pictures of kerbals, as in its crew lists
+        public static Texture tKerbal = AssetBase.GetTexture("kerbalicon_recruit");
+        private static readonly Texture tKerbalFemale = AssetBase.GetTexture("kerbalicon_recruit_female");
         public static Texture tNoKerbal = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/unbilleted", false);
-        public static Texture tXPGained = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/xpgained", false);
-        public static Texture tXPUngained = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/xpungained", false);
 
         public static Boolean bIsOpen = false;
         public static float iFundsOpen2 = 0f;
@@ -116,6 +116,26 @@ namespace KerbalKonstructs.UI
             foundBarracks.ProductionRateCurrent++;
         }
 
+        /// <summary>
+        /// A place in the staff list, with the picture in full height. KSP's kerbal pictures have empty space left and
+        /// right of the kerbal: only their middle is shown.
+        /// </summary>
+        private static void DrawPlace(Texture picture)
+        {
+            const float width = 26f;
+            const float height = 50f;
+            Rect place = GUILayoutUtility.GetRect(width, height, GUILayout.Width(width), GUILayout.Height(height));
+            GUILayout.Space(3);
+            GUI.Box(place, GUIContent.none);
+            if (picture == null)
+            {
+                return;
+            }
+            float shownPart = Mathf.Min(1f, (width / height) * picture.height / picture.width);
+            GUI.DrawTextureWithTexCoords(place, picture, new Rect((1f - shownPart) / 2f, 0f, shownPart, 1f), true);
+        }
+
+
         public static void StaffingInterface(StaticInstance selectedFacility)
         {
             Barracks myBarracks = selectedFacility.myFacilities[0] as Barracks;
@@ -198,21 +218,24 @@ namespace KerbalKonstructs.UI
                 float CountEmpty = fMaxStaff - fStaff;
                 float funassigned = myBarracks.ProductionRateCurrent;
 
-                scrollPos = GUILayout.BeginScrollView(scrollPos, GUILayout.Height(58));
+                scrollPos = GUILayout.BeginScrollView(scrollPos, GUILayout.Height(70));
                 {
                     GUILayout.BeginHorizontal();
                     {
                         while (CountCurrent > 0)
                         {
-                            GUILayout.Box(tKerbal, GUILayout.Width(23));
+                            bool isFemale = ((int)(fStaff - CountCurrent) % 2 == 1);
+                            DrawPlace(isFemale ? tKerbalFemale : tKerbal);
                             CountCurrent = CountCurrent - 1;
                         }
 
                         while (CountEmpty > 0)
                         {
-                            GUILayout.Box(tNoKerbal, GUILayout.Width(23));
+                            DrawPlace(tNoKerbal);
                             CountEmpty = CountEmpty - 1;
                         }
+
+                        GUILayout.FlexibleSpace();
                     }
                     GUILayout.EndHorizontal();
                 }
@@ -234,7 +257,7 @@ namespace KerbalKonstructs.UI
 
                     GUILayout.BeginHorizontal();
                     {
-                        if (GUILayout.Button("Hire", ButtonSmallText, GUILayout.Height(20)))
+                        if (CareerOnly.Button("Hire", ButtonSmallText, GUILayout.Height(20)))
                         {
                             if (fStaff == fMaxStaff)
                             {
@@ -257,7 +280,7 @@ namespace KerbalKonstructs.UI
                             }
 
                         }
-                        if (GUILayout.Button("Fire", ButtonSmallText, GUILayout.Height(20)))
+                        if (CareerOnly.Button("Fire", ButtonSmallText, GUILayout.Height(20)))
                         {
                             if (fStaff < 2)
                             {
@@ -288,17 +311,17 @@ namespace KerbalKonstructs.UI
 
                     GUILayout.Space(2);
 
-                    if (fStaff < fMaxStaff)
+                    if (CareerOnly.IsSupported && fStaff < fMaxStaff)
                         GUILayout.Box(sHireTip, BoxInfo, GUILayout.Height(16));
 
-                    if (fStaff > 1)
+                    if (CareerOnly.IsSupported && fStaff > 1)
                         GUILayout.Box(sFireTip, BoxInfo, GUILayout.Height(16));
                 }
                 else
                 {
                     GUILayout.BeginHorizontal();
                     {
-                        if (GUILayout.Button("Assign", ButtonSmallText, GUILayout.Height(20)))
+                        if (CareerOnly.Button("Assign", ButtonSmallText, GUILayout.Height(20)))
                         {
                             if (fStaff == fMaxStaff)
                             {
@@ -329,7 +352,7 @@ namespace KerbalKonstructs.UI
                             }
                         }
 
-                        if (GUILayout.Button("Unassign", ButtonSmallText, GUILayout.Height(20)))
+                        if (CareerOnly.Button("Unassign", ButtonSmallText, GUILayout.Height(20)))
                         {
                             if (fStaff < 2)
                             {

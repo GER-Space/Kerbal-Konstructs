@@ -61,7 +61,7 @@ namespace KerbalKonstructs.UI2
                 new DialogGUIHorizontalLayout(
                 new DialogGUIButton("Close", delegate { Close(); }, 80, 25, false),
                 new DialogGUIFlexibleSpace(),
-                new DialogGUIButton("Launch Vessel", delegate { Close(); LaunchVessel(); }, 120, 25, false)
+                new DialogGUIButton("Launch Vessel", LaunchVessel, delegate { return selectedVessel != null; }, 120, 25, false)
                 )) ;
         }
 
@@ -208,7 +208,7 @@ namespace KerbalKonstructs.UI2
                     new DialogGUIFlexibleSpace(),
                     new DialogGUILabel(delegate { return GetCurrentCrewExperience(protoKerbal); }, KKStyle.goldLabel),
                     new DialogGUIFlexibleSpace(),
-                    new DialogGUIButton(delegate { return protoKerbal.name; }, delegate { SeatKerbal(protoKerbal); }, delegate { return (selectedPart != null) && protoKerbal.rosterStatus == ProtoCrewMember.RosterStatus.Available; }, 140f, 25, false))
+                    new DialogGUIButton(delegate { return protoKerbal.name; }, delegate { SeatKerbal(protoKerbal); }, delegate { return (selectedPart != null) && !IsSeated(protoKerbal) && protoKerbal.rosterStatus == ProtoCrewMember.RosterStatus.Available; }, 140f, 25, false))
                 );
             }
 
@@ -225,7 +225,6 @@ namespace KerbalKonstructs.UI2
             foreach (ProtoCrewMember oldCrew in crewPart.protoModuleCrew.Where(x => x.seatIdx == seatNumber).ToArray())
             {
                 crewPart.protoModuleCrew.Remove(oldCrew);
-                oldCrew.rosterStatus = ProtoCrewMember.RosterStatus.Available;
                 oldCrew.seatIdx = -1;
                 crewPart.protoCrewNames.Remove(oldCrew.name);
                 selectedVessel.RemoveCrew(oldCrew);
@@ -233,12 +232,19 @@ namespace KerbalKonstructs.UI2
         }
 
 
+        private static bool IsSeated(ProtoCrewMember crewMember)
+        {
+            return selectedVessel != null && selectedVessel.GetVesselCrew().Contains(crewMember);
+        }
+
+
+        // The crew is only assigned when the vessel is launched (LaunchVessel): until then it isn't in the game, and KSP
+        // takes a kerbal that is assigned but in no vessel for lost
         internal static void SeatKerbal(ProtoCrewMember crewMember)
         {
             foreach (ProtoCrewMember oldCrew in selectedPart.protoModuleCrew.Where(x => x.seatIdx == selectedSeat).ToArray())
             {
                 selectedPart.protoModuleCrew.Remove(oldCrew);
-                oldCrew.rosterStatus = ProtoCrewMember.RosterStatus.Available;
                 oldCrew.seatIdx = -1;
                 selectedPart.protoCrewNames.Remove(oldCrew.name);
                 selectedVessel.RemoveCrew(oldCrew);
@@ -248,7 +254,6 @@ namespace KerbalKonstructs.UI2
             selectedPart.protoModuleCrew.Add(crewMember);
             selectedPart.protoCrewNames.Add(crewMember.name);
             selectedVessel.AddCrew(crewMember);
-            crewMember.rosterStatus = ProtoCrewMember.RosterStatus.Assigned;
         }
 
 
@@ -334,7 +339,8 @@ namespace KerbalKonstructs.UI2
 
 
         /// <summary>
-        /// Rollout the Vessel and store it in the placeHolder variable, then open the Crew assignment dialog
+        /// Shows the seats of a stored vessel for the crew assignment. The vessel stays in the hangar, and isn't in the
+        /// game before it is launched (LaunchVessel)
         /// </summary>
         /// <param name="storedVessel"></param>
         /// <param name="hangar"></param>
@@ -342,17 +348,7 @@ namespace KerbalKonstructs.UI2
         {
 
 
-            if (selectedVessel != null)
-            {
-                foreach (ProtoCrewMember crew in selectedVessel.GetVesselCrew())
-                {
-                    // unseat all crew
-                    crew.rosterStatus = ProtoCrewMember.RosterStatus.Available;
-                    crew.seatIdx = -1;
-                }
-            }
-
-            selectedVessel = null;
+            ClearSelection();
 
             if (!hangar.storedVessels.Contains(storedVessel))
             {
@@ -360,30 +356,48 @@ namespace KerbalKonstructs.UI2
                 return;
             }
 
-            selectedHangar = hangar;
-            selectedStoredVessel = storedVessel;
-
-
             ProtoVessel protoVessel = new ProtoVessel(storedVessel.vesselNode, HighLogic.CurrentGame);
-            protoVessel.Load(HighLogic.CurrentGame.flightState);
 
-            selectedVessel = protoVessel;
-
-
-            if (selectedVessel == null)
+            // KSP doesn't load a vessel with unknown parts: it would be gone from the hangar and not in the game
+            string[] missingParts = protoVessel.protoPartSnapshots.Where(part => part.partPrefab == null).Select(part => part.partName).Distinct().ToArray();
+            if (missingParts.Length > 0)
             {
-                Log.UserError("Could not receive vessel from storage.");
+                string message = storedVessel.vesselName + " can't be launched and stays in the hangar. Missing parts: " + string.Join(", ", missingParts);
+                Log.UserWarning(message);
+                MiscUtils.HUDMessage(message, 10, 2);
                 return;
             }
 
+            selectedHangar = hangar;
+            selectedStoredVessel = storedVessel;
+            selectedVessel = protoVessel;
+
             Reload();
-
-           }
-
+        }
 
 
+        /// <summary>
+        /// No vessel is selected any more; its crew is free again
+        /// </summary>
+        private static void ClearSelection()
+        {
+            if (selectedVessel != null)
+            {
+                foreach (ProtoCrewMember crew in selectedVessel.GetVesselCrew())
+                {
+                    crew.seatIdx = -1;
+                }
+            }
+            selectedVessel = null;
+            selectedHangar = null;
+            selectedPart = null;
+            selectedSeat = -1;
+        }
 
 
+        /// <summary>
+        /// Takes the selected vessel out of its hangar into the game, and goes to it
+        /// </summary>
         internal static void LaunchVessel()
         {
 
@@ -396,10 +410,22 @@ namespace KerbalKonstructs.UI2
             ProtoVessel vesselToLaunch = selectedVessel;
             Log.Normal(selectedStoredVessel.vesselName);
 
+            vesselToLaunch.Load(HighLogic.CurrentGame.flightState);
+            if (vesselToLaunch.vesselRef == null)
+            {
+                Log.UserError("KSP could not load " + selectedStoredVessel.vesselName + ": it stays in the hangar");
+                Close();
+                return;
+            }
+            foreach (ProtoCrewMember crew in vesselToLaunch.GetVesselCrew())
+            {
+                crew.rosterStatus = ProtoCrewMember.RosterStatus.Assigned;
+            }
+
             selectedHangar.storedVessels.Remove(selectedStoredVessel);
+            // (launched: its crew stays seated)
             selectedVessel = null;
-            selectedHangar = null;
-            selectedPart = null;
+            Close();
 
             // remove the control lock. which was created by the KSC Manager window
             InputLockManager.RemoveControlLock("KK_KSC");
@@ -444,6 +470,8 @@ namespace KerbalKonstructs.UI2
                    new Vector2(0.5f, 0.5f), optionDialog,
                    false,
                    null, isModal);
+            // allow dragging the window up to the screen border
+            KKWindowDrag.Attach(dialog);
             if (!showTitle)
             {
                 dialog.gameObject.GetChild("Title").SetActive(false);
@@ -480,11 +508,19 @@ namespace KerbalKonstructs.UI2
             }
             dialog = null;
             optionDialog = null;
-            Open();
+            Show();
         }
 
 
         internal static void Open()
+        {
+            // a scene change closes the window without Close: nothing stays selected from before
+            ClearSelection();
+            Show();
+        }
+
+
+        private static void Show()
         {
             KKStyle.Init();
             //windowRect = new Rect(CreateBesidesMainwindow(), new Vector2(windowWidth, windowHeight));
@@ -513,6 +549,7 @@ namespace KerbalKonstructs.UI2
             dialog = null;
             optionDialog = null;
             useFromFlight = false;
+            ClearSelection();
         }
 
 

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+<!-- Kerbal Konstructs map icon: white, drawn in amber (open) or grey (closed) by the game -->
+<defs>
+  <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c8c8c8"/></linearGradient>
+  <filter id="halo" x="-10%" y="-10%" width="120%" height="120%">
+    <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="wide"/>
+    <feFlood flood-color="#1c1c1c" flood-opacity="0.9"/>
+    <feComposite in2="wide" operator="in" result="outline"/>
+    <feMerge><feMergeNode in="outline"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter>
+
+</defs>
+<g filter="url(#halo)"><g fill="url(#g)" stroke="#1c1c1c" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M50 8 L50 30" stroke-width="3.5" fill="none"/>
+  <path d="M38 30 L60 30 L60 44 L38 44 Z"/>
+  <path d="M26 44 L70 44 L70 58 L26 58 Z"/>
+  <path d="M6 58 L94 58 L82 76 L18 76 Z"/>
+  <path d="M4 84 Q15 74 27 84 Q39 94 50 84 Q61 74 73 84 Q85 94 96 84 L96 94 Q85 104 73 94 Q61 84 50 94 Q39 104 27 94 Q15 84 4 94 Z"/>
+</g></g>
+</svg>

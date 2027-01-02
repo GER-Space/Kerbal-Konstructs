@@ -160,102 +160,95 @@ namespace KerbalKonstructs.Core
         }
 
         /// <summary>
-        /// Creates a GroupCenter if needed
+        /// Finds the group of a static, or creates it. A new static (or one of an old config) has a position on the body, but
+        /// none in the group yet: it goes into the group with its name nearby (FindLocalGroup).
         /// </summary>
         /// <param name="instance"></param>
         internal static void CreateGroupCenterIfMissing(StaticInstance instance)
         {
-            if (!StaticDatabase.HasGroupCenter(instance.groupCenterName))
+            bool isUnplaced = instance.RelativePosition.Equals(Vector3.zero) && !instance.RadialPosition.Equals(Vector3.zero);
+            if (!isUnplaced && StaticDatabase.HasGroupCenter(instance.groupCenterName))
             {
-                if (instance.RadialPosition.Equals(Vector3.zero))
-                {
-                    Log.UserError("No Group Found and no position found to create a Group: " + instance.configPath);
-                    return;
-                }
-
-                Log.Normal("Creating a new Group Center: " + instance.groupCenterName);
-
-                GroupCenter center = new GroupCenter();
-                center.Group = instance.Group;
-                center.RadialPosition = instance.RadialPosition;
-                center.CelestialBody = instance.CelestialBody;
-                center.isInSavegame = instance.isInSavegame;
-                center.Spawn();
-                instance.Group = center.Group;
+                return;
             }
-            else
+            if (instance.RadialPosition.Equals(Vector3.zero))
             {
-                // we have a GroupCenter and a legacy Object we might regroup now
-                if ((instance.RelativePosition.Equals(Vector3.zero)) && (!instance.RadialPosition.Equals(Vector3.zero)))
-                {
-                    Vector3 groupPostion = StaticDatabase.GetGroupCenter(instance.groupCenterName).gameObject.transform.position;
-                    Vector3 instancePosition = instance.CelestialBody.GetWorldSurfacePosition(KKMath.GetLatitudeInDeg(instance.RadialPosition), KKMath.GetLongitudeInDeg(instance.RadialPosition), (instance.CelestialBody.pqsController.GetSurfaceHeight(instance.RadialPosition) - instance.CelestialBody.Radius));
-
-                    if (Vector3.Distance(groupPostion, instancePosition) > KerbalKonstructs.localGroupRange)
-                    {
-                        // Check if we have a similar named GC somewhere
-                        GroupCenter closestCenter = CheckForClosesCenter(instance);
-                        if (closestCenter != null)
-                        {
-                            instance.Group = closestCenter.Group;
-                        }
-                        else
-                        {
-                            Log.Normal("Creating a new local GroupCenter on: " + instance.CelestialBody.name + " for " + instance.Group);
-
-                            GroupCenter center = new GroupCenter();
-                            // we use index keys for new Group Names
-                            center.Group = instance.Group;
-                            center.RadialPosition = instance.RadialPosition;
-                            center.CelestialBody = instance.CelestialBody;
-                            center.isInSavegame = instance.isInSavegame;
-                            center.Spawn();
-                            instance.Group = center.Group;
-                            Log.Normal("New GroupCenter Created: " + instance.groupCenterName);
-                        }
-                    }
-                }
+                Log.UserError("No Group Found and no position found to create a Group: " + instance.configPath);
+                return;
             }
+
+            instance.Group = FindOrCreateLocalGroup(instance.CelestialBody, instance.Group, KKMath.GetLatitudeInDeg(instance.RadialPosition),
+                KKMath.GetLongitudeInDeg(instance.RadialPosition), instance.isInSavegame).Group;
         }
 
-        internal static GroupCenter CheckForClosesCenter(StaticInstance instance)
+
+        /// <summary>
+        /// The group with this name within localGroupRange of a position, or the closest one of the same name with a number
+        /// (Name_0, Name_1, ...); null if there is none. Only groups that are stored in the same place: save-game groups for
+        /// the statics and map decals of the save game, the others for those of config files.
+        /// </summary>
+        internal static GroupCenter FindLocalGroup(CelestialBody body, string name, double latitude, double longitude, bool inSavegame)
         {
-
-            GroupCenter closestCenter = null;
-
-            Vector3 groupPostion = StaticDatabase.GetGroupCenter(instance.groupCenterName).gameObject.transform.position;
-            Vector3 instancePosition = instance.CelestialBody.GetWorldSurfacePosition(KKMath.GetLatitudeInDeg(instance.RadialPosition), KKMath.GetLongitudeInDeg(instance.RadialPosition), (instance.CelestialBody.pqsController.GetSurfaceHeight(instance.RadialPosition) - instance.CelestialBody.Radius));
-            float distance = Vector3.Distance(groupPostion, instancePosition);
-            float oldDistance = KerbalKonstructs.localGroupRange * 2;
-
-
-            if (distance > KerbalKonstructs.localGroupRange)
+            GroupCenter closest = null;
+            double closestDistance = KerbalKonstructs.localGroupRange;
+            foreach (GroupCenter center in StaticDatabase.allGroupCenters)
             {
-                // Check if we have a similar named GC somewhere
-                int index = 0;
-                while (StaticDatabase.HasGroupCenter(instance.CelestialBody.name + "_" + instance.Group + "_" + index.ToString()))
+                if (center.CelestialBody != body || !IsNameOrNumbered(center.Group, name)
+                    || !(inSavegame ? center.CanHoldSavegameObjects : !center.isInSavegame))
                 {
-                    groupPostion = StaticDatabase.GetGroupCenter(instance.CelestialBody.name + "_" + instance.Group + "_" + index.ToString()).gameObject.transform.position;
-                    distance = Vector3.Distance(groupPostion, instancePosition);
-
-                    if (distance < KerbalKonstructs.localGroupRange)
-                    {
-                        if (closestCenter == null || distance < oldDistance)
-                        {
-                            oldDistance = distance;
-                            closestCenter = StaticDatabase.GetGroupCenter(instance.CelestialBody.name + "_" + instance.Group + "_" + index.ToString());
-                        }
-                    }
-                    index++;
+                    continue;
+                }
+                // (needs no terrain height, so it also works on gas giants)
+                double distance = KKMath.SurfaceDistance(body, latitude, longitude, center.RefLatitude, center.RefLongitude);
+                if (distance > KerbalKonstructs.localGroupRange)
+                {
+                    continue;
+                }
+                if (center.Group == name)
+                {
+                    return center;
+                }
+                if (closest == null || distance < closestDistance)
+                {
+                    closest = center;
+                    closestDistance = distance;
                 }
             }
-            else
+            return closest;
+        }
+
+
+        /// <summary>
+        /// The group for a new static or map decal at this position, see FindLocalGroup. A new one is created when there is
+        /// none; it gets a number when the name is taken.
+        /// </summary>
+        internal static GroupCenter FindOrCreateLocalGroup(CelestialBody body, string name, double latitude, double longitude, bool inSavegame)
+        {
+            GroupCenter center = FindLocalGroup(body, name, latitude, longitude, inSavegame);
+            if (center != null)
             {
-                closestCenter = StaticDatabase.GetGroupCenter(instance.groupCenterName);
+                if (inSavegame)
+                {
+                    center.MoveToSavegame();
+                }
+                return center;
             }
-            return closestCenter;
+
+            center = new GroupCenter();
+            center.Group = name;
+            center.RadialPosition = KKMath.GetRadiadFromLatLng(body, latitude, longitude);
+            center.CelestialBody = body;
+            center.isInSavegame = inSavegame;
+            center.Spawn();
+            Log.Normal("New GroupCenter Created: " + center.dbKey);
+            return center;
+        }
+
+
+        // Name, or Name_<number>
+        private static bool IsNameOrNumbered(string group, string name)
+        {
+            return group == name || (group.StartsWith(name + "_", System.StringComparison.Ordinal) && int.TryParse(group.Substring(name.Length + 1), out int _));
         }
     }
 }
-
-

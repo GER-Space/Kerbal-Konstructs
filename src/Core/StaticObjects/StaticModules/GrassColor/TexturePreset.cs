@@ -1,11 +1,6 @@
-﻿using KerbalKonstructs.UI;
-using KerbalKonstructs.UI2;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
-using UnityEngine;
-using UnityEngine.UI;
 
 namespace KerbalKonstructs.Core
 {
@@ -19,71 +14,78 @@ namespace KerbalKonstructs.Core
 
     class TexturePreset
     {
-        //internal string name = "unused";
         internal string texturePath = "";
         internal TextureUsage usage = TextureUsage.Unused;
     }
 
 
-    class TextureSelector
+    /// <summary>
+    /// The textures offered by the texture picker of the grass editors: the KK_TexturePreset config nodes,
+    /// the textures found on the stock KSC models (additionalTextures, filled by SquadStatics) and the textures
+    /// the models bring for their GrassColor2 / KKTerrain modules (so they can be picked again and used on other
+    /// statics).
+    /// (the window part of the old TextureSelector is now UI2.TexturePicker)
+    /// </summary>
+    static class TexturePresets
     {
-
-
-        internal static PopupDialog dialog;
-        internal static MultiOptionDialog optionDialog;
-        internal static List<DialogGUIBase> content;
-
-        internal static string windowName = "TexturePresets";
-        internal static string windowMessage = null;
-        internal static string windowTitle = "Texture Presets";
-
-        internal static Rect windowRect;
-
-        //internal static float windowWidth = Screen.width * 0.9f;
-        internal static float windowWidth = 350f;
-        internal static float windowHeight = 300f;
-
-        internal static bool showTitle = false;
-        internal static bool showKKTitle = true;
-        internal static bool isModal = false;
-
-
-        internal static bool placeToParent = false;
-        internal static bool checkForParent = true;
-
-        internal static Func<bool> parentWindow = EditorGUI.instance.IsOpen;
-
-
-
-
         private static bool isInitialized = false;
         private static List<TexturePreset> textureList = new List<TexturePreset>();
 
         internal static List<TexturePreset> additionalTextures = new List<TexturePreset>();
 
-        private static StaticInstance staticInstance = null;
-        private static GrassColor2 selectedMod = null;
+        // the presets' normal maps (KK_TexturePreset NormalMap: the one KSP uses with the texture), by texture path; read
+        // on their own (not with the picker list, which needs all models loaded)
+        private static Dictionary<string, string> normalMaps = null;
 
-        //internal static Callback<TexturePreset> callBack = null;
-        internal static string fieldName = "";
-        internal static TextureUsage textureFilter = TextureUsage.Texture;
+        /// <summary>
+        /// The normal map a texture preset names for the texture (e.g. BUILTIN:/normal_002_grass for
+        /// BUILTIN:/diffuse_003_grass), or null
+        /// </summary>
+        internal static string NormalMapOf(string texturePath)
+        {
+            if (string.IsNullOrEmpty(texturePath))
+            {
+                return null;
+            }
+            if (normalMaps == null)
+            {
+                normalMaps = new Dictionary<string, string>();
+                foreach (ConfigNode node in GameDatabase.Instance.GetConfigNodes("KK_TexturePreset"))
+                {
+                    string texture = node.GetValue("TextureFile");
+                    string normal = node.GetValue("NormalMap");
+                    if (!string.IsNullOrEmpty(texture) && !string.IsNullOrEmpty(normal))
+                    {
+                        normalMaps[texture] = normal;
+                    }
+                }
+            }
+            string normalMap;
+            return normalMaps.TryGetValue(texturePath, out normalMap) ? normalMap : null;
+        }
 
-        internal static string lastTexture = "";
+        // the texture fields of the GrassColor2 / KKTerrain modules in the model configs, and their picker list
+        private static readonly Dictionary<string, TextureUsage> moduleTextureFields = new Dictionary<string, TextureUsage>
+        {
+            { "DefaultNearGrassTexture", TextureUsage.Texture },
+            { "DefaultFarGrassTexture", TextureUsage.Texture },
+            { "DefaultTarmacTexture", TextureUsage.Texture },
+            { "DefaultThirdTexture", TextureUsage.Texture },
+            { "DefaultFourthTexture", TextureUsage.Texture },
+            { "DefaultBlendMaskTexture", TextureUsage.BlendMask },
+        };
 
 
         private static void Initialize()
         {
-
             if (isInitialized)
             {
                 return;
             }
             isInitialized = true;
-            textureList.Clear();
-            textureList = additionalTextures;
+            textureList = new List<TexturePreset>(additionalTextures);
             foreach (ConfigNode colorNode in GameDatabase.Instance.GetConfigNodes("KK_TexturePreset"))
             {
-
                 if (colorNode.HasValue("TextureFile") && colorNode.HasValue("Usage"))
                 {
                     TexturePreset preset = new TexturePreset();
@@ -93,207 +95,97 @@ namespace KerbalKonstructs.Core
                     {
                         preset.usage = TextureUsage.Unused;
                     }
-                    //Log.Normal("Adding Texture to List" + preset.texturePath + " : " + preset.usage.ToString());
 
-                    if (textureList.Where(x => x.texturePath == preset.texturePath).Where(x => x.usage == preset.usage).Count() > 0  )
-                    {
-                        continue;
-                    } 
-
-                    textureList.Add(preset);
-
+                    Add(preset.texturePath, preset.usage);
                 }
             }
+            AddModelTextures();
             textureList.Sort(delegate (TexturePreset first, TexturePreset second)
             {
                 return first.texturePath.CompareTo(second.texturePath);
             });
-
         }
 
 
-        private static void SetTexture(TexturePreset preset)
+        /// <summary>
+        /// Adds a texture to the picker list, once per usage
+        /// </summary>
+        private static void Add(string texturePath, TextureUsage usage)
         {
-            typeof(GrassColor2).GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic).SetValue(selectedMod, preset.texturePath);
-            selectedMod.ApplySettings();
-        }
-
-
-
-        internal static void CreateContent()
-        {
-            content.Add(new DialogGUIHorizontalLayout(
-                new DialogGUILabel("select a Texture", HighLogic.UISkin.label),
-                new DialogGUIFlexibleSpace()
-                ));
-
-
-            content.Add(VaiantList);
-            content.Add(new DialogGUIVerticalLayout(
-                new DialogGUILabel("NearGrassTexture", HighLogic.UISkin.label)
-
-
-                )); ;
-        }
-
-
-
-
-        internal static DialogGUIScrollList VaiantList
-        {
-            get
-            {
-                List<DialogGUIBase> list = new List<DialogGUIBase>();
-                list.Add(new DialogGUIContentSizer(ContentSizeFitter.FitMode.Unconstrained, ContentSizeFitter.FitMode.PreferredSize, true));
-                list.Add(new DialogGUIFlexibleSpace());
-
-                foreach (var textureSet in textureList.Where(set => set.usage == textureFilter))
-                {
-                    list.Add(new DialogGUIButton(textureSet.texturePath, delegate { SetTexture(textureSet); }, delegate { return (textureSet.texturePath != lastTexture); }, 250, 20.0f, true, KKStyle.whiteLabel));
-                }
-                list.Add(new DialogGUIButton("Cancel", null, 140.0f, 25f, true));
-                list.Add(new DialogGUIFlexibleSpace());
-                var layout = new DialogGUIVerticalLayout(10, 100, 4, new RectOffset(6, 24, 10, 10), TextAnchor.MiddleCenter, list.ToArray());
-                var scroll = new DialogGUIScrollList(new Vector2(300, 250), new Vector2(200, 25f * list.Count), false, true, layout);
-                return scroll;
-            }
-        }
-
-
-        internal static void KKTitle()
-        {
-            if (!showKKTitle)
+            if (string.IsNullOrEmpty(texturePath))
             {
                 return;
             }
-            content.Add(new DialogGUIHorizontalLayout(
-                new DialogGUILabel("-KK-", KKStyle.windowTitle),
-                new DialogGUIFlexibleSpace(),
-
-                new DialogGUILabel(windowTitle, KKStyle.windowTitle),
-                new DialogGUIFlexibleSpace(),
-                new DialogGUIButton("X", delegate { Close(); }, 21f, 21.0f, true, KKStyle.DeadButtonRed)
-
-                ));
-        }
-
-
-
-
-
-        internal static void CreateMultiOptionDialog()
-        {
-            windowRect = new Rect(UI2.WindowManager2.GetPosition(windowName), new Vector2(windowWidth, windowHeight));
-            optionDialog = new MultiOptionDialog(windowName, windowMessage, windowTitle, null, windowRect, content.ToArray());
-
-        }
-
-
-        internal static void CreatePopUp()
-        {
-            dialog = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f),
-                   new Vector2(0.5f, 0.5f), optionDialog,
-                   false,
-                   null, isModal);
-            if (!showTitle)
+            if (textureList.Any(x => x.texturePath == texturePath && x.usage == usage))
             {
-                dialog.gameObject.GetChild("Title").SetActive(false);
+                return;
             }
-            if (checkForParent)
-            {
-                dialog.dialogToDisplay.OnUpdate += CheckForParent;
-            }
-            if (placeToParent)
-            {
-                dialog.dialogToDisplay.OnUpdate += PlaceToParent;
-            }
-
-        }
-
-        internal static void PlaceToParent()
-        {
-
+            textureList.Add(new TexturePreset { texturePath = texturePath, usage = usage });
         }
 
 
-        internal static void CheckForParent()
+        /// <summary>
+        /// The textures the models set in their GrassColor2 / KKTerrain modules (e.g. their own tarmac texture) and the
+        /// blend masks of their variants.
+        /// Paths that aren't in the GameDatabase or (BUILTIN:/) among KSP's loaded textures are left out, with a warning
+        /// naming the model (e.g. a typo like ksp_ for ksc_ in another mod's model config).
+        /// </summary>
+        private static void AddModelTextures()
         {
-            if (checkForParent)
+            foreach (StaticModel model in StaticDatabase.allStaticModels)
             {
-                if (parentWindow != null && !parentWindow.Invoke())
+                if (model.modules == null)
                 {
-                    Close();
+                    continue;
                 }
-                if (staticInstance != EditorGUI.selectedInstance)
+                foreach (StaticModule module in model.modules)
                 {
-                    Close();
+                    // the module descriptions are created with new (not by Unity): == null would be true for them
+                    if (ReferenceEquals(module, null) || (module.moduleClassname != "GrassColor2" && module.moduleClassname != "KKTerrain"))
+                    {
+                        continue;
+                    }
+                    foreach (KeyValuePair<string, TextureUsage> field in moduleTextureFields)
+                    {
+                        if (!module.moduleFields.TryGetValue(field.Key, out string texturePath))
+                        {
+                            continue;
+                        }
+                        AddModelTexture(model, field.Key, texturePath, field.Value);
+                    }
+                }
+                foreach (ModelVariant variant in model.variants.Values)
+                {
+                    AddModelTexture(model, "variant " + variant.name + ", blendMaskTexture", variant.blendMaskTexture, TextureUsage.BlendMask);
                 }
             }
         }
 
-
-
-
-        internal static void Open()
+        private static void AddModelTexture(StaticModel model, string field, string texturePath, TextureUsage usage)
         {
-            KKStyle.Init();
-            staticInstance = EditorGUI.selectedInstance;
-            selectedMod = GrassEditor.selectedMod;
+            texturePath = texturePath.Trim().Replace("\\", "/");
+            if (texturePath.Length == 0)
+            {
+                return;
+            }
+            bool builtin = texturePath.StartsWith("BUILTIN:");
+            if ((builtin && KKGraphics.FindBuiltinTexture(texturePath.Replace("BUILTIN:/", "").Replace("BUILTIN:", "")) == null)
+                || (!builtin && !GameDatabase.Instance.ExistsTexture(texturePath)))
+            {
+                Log.UserWarning("Model " + model.name + ": " + field + " " + texturePath + " not found");
+                return;
+            }
+            Add(texturePath, usage);
+        }
+
+
+        /// <summary>
+        /// The texture paths for one usage, sorted by path
+        /// </summary>
+        internal static List<string> GetTextures(TextureUsage usage)
+        {
             Initialize();
-            lastTexture = typeof(GrassColor2).GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(selectedMod) as string;
-
-            //windowRect = new Rect(CreateBesidesMainwindow(), new Vector2(windowWidth, windowHeight));
-            content = new List<DialogGUIBase>();
-            KKTitle();
-            CreateContent();
-            CreateMultiOptionDialog();
-            CreatePopUp();
-
+            return textureList.Where(preset => preset.usage == usage).Select(preset => preset.texturePath).Distinct().ToList();
         }
-
-
-        internal static void Close()
-        {
-
-            if (dialog != null)
-            {
-                UI2.WindowManager2.SavePosition(dialog);
-                dialog.Dismiss();
-            }
-
-            dialog = null;
-            optionDialog = null;
-
-        }
-
-
-        internal static bool isOpen
-        {
-            get
-            {
-                return (dialog != null);
-            }
-        }
-
-        internal static void Toggle()
-        {
-            if (isOpen)
-            {
-                Close();
-            }
-            else
-            {
-                Open();
-            }
-        }
-
-
-
-
-
-
-
-
     }
-
 }

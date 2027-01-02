@@ -59,16 +59,17 @@ namespace KerbalKonstructs.Core
         [CFGSetting]
         public int IsRelativeToTerrain = (int)HeightReference.Unset;
 
-        // Special Effects
-        [CFGSetting]
-        public Color GrasColor = Color.clear;
-        [CFGSetting]
-        public string GrasTexture;
         [CFGSetting]
         public string VariantName;
+        // the KSC building this static stands in for in the Space Center scene (see SpaceCenterRole); null: from its facility, "None": none
+        [CFGSetting]
+        public string KSCRole;
 
         public GameObject gameObject;
         private GameObject _mesh = null;
+
+        /// <summary>The model is there (the property mesh makes it when it isn't)</summary>
+        internal bool hasMesh => _mesh != null;
 
         internal GameObject mesh
         {
@@ -96,6 +97,10 @@ namespace KerbalKonstructs.Core
             set
             {
                 _mesh = value;
+                if (_mesh == null)
+                {
+                    return;
+                }
                 _mesh.name = "Mesh";
 
                 if (_mesh != gameObject)
@@ -113,7 +118,10 @@ namespace KerbalKonstructs.Core
         internal Transform transform => gameObject.transform;
         public Vector3 position => gameObject.transform.position;
 
-        internal StaticModel model;
+        /// <summary>
+        /// The static's model (its STATIC config): model.name, model.title, ... for mods that give models a function.
+        /// </summary>
+        public StaticModel model;
 
         public UrlDir.UrlConfig configUrl;
         public String configPath;
@@ -157,7 +165,7 @@ namespace KerbalKonstructs.Core
         public List<KKFacility> myFacilities = new List<KKFacility>();
 
 
-        // used for non KKFacility objects like AirRace
+        // a FacilityType from the config that isn't one of KK's
         public string legacyfacilityID;
 
         private Vector3 origScale;
@@ -167,7 +175,6 @@ namespace KerbalKonstructs.Core
 
         internal int indexInGroup = 0;
 
-        private List<Renderer> _rendererComponents;
         //internal List<StaticModule> myStaticModules = new List<StaticModule>();
 
 
@@ -202,27 +209,37 @@ namespace KerbalKonstructs.Core
             gameObject.BroadcastMessage("StaticObjectUpdate");
         }
 
+        /// <summary>
+        /// Shows the static with a glowing rim; Color.clear or black: without one. Set on the renderers and not on their
+        /// materials: those would be copied for each renderer, and stay copies.
+        /// </summary>
         internal void HighlightObject(Color highlightColor)
         {
-            Renderer[] rendererList = gameObject.GetComponentsInChildren<Renderer>();
-            _rendererComponents = new List<Renderer>(rendererList);
+            SetRim(gameObject.GetComponentsInChildren<Renderer>(), highlightColor, 1.8f);
+        }
 
-            foreach (Renderer renderer in _rendererComponents)
+        internal static void SetRim(Renderer[] renderers, Color color, float falloff)
+        {
+            MaterialPropertyBlock block = null;
+            if (color.a > 0f && color != Color.black)
             {
-                renderer.material.SetFloat("_RimFalloff", 1.8f);
-                renderer.material.SetColor("_RimColor", highlightColor);
+                block = new MaterialPropertyBlock();
+                block.SetFloat("_RimFalloff", falloff);
+                block.SetColor("_RimColor", color);
+            }
+            foreach (Renderer renderer in renderers)
+            {
+                renderer.SetPropertyBlock(block);
             }
         }
 
         public void ToggleAllColliders(bool enable)
         {
-            Transform[] gameObjectList = gameObject.GetComponentsInChildren<Transform>();
-
-            List<GameObject> colliderList = (from t in gameObjectList where t.gameObject.GetComponent<Collider>() != null select t.gameObject).ToList();
-
-            foreach (GameObject gocollider in colliderList)
+            // also on parts that are switched off now (they don't collide until they're shown again): one that was
+            // hidden between switching off and on would come back without its collider
+            foreach (Collider collider in gameObject.GetComponentsInChildren<Collider>(true))
             {
-                gocollider.GetComponent<Collider>().enabled = enable;
+                collider.enabled = enable;
             }
         }
 
@@ -257,6 +274,23 @@ namespace KerbalKonstructs.Core
         }
 
 
+        private static IEnumerable<Type> GetLoadableTypes(Assembly assembly)
+        {
+            try
+            {
+                return assembly.GetTypes();
+            }
+            catch (ReflectionTypeLoadException ex)
+            {
+                return ex.Types.Where(t => t != null);
+            }
+            catch
+            {
+                return new Type[0];
+            }
+        }
+
+
         private void Spawn()
         {
             CelestialBody.CBUpdate();
@@ -283,7 +317,8 @@ namespace KerbalKonstructs.Core
             }
             InstanceUtil.SetLayerRecursively(this, 15);
 
-            mesh.SetActive(true);
+            // keep the mesh inactive while the modules are added, so their Awake() runs after the config fields are set
+            mesh.SetActive(false);
 
             //Scaling
             origScale = gameObject.transform.localScale;             // save the original scale for later use
@@ -299,8 +334,21 @@ namespace KerbalKonstructs.Core
                 }
                 else
                 {
-                    moduleType = AssemblyLoader.loadedAssemblies.SelectMany(asm => asm.assembly.GetTypes()).FirstOrDefault(t => t.Namespace == module.moduleNamespace && t.Name == module.moduleClassname);
+                    moduleType = AssemblyLoader.loadedAssemblies.SelectMany(asm => GetLoadableTypes(asm.assembly)).FirstOrDefault(t => t.Namespace == module.moduleNamespace && t.Name == module.moduleClassname);
                     staticModules.Add(moduleKey, moduleType);
+                }
+
+                if (moduleType == null)
+                {
+                    Log.UserError("Module " + module.moduleNamespace + "." + module.moduleClassname + " not found for " + model.name);
+                    continue;
+                }
+
+                // grass: the instance may have switched this mesh from the terrain shader (KKTerrain) to GrassColor2
+                bool grassColor2InsteadOfTerrain = moduleType == typeof(KKTerrain) && !KKTerrain.TerrainShaderSelected(this, module);
+                if (grassColor2InsteadOfTerrain)
+                {
+                    moduleType = typeof(GrassColor2);
                 }
 
                 StaticModule mod = mesh.AddComponent(moduleType) as StaticModule;
@@ -314,11 +362,23 @@ namespace KerbalKonstructs.Core
                         FieldInfo field = mod.GetType().GetField(fieldName);
                         if (field != null)
                         {
-                            field.SetValue(mod, Convert.ChangeType(module.moduleFields[fieldName], field.FieldType));
+                            try
+                            {
+                                field.SetValue(mod, Convert.ChangeType(module.moduleFields[fieldName], field.FieldType));
+                            }
+                            catch (Exception e)
+                            {
+                                // the field keeps its default: without the rest the static would stay invisible
+                                Log.UserError("Cannot read " + fieldName + " = " + module.moduleFields[fieldName] + " of module " + module.moduleClassname + " (" + model.name + "), using the default: " + e.Message);
+                            }
                         }
-                        else
+                        else if (!grassColor2InsteadOfTerrain)
                         {
-                            Log.UserWarning("Field " + fieldName + " does not exist in " + module.moduleClassname);
+                            // (a GrassColor2 in place of a KKTerrain has no KKTerrain fields)
+                            // debug only: many model configs still set fields of older module versions (e.g.
+                            // mathHorizontalAngle and horizonAngleOffset of AnimateOnSunRise, dropped in 2019), for
+                            // every static that spawns
+                            Log.Debug("Field " + fieldName + " does not exist in " + module.moduleClassname + " (" + model.name + ")");
                         }
                     }
                     //myStaticModules.Add(mod);
@@ -328,6 +388,8 @@ namespace KerbalKonstructs.Core
                     Log.UserError("Module " + module.moduleClassname + " could not be loaded in " + gameObject.name);
                 }
             }
+
+            mesh.SetActive(true);
 
 
             foreach (Renderer renderer in gameObject.GetComponentsInChildren<Renderer>(true))
@@ -345,7 +407,6 @@ namespace KerbalKonstructs.Core
                 if (hasLauchSites)
                 {
                     destructible.impactMomentumThreshold = Math.Max(destructible.impactMomentumThreshold, 3000f);
-                    launchSite.AttachSelector();
                 }
             }
 
@@ -424,19 +485,20 @@ namespace KerbalKonstructs.Core
             }
             groupCenter = StaticDatabase.GetGroupCenter(groupCenterName);
 
-            if (RelativePosition.Equals(Vector3.zero))
+            // no position in the group, but one on the body: an old config, or a new static. Neither: exactly at the group center
+            if (RelativePosition.Equals(Vector3.zero) && !RadialPosition.Equals(Vector3.zero))
             {
                 Log.Normal("LegacySpawnInstance called for " + groupCenterName + "_" + model.name);
                 LegacySpawnInstance();
-                gameObject.transform.parent = groupCenter.gameObject.transform;
+                gameObject.transform.parent = groupCenter.anchorTransform;
                 RelativePosition = gameObject.transform.localPosition;
                 Orientation = gameObject.transform.localEulerAngles;
 
             }
             else
             {
-                gameObject.transform.position = groupCenter.gameObject.transform.position + RelativePosition; ;
-                gameObject.transform.parent = groupCenter.gameObject.transform;
+                gameObject.transform.position = groupCenter.anchorTransform.position + RelativePosition;
+                gameObject.transform.parent = groupCenter.anchorTransform;
                 gameObject.transform.localEulerAngles = Orientation;
                 gameObject.transform.localPosition = RelativePosition;
 
@@ -451,7 +513,8 @@ namespace KerbalKonstructs.Core
 
             // Add them to the bodys objectlist, so they show up as anomalies
             // After we got a new Name from StaticDatabase.AddStatic()
-            if (isScanable)
+            // groups on bodies without a PQS (gas giants) have no PQSCity to list
+            if (isScanable && groupCenter.pqsCity != null)
             {
                 var pqsObjectList = CelestialBody.pqsSurfaceObjects.ToList();
                 if (!pqsObjectList.Contains((PQSSurfaceObject)groupCenter.pqsCity))
@@ -482,7 +545,11 @@ namespace KerbalKonstructs.Core
             gameObject.transform.localPosition = RadialPosition.normalized * (float)(CelestialBody.Radius + alt);
             gameObject.transform.localRotation = Quaternion.FromToRotation(Orientation, gameObject.transform.localPosition.normalized) * Quaternion.AngleAxis(RotationAngle, Vector3.up);
 
-            KerbalKonstructs.convertLegacyConfigs = true;
+            // only an old config file has to be converted, not a static that was just placed or one of the save game
+            if (configUrl != null && !isInSavegame)
+            {
+                KerbalKonstructs.convertLegacyConfigs = true;
+            }
         }
 
 
@@ -534,6 +601,11 @@ namespace KerbalKonstructs.Core
             get
             {
                 //return CelestialBody.pqsController.GetSurfaceHeight(CelestialBody.pqsController.GetRelativePosition(gameObject.transform.position));
+                if (CelestialBody.pqsController == null)
+                {
+                    // no terrain (gas giants): sea level
+                    return 0d;
+                }
                 return (CelestialBody.pqsController.GetSurfaceHeight(CelestialBody.GetRelSurfaceNVector(RefLatitude, RefLongitude).normalized * CelestialBody.Radius) - CelestialBody.pqsController.radius);
             }
         }
@@ -564,6 +636,11 @@ namespace KerbalKonstructs.Core
             }
 
             TrySpawn();
+            if (_mesh == null)
+            {
+                // its model can't be spawned: it was removed (Spawn)
+                return;
+            }
 
             foreach (Collider colloder in gameObject.GetComponentsInChildren<Collider>(true).Where(col => col.isTrigger == false))
             {
@@ -597,6 +674,8 @@ namespace KerbalKonstructs.Core
 
 
             gameObject.BroadcastMessage("StaticObjectUpdate");
+
+            SpaceCenterRole.Apply(this);
         }
 
 

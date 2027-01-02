@@ -19,8 +19,7 @@ using System.Runtime.InteropServices;
 // COM, set the ComVisible attribute to true on that type.
 [assembly: ComVisible(true)]
 
-// Require CustomPrelaunchChecks
-[assembly: KSPAssemblyDependency("CustomPreLaunchChecks", 1, 0)]
+// CustomPreLaunchChecks is part of KK now (src/Core/PreLaunchChecks); src/CPLCStub keeps old mods working
 
 
 // The following GUID is for the ID of the typelib if this project is exposed to COM
@@ -41,9 +40,9 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyFileVersion("@MAJOR@.@MINOR@.@PATCH@.@BUILD@")]
 [assembly: AssemblyInformationalVersion("@MAJOR@.@MINOR@.@PATCH@.@BUILD@")]
 #else
-[assembly: AssemblyFileVersion("1.12.0.0")]
-[assembly: AssemblyInformationalVersion("1.12.0.0")]
+[assembly: AssemblyFileVersion("1.12.5.4")]
+[assembly: AssemblyInformationalVersion("1.12.5.4")]
 #endif
 
-[assembly: KSPAssembly("KerbalKonstructs", 1, 12, 0)]
+[assembly: KSPAssembly("KerbalKonstructs", 1, 12, 5)]
 

@@ -11,43 +11,6 @@ namespace KerbalKonstructs.Core
     {
 
 
-        internal static Color ManualCalcNewColor(Color oldColor, string oldTextrueName, string newTextureName)
-        {
-
-            if (String.IsNullOrEmpty(oldTextrueName) || oldTextrueName == "BUILTIN:/terrain_grass00_new")
-            {
-                oldTextrueName = "KerbalKonstructs/Assets/Colors/legacyGrassColors";
-            }
-
-            if (String.IsNullOrEmpty(newTextureName))
-            {
-                newTextureName = "BUILTIN:/terrain_grass00_new_detail";
-            }
-
-
-            Texture2D oldTexture = KKGraphics.GetTexture(oldTextrueName).BlitTexture(64);
-            Texture2D newTexture = KKGraphics.GetTexture(newTextureName).BlitTexture(64);
-
-            Color oldAvgTexColor = AverageColor(oldTexture.GetPixels());
-            Color newAvgTexColor = AverageColor(newTexture.GetPixels());
-
-            //Log.Normal("oldAvgTexColor: " + oldAvgTexColor.ToString());
-            //Log.Normal("newAvgTexColor: " + newAvgTexColor.ToString());
-
-            Color legacyColor = Color.Lerp(oldColor, oldAvgTexColor, oldColor.a);
-            legacyColor.a = 1;
-
-            //Color firstNewColor = newAvgTexColor * legacyColor;
-            //Log.Normal("firstNewColor : " + firstNewColor.ToString());
-
-
-            Color finalColor = legacyColor.DivideWith(newAvgTexColor).LimitTo(6f);
-            finalColor.a = 1;
-            //Log.Normal("final Color: " + finalColor.ToString());
-
-            return finalColor;
-        }
-
         internal static Color GetAverageColor(string textureName)
         {
             Texture2D texture = KKGraphics.GetTexture(textureName).BlitTexture(64);
@@ -72,64 +35,28 @@ namespace KerbalKonstructs.Core
 
 
 
-        internal static Color GetUnderGroundColor(StaticInstance staticInstance)
-        {
-            Color underGroundColor;
-
-            if (KerbalKonstructs.useCam)
-            {
-                underGroundColor = GrasColorCam.instance.GetCameraColor(staticInstance);
-            }
-            else
-            {
-                underGroundColor = GetSurfaceColorPQS(staticInstance.CelestialBody, staticInstance.RefLatitude, staticInstance.RefLongitude);
-                //    Texture2D groundTex = GrasColorCam.instance.GetCameraTexture(staticInstance);
-                //    if (groundTex != null)
-                //    {
-                //        Color textureColor = AverageColor(groundTex.GetPixels());
-                //        Log.Normal("TextureColor: " + textureColor.ToString());
-                //        underGroundColor +=  textureColor;
-                //    }
-                //    else
-                //    {
-                //        Log.Normal("No Texture received");
-                //    }
-            }
-
-            Color avColor = GetAverageColor(staticInstance.GrasTexture);
-
-            underGroundColor = underGroundColor.DivideWith(avColor);
-            underGroundColor.a = 1;
-            return underGroundColor;
-        }
-
-
-
         internal static Color GetUnderGroundColor(GrassColor2 selectedMod)
         {
             Color underGroundColor;
 
             StaticInstance staticInstance = selectedMod.staticInstance;
+            CelestialBody body = staticInstance.CelestialBody;
 
-            if (KerbalKonstructs.useCam)
+            // the color the terrain is drawn in (its color with its textures, as the PQS shader of the current terrain
+            // quality draws it), else the bare terrain color
+            Vector3d position;
+            Color ground;
+            if (body != null && body.pqsController != null && staticInstance.gameObject != null
+                && KKTerrainShader.TryGetPlanetFramePosition(staticInstance.gameObject.transform, body.pqsController.transform, out position)
+                && KKTerrainShader.TryGetGroundColor(body, position, out ground))
             {
-                underGroundColor = GrasColorCam.instance.GetCameraColor(staticInstance);
+                underGroundColor = ground;
             }
             else
             {
-                underGroundColor = GetSurfaceColorPQS(staticInstance.CelestialBody, staticInstance.RefLatitude, staticInstance.RefLongitude);
-                //Texture2D groundTex = GrasColorCam.instance.GetCameraTexture(staticInstance);
-                //if (groundTex != null)
-                //{
-                //    Color textureColor = AverageColor(groundTex.GetPixels());
-                //    Log.Normal("TextureColor: " + textureColor.ToString());
-                //    underGroundColor += textureColor;
-                //}
-                //else
-                //{
-                //    Log.Normal("No Texture received");
-                //}
+                underGroundColor = GetSurfaceColorPQS(body, staticInstance.RefLatitude, staticInstance.RefLongitude);
             }
+
 
             Color avColor = GetAverageColor(selectedMod.farGrassTextureName);
 

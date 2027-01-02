@@ -36,7 +36,8 @@ namespace KerbalKonstructs.UI
         /// <param name="instance"></param>
         internal static void StorageInerface(StaticInstance instance)
         {
-            if (instance != lastInstance)
+            // (also when the user has switched to another craft)
+            if (instance != lastInstance || currentVessel != FlightGlobals.ActiveVessel)
             {
                 Initialize(instance);
             }
@@ -255,6 +256,8 @@ namespace KerbalKonstructs.UI
             selectedFacility = instance.myFacilities[0] as Storage;
             lastInstance = instance;
             currentVessel = FlightGlobals.ActiveVessel;
+            // what this craft can hold and what is stored here
+            allResources.Clear();
             GetVesselResources();
             GetStoredResources();
         }

@@ -2,6 +2,7 @@
 using KerbalKonstructs.Core;
 using KerbalKonstructs.Modules;
 using KerbalKonstructs.UI;
+using KerbalKonstructs.UI2;
 using KSP.UI.Screens;
 using System;
 using System.Collections;
@@ -136,14 +137,28 @@ namespace KerbalKonstructs
                     parms.DebugMode = value;
             }
         }
-        internal bool spawnPreviewModels { get { return HighLogic.CurrentGame.Parameters.CustomParams<KKCustomParameters1>().spawnPreviewModels; } set { HighLogic.CurrentGame.Parameters.CustomParams<KKCustomParameters1>().spawnPreviewModels = value; } }
         internal static string newInstancePath { get { return HighLogic.CurrentGame.Parameters.CustomParams<KKCustomParameters1>().newInstancePath; } set { HighLogic.CurrentGame.Parameters.CustomParams<KKCustomParameters1>().newInstancePath = value; } }
         internal static bool useLegacyCamera => HighLogic.CurrentGame.Parameters.CustomParams<KKCustomParameters1>().useLegacyCamera;
-        internal static bool useCam => HighLogic.CurrentGame.Parameters.CustomParams<KKCustomParameters1>().useCamUnderdroudColors;
         internal static bool enableInflightHighlight => HighLogic.CurrentGame.Parameters.CustomParams<KKCustomParameters1>().enableInflightHighlight;
 
         internal static bool focusLastLaunchSite { get { return HighLogic.CurrentGame.Parameters.CustomParams<KKCustomParameters0>().focusLastLaunchSite; } }
-        internal bool dontRemoveStockCommNet { get { return HighLogic.CurrentGame.Parameters.CustomParams<KKCustomParameters2>().dontRemoveStockCommNet; } set { HighLogic.CurrentGame.Parameters.CustomParams<KKCustomParameters2>().disableCareerStrategyLayer = value; } }
+        internal bool dontRemoveStockCommNet 
+        { 
+            get
+            {
+                // only return true if CommNet is enabled, otherwise KK shouldn't touch CommNet 
+                if (HighLogic.CurrentGame.Parameters.CustomParams<KKCustomParameters0>().enableCommNet)
+                {
+                    return HighLogic.CurrentGame.Parameters.CustomParams<KKCustomParameters2>().dontRemoveStockCommNet;
+                }
+                return false;
+            }
+
+            set 
+            { 
+                HighLogic.CurrentGame.Parameters.CustomParams<KKCustomParameters2>().dontRemoveStockCommNet = value; 
+            } 
+        }
 
         // map icon settings. These are saved manually
         [KSPField]
@@ -164,6 +179,9 @@ namespace KerbalKonstructs
         public Boolean mapShowOther = false;
         [KSPField]
         public Boolean mapShowRecovery = false;
+        // the map icon toolbar was open when the map view was left: open it again
+        [KSPField]
+        public Boolean mapShowToolbar = false;
         [KSPField]
         public string defaultVABlaunchsite = "LaunchPad";
         [KSPField]
@@ -185,27 +203,31 @@ namespace KerbalKonstructs
         {
             instance = this;
             var TbController = new ToolbarController();
-            Log.PerfStart("Awake Function");
+            //Log.PerfStart("Awake Function");
 
             #region Game Event Hooks
             GameEvents.onDominantBodyChange.Add(OnDominantBodyChange);
             GameEvents.onLevelWasLoaded.Add(OnLevelWasLoad);
+            // the save game's map decals are placed before the scene's terrain starts (see CareerMapDecals.PreloadDecals)
+            GameEvents.onGameSceneLoadRequested.Add(OnGameSceneLoadRequestedDecals);
             GameEvents.onGUIApplicationLauncherReady.Add(TbController.OnGUIAppLauncherReady);
             GameEvents.onVesselRecoveryProcessing.Add(OnProcessRecoveryProcessing);
             GameEvents.OnVesselRollout.Add(OnVesselLaunched);
-            // draw map icons when needed
-            GameEvents.OnMapEntered.Add(MapIconDraw.instance.Open);
-            GameEvents.OnMapExited.Add(MapIconDraw.instance.Close);
+            // GameEvents can't take static methods (their target is null): use instance methods
+            GameEvents.OnMapEntered.Add(OnMapEnteredMapIcons);
+            GameEvents.OnMapExited.Add(OnMapExitedMapIcons);
+            // the Space Center scene at the last launch site on another planet, see OffworldSpaceCenter
+            GameEvents.onGameSceneLoadRequested.Add(OnGameSceneLoadRequestedOffworld);
+            GameEvents.onGameSceneLoadRequested.Add(OnGameSceneLoadRequestedAnchors);
+            GameEvents.onFlightReady.Add(OnFlightReadyAnchors);
             GameEvents.OnGameDatabaseLoaded.Add(OnGameDatabaseLoaded);
             GameEvents.onVesselGoOffRails.Add(FixWaterLaunch);
             GameEvents.onGameSceneSwitchRequested.Add(OnSceneSwitchRequested);
-            if (Expansions.ExpansionsLoader.IsExpansionInstalled("MakingHistory"))
-            {
-
-                GameEvents.onGUILaunchScreenSpawn.Add(OnSelectorLoaded);
-                GameEvents.onEditorRestart.Add(OnEditorRestart);
-                //GameEvents.onGameSceneLoadRequested.Add(OnGameSceneLoadRequested);
-            }
+            // KSP's editor sets its own default launch site when it has started: KK's is set again
+            GameEvents.onEditorStarted.Add(OnEditorStarted);
+            // KSP's launch site list (picker, launch checks) is base game, not Making History: kept up to date also when
+            // Making History isn't installed or is switched off (e.g. by MakingLessHistory)
+            GameEvents.onEditorRestart.Add(OnEditorRestart);
             #endregion
 
             #region Other Mods Hooks
@@ -219,6 +241,8 @@ namespace KerbalKonstructs
             ConnectionManager.ScanForStockCommNet();
 
             DontDestroyOnLoad(this);
+            // keeps the groups' anchors (the parents of the statics) at their place
+            gameObject.AddComponent<GroupAnchorUpdater>();
 
             KKClassExtentions.FakeGameObjectTags();
 
@@ -237,54 +261,36 @@ namespace KerbalKonstructs
 
 
 
-            ScExtention.TuneFacilities();
+            // KSP's GetFacility and FindVesselsLandedAt are replaced by Harmony patches (GetFacilityPatch, FindVesselsLandedAtPatch)
             LaunchSiteChecks.PrepareSystem();
 
 
-            Log.PerfStart("Object loading1");
+            //Log.PerfStart("Object loading1");
 
             LoadModels();
             //  SDTest.WriteTextures();
 
-            Log.PerfStop("Object loading1");
-            Log.PerfStart("Object loading2");
+            //Log.PerfStop("Object loading1");
+            //Log.PerfStart("Object loading2");
 
             LoadModelInstances();
 
-            Log.PerfStop("Object loading2");
+            //Log.PerfStop("Object loading2");
 
 
             Log.UserInfo("Version is " + sKKVersion + " .");
 
             Log.UserInfo("StaticDatabase has: " + StaticDatabase.allStaticInstances.Count() + "Entries");
 
-            Log.PerfStop("Awake Function");
-            //Log.PerfStart("Model Test");
-            //SDTest.GetModelStats();
-            //Log.PerfStop("Model Test");
-            //SDTest.GetShaderStats();
-            //SDTest.ScanParticles();
-            //KKGraphics.LoadShaders();
-            //KKGraphics.GetBuiltinTexture("", 0);
+            //Log.PerfStop("Awake Function");
 
-            //SDTest.InstallDetour();
 
         }
 
         public void Start()
         {
-            //Log.PerfStart("Object loading1");
 
-            //LoadModels();
-            ////  SDTest.WriteTextures();
-
-            //Log.PerfStop("Object loading1");
-            //Log.PerfStart("Object loading2");
-
-            //LoadModelInstances();
-
-            //Log.PerfStop("Object loading2");
-            UI2.WindowManager2.Initialize();
+          WindowManager2.Initialize();
 
         }
 
@@ -300,91 +306,68 @@ namespace KerbalKonstructs
         {
             if (vessel.situation == Vessel.Situations.PRELAUNCH)
             {
-                KKLaunchSite lastSite = LaunchSiteManager.GetCurrentLaunchSite();
-                if ((lastSite.sitecategory == LaunchSiteCategory.Waterlaunch && !lastSite.ToggleLaunchPositioning) || (lastSite.sitecategory != LaunchSiteCategory.Waterlaunch && lastSite.ToggleLaunchPositioning))
+                // the site this vessel was launched from, not the one used last: it can still wait on its pad while another
+                // one is launched somewhere else
+                if (!LaunchSiteManager.checkLaunchSiteExists(vessel.launchedFrom))
+                {
+                    return;
+                }
+                KKLaunchSite site = LaunchSiteManager.GetLaunchSiteByName(vessel.launchedFrom);
+                if ((site.sitecategory == LaunchSiteCategory.Waterlaunch && !site.ToggleLaunchPositioning) || (site.sitecategory != LaunchSiteCategory.Waterlaunch && site.ToggleLaunchPositioning))
                 {
                     Log.Normal("Trying to bring the vessel back to the spawn point.");
-                    vessel.SetPosition(lastSite.staticInstance.mesh.transform.Find(lastSite.LaunchPadTransform).position);
+                    vessel.SetPosition(site.staticInstance.mesh.transform.Find(site.LaunchPadTransform).position);
                 }
             }
+        }
+
+        internal void OnMapEnteredMapIcons()
+        {
+            // the map icons (KSP map nodes) of KK's sites, then the toolbar
+            MapIconDraw.OnMapEntered();
+            // tracking station: the toolbar's buttons go into KSP's filter bar
+            TrackingStationMapIconBar.Create();
+            // tracking station: a tab with the launch sites next to the tracked objects
+            TrackingStationSiteList.Create();
+            MapIconManager.OnMapEntered();
+        }
+
+        internal void OnGameSceneLoadRequestedOffworld(GameScenes scene)
+        {
+            OffworldSpaceCenter.OnSceneLoadRequested(scene);
+        }
+
+        /// <summary>
+        /// The groups' anchors move with their planets through the scene change (KSP reads the spawn point early in the
+        /// flight scene). Released in OnLevelWasLoad, before the range check detaches the groups in range again.
+        /// </summary>
+        internal void OnGameSceneLoadRequestedAnchors(GameScenes scene)
+        {
+            GroupCenter.HoldAllAnchors();
+        }
+
+        /// <summary>
+        /// The flight scene is ready (the vessel is spawned): GroupAnchorUpdater detaches the anchors of the groups in range
+        /// </summary>
+        internal void OnFlightReadyAnchors()
+        {
+            GroupCenter.holdAnchors = false;
+        }
+
+        internal void OnMapExitedMapIcons()
+        {
+            MapIconSelector.Close();
+            SiteListPanel.Hide();
+            MapIconManager.OnMapExited();
         }
 
         internal void OnSceneSwitchRequested(GameEvents.FromToAction<GameScenes, GameScenes> fromTo)
         {
-            //GameScenes targetScene = fromTo.to;
-
-            //if (targetScene == GameScenes.SPACECENTER && fromTo.from != GameScenes.MAINMENU)
-            //{
-            //    Log.Normal("Requested scene is SpaceCenter");
-            //    FuckUpKSP();
-            //}
-        }
-
-        internal void FuckUpKSP()
-        {
-
-            if (!KerbalKonstructs.focusLastLaunchSite)
-            {
-                return;
-            }
-
-            Log.Normal("Let the fun begin");
-
-            KKLaunchSite currentSite = LaunchSiteManager.GetCurrentLaunchSite();
-            if (currentSite == null)
-            {
-                currentSite = LaunchSiteManager.GetLaunchSiteByName("LaunchPad");
-            }
-            currentBody = currentSite.body;
-
-            if (FlightGlobals.currentMainBody != currentBody)
-            {
-                FlightGlobals.currentMainBody = currentBody;
-                PQSMod_CelestialBodyTransform bodyPQS = currentBody.GetComponentInChildren<PQSMod_CelestialBodyTransform>(true);
-
-                if (bodyPQS == null)
-                {
-                    Log.Normal("cannot find CB PQS: " + currentBody.name);
-                    return;
-                }
-
-                Log.Normal("switching to: " + currentBody.name);
-
-                PSystemSetup.Instance.GetType().GetField("pqs", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(PSystemSetup.Instance, currentBody.pqsController);
-                PSystemSetup.Instance.GetType().GetField("cb", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(PSystemSetup.Instance, bodyPQS);
-                PSystemSetup.Instance.GetType().GetField("scTransform", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(PSystemSetup.Instance, currentSite.staticInstance.transform);
-                //    currentBody.pqsController.target = currentSite.lsGameObject.transform;
-                //    currentBody.pqsController.StartUpSphere();
-                //currentBody.pqsController.ForceStart();
-
-                //  currentBody.pqsController.EnableSphere();
-
-                //    PSystemSetup.Instance.GetType().GetMethod("SetSpaceCentre", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(PSystemSetup.Instance, null);
-
-
-                ConfigUtil.GetCelestialBody("HomeWorld").isHomeWorld = false;
-                ConfigUtil.bodiesInitialized = false;
-                currentBody.isHomeWorld = true;
-                Planetarium.fetch.Home = currentBody;
-
-            }
-
-            StaticDatabase.lastActiveBody = currentSite.body;
-
-
-            foreach (SpaceCenterCamera2 scCam in Resources.FindObjectsOfTypeAll<SpaceCenterCamera2>())
-            {
-                scCam.GetType().GetField("pqs", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(scCam, currentBody.pqsController);
-            }
-
-
-
-            if (!currentSite.isSquad)
-            {
-                currentSite.staticInstance.groupCenter.SetInstancesEnabled(true);
-            }
-
-
+            // leaving the scene: remove the map icon toolbar, keep whether it was open
+            MapIconManager.Hide();
+            MapIconSelector.Close();
+            SiteListPanel.Hide();
+            TextInputLock.Release();
         }
 
         /// <summary>
@@ -398,7 +381,8 @@ namespace KerbalKonstructs
             FlightGlobals.ActiveVessel.SetLandedAt(sitename);
             FlightGlobals.ActiveVessel.protoVessel.landedAt = sitename;
 
-            if (sitename == "Runway" || sitename == "LaunchPad" || sitename == "KSC" || string.IsNullOrEmpty(sitename))
+            // KSP's own sites (KSC, Making History): no KK career handling
+            if (sitename == "Runway" || sitename == "LaunchPad" || sitename == "KSC" || string.IsNullOrEmpty(sitename) || LaunchSiteManager.GetLaunchSiteByName(sitename)?.isStockSite == true)
             {
                 return;
             }
@@ -441,9 +425,52 @@ namespace KerbalKonstructs
         /// GameEvent function for toggeling the visiblility of Statics
         /// </summary>
         /// <param name="data"></param>
+        /// <summary>
+        /// GameEvents.onEditorStarted: KSP's editor startup (EditorDriver.Start) sets the launch site to KSP's own last
+        /// one, after KK set its current launch site when the scene was loaded. A site chosen outside the editors (on
+        /// the map, in the tracking station) was lost and had to be chosen again in the editor. KK's current launch
+        /// site is set again, as when the scene was loaded (the default site if it isn't valid in this editor).
+        /// </summary>
+        private void OnEditorStarted()
+        {
+            KKLaunchSite site = LaunchSiteManager.GetCurrentLaunchSite();
+            if (!LaunchSiteManager.CheckLaunchSiteIsValid(site))
+            {
+                site = LaunchSiteManager.GetDefaultSite();
+            }
+            if (site != null)
+            {
+                LaunchSiteManager.setLaunchSite(site);
+            }
+        }
+
+
+        /// <summary>
+        /// A save game is loaded (the first scene after the main menu): its map decals are placed now, before the new
+        /// scene starts its terrain (PSystemSetup.SetPQSActive), so they are part of it without a rebuild
+        /// </summary>
+        internal void OnGameSceneLoadRequestedDecals(GameScenes scene)
+        {
+            if (gameTime != -1d || HighLogic.CurrentGame == null)
+            {
+                return;
+            }
+            if (scene != GameScenes.SPACECENTER && scene != GameScenes.FLIGHT && scene != GameScenes.EDITOR && scene != GameScenes.TRACKSTATION)
+            {
+                return;
+            }
+            Modules.Career.CareerMapDecals.PreloadDecals(HighLogic.CurrentGame);
+        }
+
+
         void OnLevelWasLoad(GameScenes data)
         {
-            
+            // anchors held attached since the scene change request: released here, in flight when the vessel is spawned
+            // (OnFlightReadyAnchors)
+            if (data != GameScenes.FLIGHT)
+            {
+                GroupCenter.holdAnchors = false;
+            }
 
             CameraController.ResetNearCam();
 
@@ -495,7 +522,7 @@ namespace KerbalKonstructs
                     {
 
                         // Prevent abuse if selector left open when switching to from VAB and SPH
-                        LaunchSiteSelectorGUI.instance.Close();
+                        Modules.SiteListPanel.Hide();
                         KKLaunchSite currentSite = LaunchSiteManager.GetCurrentLaunchSite();
 
                         //if (currentSite.LaunchSiteType == SiteType.Any)
@@ -518,10 +545,7 @@ namespace KerbalKonstructs
                             currentSite = LaunchSiteManager.GetDefaultSite();
                         }
                         LaunchSiteManager.setLaunchSite(currentSite);
-                        if (Expansions.ExpansionsLoader.IsExpansionInstalled("MakingHistory"))
-                        {
-                            LaunchSiteManager.AlterMHSelector();
-                        }
+                        LaunchSiteManager.AlterMHSelector();
 
                     }
                     break;
@@ -545,18 +569,32 @@ namespace KerbalKonstructs
                         {
                             currentSite = LaunchSiteManager.GetLaunchSiteByName("LaunchPad");
                         }
+                        // a site a mod asked for (API.SetNextSpaceCenterLaunchSite): shown this once
+                        KKLaunchSite requestedSite = SpaceCenterFocus.RequestedSite;
+                        if (requestedSite != null)
+                        {
+                            currentSite = requestedSite;
+                        }
 
                         //currentBody = currentSite.body;
-                        currentBody = ConfigUtil.GetCelestialBody("HomeWorld");
+                        // the Space Center scene runs on another body when the last launch site is there
+                        currentBody = OffworldSpaceCenter.Active ? OffworldSpaceCenter.Body : ConfigUtil.GetCelestialBody("HomeWorld");
                         // 
                         //}
                         Log.Normal("SC Body is: " + currentBody.name);
                         StaticDatabase.OnBodyChanged(currentBody);
                         //updateCache();
-                        if (scCamWasAltered || focusLastLaunchSite)
+                        // save the camera's own KSC start position to the LaunchPad and Runway sites, before KK changes the camera
+                        // (not at a site on another body: the camera was set up for that site)
+                        if (!OffworldSpaceCenter.Active)
                         {
-                            CameraController.SetSpaceCenterCam(currentSite);
+                            CameraController.SaveStockSpaceCenterCam();
                         }
+                        if (scCamWasAltered || focusLastLaunchSite || requestedSite != null)
+                        {
+                            CameraController.SetSpaceCenterCam(currentSite, requestedSite != null);
+                        }
+                        SpaceCenterFocus.Clear();
                         UpdateCache();
                         Log.PerfStop("SC Scene");
                         // LaunchSiteManager.AlterMHSelector();
@@ -565,6 +603,8 @@ namespace KerbalKonstructs
                 case GameScenes.MAINMENU:
                     {
                         gameTime = -1f;
+                        // a request of the last game is not for the next
+                        SpaceCenterFocus.Clear();
                         CareerState.ResetFacilitiesOpenState();
                         scCamWasAltered = false;
                         // reset this for the next Newgame
@@ -589,34 +629,34 @@ namespace KerbalKonstructs
         }
 
 
-        public void OnSelectorLoaded(GameEvents.VesselSpawnInfo info)
+        /// <summary>
+        /// The launch dialog of a launch site facility (LaunchSiteFacility) is being set up: KSP filled its list of valid
+        /// sites (LaunchScreenSpawnPatch). KK's open sites of that facility are added before the dialog's launch site
+        /// picker lists them.
+        /// </summary>
+        internal void OnLaunchScreenSpawned(GameEvents.VesselSpawnInfo info)
         {
             if (!HighLogic.CurrentGame.Parameters.Difficulty.AllowOtherLaunchSites)
             {
                 return;
             }
-            Log.Normal("Reseting LaunchSite Lists on Selector spawn");
-            IEnumerator coroutine = WaitAndReset(info);
-            StartCoroutine(coroutine);
-        }
-
-
-        public IEnumerator WaitAndReset(GameEvents.VesselSpawnInfo info)
-        {
-            yield return new WaitForSeconds(2);
-            //LaunchSiteManager.ResetLaunchSites();
+            Log.Normal("Adding KK's launch sites to the launch dialog");
             LaunchSiteManager.RegisterMHLaunchSites(info.callingFacility.facilityType);
 
-            KSP.UI.UILaunchsiteController uILaunchsiteController = Resources.FindObjectsOfTypeAll<KSP.UI.UILaunchsiteController>().FirstOrDefault();
-            if (uILaunchsiteController == null)
+            // the picker lists the sites in its Start, a frame after the dialog was added. Should it be set up already
+            // (its list exists), it lists them again.
+            foreach (KSP.UI.UILaunchsiteController picker in FindObjectsOfType<KSP.UI.UILaunchsiteController>())
             {
-                Log.UserWarning("LaunchSitecontroller not found");
-            }
-            else
-            {
-                uILaunchsiteController.GetType().GetMethod("resetItems", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(uILaunchsiteController, null);
+                if (pickerItems?.GetValue(picker) != null)
+                {
+                    pickerReset?.Invoke(picker, null);
+                }
             }
         }
+
+        private static readonly FieldInfo pickerItems = typeof(KSP.UI.UILaunchsiteController).GetField("launchPadItems", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly MethodInfo pickerReset = typeof(KSP.UI.UILaunchsiteController).GetMethod("resetItems", BindingFlags.Instance | BindingFlags.NonPublic);
+
 
         public void OnEditorRestart()
         {
@@ -643,49 +683,32 @@ namespace KerbalKonstructs
             {
 
                 Log.Normal("OnProcessRecovery");
-                CustomSpaceCenter customSC = null;
-
-                double smallestDist = SpaceCenterManager.KSC.GreatCircleDistance(SpaceCenterManager.KSC.cb.GetRelSurfaceNVector(vessel.latitude, vessel.longitude));
-
-                Log.Normal("Distance to KSC is " + smallestDist);
-
-                foreach (CustomSpaceCenter csc in SpaceCenterManager.spaceCenters)
+                // in a recovery zone KSP already paid the full value (VesselRecoveryPatch)
+                if (RecoveryZones.ZoneForRecovery(vessel) != null)
                 {
-                    if (csc.isOpen == false)
-                    {
-                        continue;
-                    }
-
-                    SpaceCenter closestSpaceCenter = csc.GetSpaceCenter();
-                    double dist = closestSpaceCenter.GreatCircleDistance(csc.staticInstance.CelestialBody.GetRelSurfaceNVector(vessel.latitude, vessel.longitude));
-
-                    if (dist < smallestDist)
-                    {
-                        customSC = csc;
-                        smallestDist = dist;
-                        Log.Normal("closest updated to " + csc.SpaceCenterName + ", distance " + smallestDist);
-                    }
+                    return;
                 }
-
-                if (customSC != null)
+                // outside the zones only the home world's bases count: the value drops with the distance to the
+                // nearest one (KSP measures it to the KSC)
+                CelestialBody body = RecoveryZones.BodyOf(vessel);
+                if (body == null || !body.isHomeWorld)
                 {
+                    return;
+                }
+                CustomSpaceCenter customSC = RecoveryZones.Nearest(body, vessel.latitude, vessel.longitude, out double smallestDist);
+                double kscDist = SpaceCenterManager.KSC.GreatCircleDistance(SpaceCenterManager.KSC.cb.GetRelSurfaceNVector(vessel.latitude, vessel.longitude));
+                Log.Normal("Distance to KSC is " + kscDist);
+
+                if (customSC != null && smallestDist < kscDist && recovery > 0)
+                {
+                    Log.Normal("closest base is " + customSC.SpaceCenterName + ", distance " + smallestDist);
                     float oldRecovery = recovery;
+                    double oldFundsEarned = dialog.fundsEarned;
                     double shipvalue = dialog.fundsEarned / oldRecovery;
-                    double missingvalue = shipvalue - dialog.fundsEarned;
-                    if (smallestDist < 2500d)
-                    {
-                        recovery = 1;
-                        dialog.fundsEarned = shipvalue;
-                        dialog.recoveryFactor = "100%";
-                        dialog.recoveryLocation = "Landed at " + customSC.SpaceCenterName;
-                    }
-                    else
-                    {
-                        recovery = (float)Math.Max(0, (0.98 - ((smallestDist / 1000) / 2150)));
-                        dialog.fundsEarned = shipvalue * recovery;
-                        dialog.recoveryFactor = Math.Round(recovery * 100, 1).ToString() + "%";
-                        dialog.recoveryLocation = Math.Round(smallestDist / 1000, 1) + "km from " + customSC.SpaceCenterName;
-                    }
+                    recovery = (float)Math.Max(0, (0.98 - ((smallestDist / 1000) / 2150)));
+                    dialog.fundsEarned = shipvalue * recovery;
+                    dialog.recoveryFactor = Math.Round(recovery * 100, 1).ToString() + "%";
+                    dialog.recoveryLocation = Math.Round(smallestDist / 1000, 1) + "km from " + customSC.SpaceCenterName;
 
                     foreach (var part in dialog.GetComponentsInChildren<KSP.UI.Screens.SpaceCenter.MissionSummaryDialog.PartWidget>(true))
                     {
@@ -701,7 +724,11 @@ namespace KerbalKonstructs
                         resource.totalValue = resource.totalValue / oldRecovery * recovery;
                     }
 
-                    Funding.Instance.AddFunds(missingvalue, TransactionReasons.VesselRecovery);
+                    double missingvalue = dialog.fundsEarned - oldFundsEarned;
+                    if (missingvalue > 0)
+                    {
+                        Funding.Instance.AddFunds(missingvalue, TransactionReasons.VesselRecovery);
+                    }
                 }
             }
         }
@@ -714,7 +741,21 @@ namespace KerbalKonstructs
         {
             Log.UserWarning("GameDatabase Load Event triggered. Trying to rebuild all assets");
 
+            // in a running game: the statics, decals and career states of the save game, loaded again at the end
+            ConfigNode saveGame = null;
+            if (gameTime != -1d && HighLogic.LoadedSceneIsGame)
+            {
+                saveGame = new ConfigNode("SCENARIO");
+                Modules.Career.CareerMapDecals.SaveDecals(saveGame);
+                Modules.Career.CareerGroups.SaveGroups(saveGame);
+                CareerObjects.SaveBuildings(saveGame);
+                CareerState.Save(saveGame);
+            }
+
             // Delete everything
+
+            // while the statics with the ground stations still exist
+            ConnectionManager.ResetAll();
 
             // instances
             if (selectedInstance != null)
@@ -729,41 +770,46 @@ namespace KerbalKonstructs
                 }
                 DeleteInstance(instance);
             }
+            foreach (GroupCenter center in StaticDatabase.allGroupCenters.Where(g => !g.isBuiltIn))
+            {
+                center.DeleteGroupCenter();
+            }
             deletedInstances.Clear();
+            deletedGroups.Clear();
+            ConfigParser.failedStatics.Clear();
 
-            // reset the Database to empty state, as nothing should be loaded anymore
-            StaticDatabase.Reset();
-            ConnectionManager.ResetAll();
+            // reset the Database, as nothing should be loaded anymore. What is made from KSP's own objects and not from
+            // configs (KSC and Making History groups with their launch sites, KSP's models) stays.
+            StaticDatabase.ResetToBuiltin();
             DecalsDatabase.ResetAll();
 
-            // Load up everything
-            // PQSMapDecal
+            // Load up everything, in the same order as in Awake
             Log.PerfStart("loading MapDecals");
-            MapDecalUtils.GetSquadMaps();
             ConfigParser.LoadAllMapDecalMaps();
+            ConfigParser.LoadAllGroupCenter();
             ConfigParser.LoadAllMapDecals();
             Log.PerfStop("loading MapDecals");
             // end PQSMapDecal
             Log.PerfStart("Loading Instances");
-
-            SquadStatics.LoadSquadModels();
 
             LoadModels();
             //  SDTest.WriteTextures();
 
             LoadModelInstances();
             Log.PerfStop("Loading Instances");
+            if (saveGame != null)
+            {
+                Modules.Career.CareerMapDecals.LoadDecals(saveGame);
+                Modules.Career.CareerGroups.LoadGroups(saveGame);
+                CareerObjects.LoadBuildings(saveGame);
+                CareerState.ResetFacilitiesOpenState();
+                CareerState.Load(saveGame);
+                ConnectionManager.LoadGroundStations();
+            }
             if (HighLogic.LoadedScene != GameScenes.MAINMENU)
             {
-                //ConfigNode careerNode = ConfigNode.Load(KSPUtil.ApplicationRootPath + "saves/" + HighLogic.SaveFolder + "/persistent.sfs");
-                //if (careerNode == null)
-                //{
-                //    Log.Error("Cannot find persitence file");
-                //}
-                //else
-                //{
-                //    CareerState.Load(careerNode.GetNode("SCENARIO", "name", "KerbalKonstructsSettings"));
-                //}
+                // a new group counts as switched on, but its statics are off: as after a scene change
+                StaticDatabase.ToggleActiveAllStatics(false);
                 UpdateCache();
             }
 
@@ -773,6 +819,12 @@ namespace KerbalKonstructs
         /// <summary>
         /// Unity Late Update. Used for KeyCodes and fixing facility levels on new games...
         /// </summary>
+        public void Update()
+        {
+            // key presses in KK's text fields shouldn't trigger KSP's shortcuts
+            TextInputLock.Update();
+        }
+
         public void LateUpdate()
         {
 
@@ -783,24 +835,39 @@ namespace KerbalKonstructs
                 CareerState.FixKSCFacilities();
             }
 
-            if (Input.GetKeyDown(KeyCode.L) && ((Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))))
+            // planet inputs of the KK ground shader (planet frame, haze, steep texture)
+            if (HighLogic.LoadedScene == GameScenes.FLIGHT || HighLogic.LoadedScene == GameScenes.SPACECENTER)
             {
-                UI2.EditorModeSelector.Toggle();
+                KKTerrainShader.UpdateGlobals(GetCurrentBody());
             }
 
 
+            // Ctrl+K in the Space Center: the editor works in flight, so a manual of it
+            if (HighLogic.LoadedScene == GameScenes.SPACECENTER && !KKEditorWindow.IsTyping()
+                && Input.GetKeyDown(KeyCode.K) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)))
+            {
+                EditorManual.Toggle();
+            }
+
             if (HighLogic.LoadedScene == GameScenes.FLIGHT)
             {
-                EditorGUI.instance.CheckEditorKeys();
+                InstanceEditor.instance.CheckEditorKeys();
 
                 GroupEditor.instance.CheckEditorKeys();
 
+                CareerEditor.instance.CheckEditorKeys();
 
-                if (Input.GetKeyDown(KeyCode.K) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)))
+                // the gizmo tools of the editor bar (move, rotate, angle snap) with the VAB / SPH keys
+                EditorModeSelector.CheckToolKeys();
+
+
+                // KK's own shortcuts don't act while typing into a text field either
+                bool typing = KKEditorWindow.IsTyping();
+                if (!typing && Input.GetKeyDown(KeyCode.K) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)))
                 {
                     StaticsEditorGUI.instance.ToggleEditor();
                 }
-                if (Input.GetKeyDown(KeyCode.Tab) && StaticsEditorGUI.instance.IsOpen())
+                if (!typing && Input.GetKeyDown(KeyCode.Tab) && KKEditorLogic.IsEditorOpen())
                 {
                     StaticsEditorGUI.instance.SelectMouseObject();
                 }
@@ -809,10 +876,14 @@ namespace KerbalKonstructs
                 //    StaticsEditorGUI.instance.SelectMouseObject();
                 //}
 
-                //if (KerbalKonstructs.instance.debugMode && (Input.GetKeyDown(KeyCode.L) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))))
-                //{
-                //    API.SpawnObject("KKflagDemo");
-                //}
+                // Ctrl+L, in debug mode: the career toolbar (save-game statics, groups and map decals, as mods place them)
+                if (!typing && debugMode && Input.GetKeyDown(KeyCode.L) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)))
+                {
+                    CareerToolbar.Toggle();
+                }
+
+                // the camera pivot follows the selection (not its rotation)
+                camControl.Follow();
 
                 if (useLegacyCamera && camControl.active)
                 {
@@ -827,15 +898,13 @@ namespace KerbalKonstructs
 
         #region Object Methods
 
+        /// <summary>
+        /// The model config editor used to spawn a preview static in the world, which was removed here.
+        /// It shows a spinning preview in its window now (UI2.ModelEditor), so there is nothing to delete.
+        /// Kept because many editor actions call it.
+        /// </summary>
         public void DeletePreviewObject()
         {
-            if (selectedModel != null)
-            {
-                if (ModelInfo.currPreview != null)
-                {
-                    ModelInfo.DestroyPreviewInstance(null);
-                }
-            }
         }
 
         /// <summary>
@@ -847,8 +916,8 @@ namespace KerbalKonstructs
 
             if (HighLogic.LoadedSceneIsGame)
             {
-                // Don't update visiblility when Editor is open
-                if (StaticsEditorGUI.instance.IsOpen())
+                // Don't update visiblility when Editor (or the career toolbar) is open
+                if (KKEditorLogic.IsAnyEditorOpen())
                 {
                     return;
                 }
@@ -925,69 +994,85 @@ namespace KerbalKonstructs
                     configUrl = configurl,
                     configPath = configurl.url.Substring(0, configurl.url.LastIndexOf('/')) + ".cfg",
                 };
-                ConfigParser.ParseInstanceConfig(instance, instanceCfgNode);
-
-                if (instance.CelestialBody == null)
+                if (!ConfigUtil.LoadGuarded("Static " + instanceCfgNode.GetValue("UUID") + " (" + model.name + ")", configurl.url, delegate { LoadInstance(instance, instanceCfgNode); }))
                 {
-                    instance = null;
-                    continue;
-                }
-
-                if (instance.Group == null)
-                {
-                    instance = null;
-                    continue;
-                }
-
-                //instance.mesh = Instantiate(model.prefab);
-                //if (instance.mesh == null)
-                //{
-                //    Log.UserError("KK: Could not find " + model.mesh + ".mu! Did the modder forget to include it or did you actually install it?");
-                //    instance = null;
-                //    continue;
-                //}
-
-                // create RadialPosition, If we don't have one.
-                if (instance.RadialPosition.Equals(Vector3.zero) && instance.RelativePosition.Equals(Vector3.zero))
-                {
-                    if (instance.RefLatitude != 361f && instance.RefLongitude != 361f)
+                    // the others go on; its config stays in the file when that is saved
+                    ConfigParser.failedStatics.Add(ConfigParser.StaticKey(instanceCfgNode));
+                    try
                     {
-                        instance.RadialPosition = (instance.CelestialBody.GetRelSurfaceNVector(instance.RefLatitude, instance.RefLongitude).normalized * instance.CelestialBody.Radius);
-                        Log.UserInfo("creating new RadialPosition for: " + instance.configPath + " " + instance.RadialPosition.ToString());
+                        instance.Destroy();
                     }
-                    else
+                    catch (Exception e)
                     {
-                        Log.UserError("Neither RelativePosition, RadialPosition or RefLatitude+RefLongitude found: " + instance.configPath);
-                        continue;
+                        Log.UserError("What was made of it could not be removed: " + e);
                     }
                 }
-
-                instance.Orientate();
-
-                if (!StaticDatabase.HasInstance(instance))
-                {
-                    instance.Destroy();
-                    continue;
-                }
-
-                //instance.TrySpawn();
-
-                LaunchSiteManager.AttachLaunchSite(instance, instanceCfgNode);
-                AttachFacilities(instance, instanceCfgNode);
-
-
-
-                instance.grassColor2Configs = instanceCfgNode.GetNodes("GrassColor2").ToList();
-
-                // update the references
-                foreach (var facility in instance.myFacilities)
-                {
-                    facility.staticInstance = instance;
-                }
-
-                instance.Deactivate();
-
             }
+        }
+
+
+        private static void LoadInstance(StaticInstance instance, ConfigNode instanceCfgNode)
+        {
+            ConfigParser.ParseInstanceConfig(instance, instanceCfgNode);
+
+            if (instance.CelestialBody == null || instance.Group == null)
+            {
+                instance.Destroy();
+                return;
+            }
+
+            //instance.mesh = Instantiate(model.prefab);
+            //if (instance.mesh == null)
+            //{
+            //    Log.UserError("KK: Could not find " + model.mesh + ".mu! Did the modder forget to include it or did you actually install it?");
+            //    instance = null;
+            //    continue;
+            //}
+
+            // create RadialPosition, If we don't have one.
+            if (instance.RadialPosition.Equals(Vector3.zero) && instance.RelativePosition.Equals(Vector3.zero))
+            {
+                if (instance.RefLatitude != 361f && instance.RefLongitude != 361f)
+                {
+                    instance.RadialPosition = (instance.CelestialBody.GetRelSurfaceNVector(instance.RefLatitude, instance.RefLongitude).normalized * instance.CelestialBody.Radius);
+                    Log.UserInfo("creating new RadialPosition for: " + instance.configPath + " " + instance.RadialPosition.ToString());
+                }
+                // (a RelativePosition of zero in the config is a position too: exactly at the group center)
+                else if (!instanceCfgNode.HasValue("RelativePosition"))
+                {
+                    Log.UserError("Neither RelativePosition, RadialPosition or RefLatitude+RefLongitude found: " + instance.configPath);
+                    instance.Destroy();
+                    return;
+                }
+            }
+
+            instance.Orientate();
+
+            if (!StaticDatabase.HasInstance(instance))
+            {
+                instance.Destroy();
+                return;
+            }
+
+            //instance.TrySpawn();
+
+            // before the launch site: registering a launch site spawns the static (instance.mesh), and its grass
+            // modules read their settings from grassColor2Configs when they start
+            instance.grassColor2Configs = instanceCfgNode.GetNodes("GrassColor2").ToList();
+
+            LaunchSiteManager.AttachLaunchSite(instance, instanceCfgNode);
+            AttachFacilities(instance, instanceCfgNode);
+
+
+
+
+            // update the references
+            foreach (var facility in instance.myFacilities)
+            {
+                facility.staticInstance = instance;
+            }
+
+            instance.Deactivate();
         }
 
 
@@ -996,138 +1081,152 @@ namespace KerbalKonstructs
         /// </summary>
 		public void LoadModels()
         {
-            UrlDir.UrlConfig[] configs = GameDatabase.Instance.GetConfigs("STATIC");
-
-            foreach (UrlDir.UrlConfig conf in configs)
+            foreach (UrlDir.UrlConfig conf in GameDatabase.Instance.GetConfigs("STATIC"))
             {
+                ConfigUtil.LoadGuarded("Model", conf.url, delegate { LoadModel(conf); });
+            }
+        }
 
-                // ignore referenced objects
-                if (conf.config.HasValue("pointername"))
+
+        private void LoadModel(UrlDir.UrlConfig conf)
+        {
+            // ignore referenced objects
+            if (conf.config.HasValue("pointername"))
+            {
+                if ((!String.IsNullOrEmpty(conf.config.GetValue("pointername")) && !conf.config.GetValue("pointername").Equals("none", StringComparison.CurrentCultureIgnoreCase)))
                 {
-                    if ((!String.IsNullOrEmpty(conf.config.GetValue("pointername")) && !conf.config.GetValue("pointername").Equals("none", StringComparison.CurrentCultureIgnoreCase)))
-                    {
-                        continue;
-                    }
+                    return;
                 }
-                // Check if an modelname is set we can use, else set one
-                string modelName = conf.config.GetValue("name");
+            }
+            // Check if an modelname is set we can use, else set one
+            string modelName = conf.config.GetValue("name");
+            if (String.IsNullOrEmpty(modelName))
+            {
+                Log.UserWarning("No Name Found in configuration : " + conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg");
+                string modelTitle = conf.config.GetValue("title");
+                // no title either: fall through to the config-path fallback below instead of throwing
+                modelName = String.IsNullOrEmpty(modelTitle) ? "" : Regex.Replace(modelTitle, @"\s+", "");
                 if (String.IsNullOrEmpty(modelName))
                 {
-                    Log.UserWarning("No Name Found in configuration : " + conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg");
-                    modelName = Regex.Replace(conf.config.GetValue("title"), @"\s+", "");
-                    if (String.IsNullOrEmpty(modelName))
+                    modelName = conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg";
+                }
+                if (!String.IsNullOrEmpty(modelName))
+                {
+                    conf.config.SetValue("name", modelName, true);
+                }
+                else
+                {
+                    Log.Error("No Name Found in configuration : " + conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg");
+                    return;
+                }
+            }
+
+            StaticModel model = new StaticModel
+            {
+                path = Path.GetDirectoryName(Path.GetDirectoryName(conf.url)).Replace("\\", "/"),
+                name = modelName,
+                config = conf.url,
+                configPath = conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg"
+            };
+
+            ConfigParser.ParseModelConfig(model, conf.config);
+
+            if (String.IsNullOrEmpty(model.mesh))
+            {
+                Log.UserError("No mesh found in configuration, skipping: " + model.configPath);
+                return;
+            }
+
+            if (model.mesh.Contains('.'))
+            {
+                model.mesh = model.mesh.Substring(0, model.mesh.LastIndexOf('.'));
+                //                model.settings = KKAPI.loadConfig(conf.config, KKAPI.getModelSettings());
+            }
+            model.prefab = GameDatabase.Instance.GetModelPrefab(model.path + "/" + model.mesh);
+
+            if (model.prefab == null)
+            {
+                Log.UserError("Could not find " + model.path + "/" + model.mesh + ".mu!");
+                return;
+            }
+
+            //foreach (MeshRenderer renderer in model.prefab.GetComponentsInChildren<MeshRenderer>(true))
+            //{
+            //    renderer.sharedMaterial.shader = KKGraphics.GetShader("Standard");
+            //}
+            //model.prefab.isStatic = true;
+            //StaticBatchingUtility.Combine(model.prefab);
+
+            foreach (ConfigNode ins in conf.config.GetNodes("MODULE"))
+            {
+                StaticModule module = new StaticModule();
+                foreach (ConfigNode.Value value in ins.values)
+                {
+                    switch (value.name)
                     {
-                        modelName = conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg";
+                        case "namespace":
+                            module.moduleNamespace = value.value;
+                            break;
+                        case "name":
+                            module.moduleClassname = value.value;
+                            break;
+                        default:
+                            module.moduleFields[value.name] = value.value;
+                            break;
                     }
-                    if (!String.IsNullOrEmpty(modelName))
+                }
+
+                // grass: a KKTerrain module (drawn like the terrain underneath) instead of a GrasColor or GrassColor2 module
+                KKTerrain.ReplaceGrassModule(module, model.name);
+
+                // check for unused AdvTexture Modules
+                if (module.moduleClassname == "AdvancedTextures")
+                {
+                    bool transformFound = false;
+                    string transforms = "";
+                    string[] seperators = new string[] { " ", ",", ";" };
+                    List<string> targetTransforms = new List<string> { "Any" };
+
+                    if (module.moduleFields.ContainsKey("transforms"))
                     {
-                        conf.config.SetValue("name", modelName, true);
+                        transforms = module.moduleFields["transforms"];
+                        targetTransforms = transforms.Split(seperators, StringSplitOptions.RemoveEmptyEntries).ToList();
+                        foreach (MeshRenderer renderer in model.prefab.GetComponentsInChildren<MeshRenderer>(true))
+                        {
+                            if (!transforms.Equals("Any", StringComparison.CurrentCultureIgnoreCase) && !targetTransforms.Contains(renderer.transform.name))
+                            {
+                                continue;
+                            }
+                            transformFound = true;
+                        }
                     }
                     else
                     {
-                        Log.Error("No Name Found in configuration : " + conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg");
+                        transformFound = true;
+                    }
+                    if (!transformFound)
+                    {
+                        //Log.Normal("Adv Texture Preload: transforms not found: " + transforms + " on model: " + model.name);
                         continue;
                     }
                 }
-
-                StaticModel model = new StaticModel
+                if (model.modules == null)
                 {
-                    path = Path.GetDirectoryName(Path.GetDirectoryName(conf.url)).Replace("\\", "/"),
-                    name = modelName,
-                    config = conf.url,
-                    configPath = conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg"
-                };
-
-                ConfigParser.ParseModelConfig(model, conf.config);
-
-                if (model.mesh.Contains('.'))
-                {
-                    model.mesh = model.mesh.Substring(0, model.mesh.LastIndexOf('.'));
-                    //                model.settings = KKAPI.loadConfig(conf.config, KKAPI.getModelSettings());
+                    model.modules = new List<StaticModule>();
                 }
-                model.prefab = GameDatabase.Instance.GetModelPrefab(model.path + "/" + model.mesh);
-
-                if (model.prefab == null)
-                {
-                    Log.UserError("Could not find " + model.path + "/" + model.mesh + ".mu!");
-                    continue;
-                }
-
-                //foreach (MeshRenderer renderer in model.prefab.GetComponentsInChildren<MeshRenderer>(true))
-                //{
-                //    renderer.sharedMaterial.shader = KKGraphics.GetShader("Standard");
-                //}
-                //model.prefab.isStatic = true;
-                //StaticBatchingUtility.Combine(model.prefab);
-
-                foreach (ConfigNode ins in conf.config.GetNodes("MODULE"))
-                {
-                    StaticModule module = new StaticModule();
-                    foreach (ConfigNode.Value value in ins.values)
-                    {
-                        switch (value.name)
-                        {
-                            case "namespace":
-                                module.moduleNamespace = value.value;
-                                break;
-                            case "name":
-                                module.moduleClassname = value.value;
-                                break;
-                            default:
-                                module.moduleFields.Add(value.name, value.value);
-                                break;
-                        }
-                    }
-
-                    // check for unused AdvTexture Modules
-                    if (module.moduleClassname == "AdvancedTextures")
-                    {
-                        bool transformFound = false;
-                        string transforms = "";
-                        string[] seperators = new string[] { " ", ",", ";" };
-                        List<string> targetTransforms = new List<string> { "Any" };
-
-                        if (module.moduleFields.ContainsKey("transforms"))
-                        {
-                            transforms = module.moduleFields["transforms"];
-                            targetTransforms = transforms.Split(seperators, StringSplitOptions.RemoveEmptyEntries).ToList();
-                            foreach (MeshRenderer renderer in model.prefab.GetComponentsInChildren<MeshRenderer>(true))
-                            {
-                                if (!transforms.Equals("Any", StringComparison.CurrentCultureIgnoreCase) && !targetTransforms.Contains(renderer.transform.name))
-                                {
-                                    continue;
-                                }
-                                transformFound = true;
-                            }
-                        }
-                        else
-                        {
-                            transformFound = true;
-                        }
-                        if (!transformFound)
-                        {
-                            //Log.Normal("Adv Texture Preload: transforms not found: " + transforms + " on model: " + model.name);
-                            continue;
-                        }
-                    }
-                    if (model.modules == null)
-                    {
-                        model.modules = new List<StaticModule>();
-                    }
-                    model.modules.Add(module);
-                }
-
-                if (model.keepConvex != true)
-                {
-                    foreach (MeshCollider collider in model.prefab.GetComponentsInChildren<MeshCollider>(true))
-                    {
-                        Log.Debug("Making collider " + collider.name + " concave.");
-                        collider.convex = false;
-                    }
-                }
-
-                StaticDatabase.RegisterModel(model, modelName);
+                model.modules.Add(module);
             }
+
+            if (model.keepConvex != true)
+            {
+                foreach (MeshCollider collider in model.prefab.GetComponentsInChildren<MeshCollider>(true))
+                {
+                    Log.Debug("Making collider " + collider.name + " concave.");
+                    collider.convex = false;
+                }
+            }
+
+            StaticDatabase.RegisterModel(model, modelName);
         }
 
         /// <summary>
@@ -1152,7 +1251,7 @@ namespace KerbalKonstructs
                 StaticModel model = StaticDatabase.GetModelByName(modelname);
                 if (model != null)
                 {
-                    LoadInstances(conf, model);
+                    ConfigUtil.LoadGuarded("Statics", conf.url, delegate { LoadInstances(conf, model); });
                 }
                 else { Log.UserError("No Model named " + modelname + " found as defined in: " + conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg"); }
             }
@@ -1171,19 +1270,17 @@ namespace KerbalKonstructs
                 return;
             }
 
-            KKFacilityType facType;
-            try
+            // the type is in the node itself (old format, or a Facility node) or only in its Facility nodes
+            string typeName = cfgNode.GetValue("FacilityType");
+            KKFacilityType facType = KKFacilityType.None;
+            if (!string.IsNullOrEmpty(typeName) && !Enum.TryParse(typeName, true, out facType))
             {
-                facType = (KKFacilityType)Enum.Parse(typeof(KKFacilityType), cfgNode.GetValue("FacilityType"), true);
-            }
-            catch(ArgumentException ex)
-            {
-                instance.legacyfacilityID = cfgNode.GetValue("FacilityType");
+                facType = KKFacilityType.None;
+                instance.legacyfacilityID = typeName;
                 instance.FacilityType = "None";
                 instance.facilityType = KKFacilityType.None;
-                facType = KKFacilityType.None;
-                Log.UserWarning(ex.Message);
-                //Log.UserError("Unknown Facility Type: " + cfgNode.GetValue("FacilityType") + " in file: " + instance.configPath );
+                Log.UserWarning("Unknown facility type \"" + typeName + "\" of the static " + instance.UUID + " (" + ((instance.model != null) ? instance.model.name : "no model") + ") in "
+                    + (string.IsNullOrEmpty(instance.configPath) ? "no config file" : instance.configPath) + ", ignoring it");
             }
 
 
@@ -1194,7 +1291,7 @@ namespace KerbalKonstructs
             }
             // Stuff for recursive Facilities
             instance.facilityType = facType;
-            instance.FacilityType = cfgNode.GetValue("FacilityType");
+            instance.FacilityType = typeName;
 
             switch (facType)
             {
@@ -1227,15 +1324,6 @@ namespace KerbalKonstructs
                 case KKFacilityType.Barracks:
                     instance.myFacilities.Add(instance.gameObject.AddComponent<Barracks>().ParseConfig(cfgNode));
                     break;
-                case KKFacilityType.LandingGuide:
-                    instance.myFacilities.Add(instance.gameObject.AddComponent<LandingGuide>().ParseConfig(cfgNode));
-                    break;
-                case KKFacilityType.TouchdownGuideL:
-                    instance.myFacilities.Add(instance.gameObject.AddComponent<TouchdownGuideL>().ParseConfig(cfgNode));
-                    break;
-                case KKFacilityType.TouchdownGuideR:
-                    instance.myFacilities.Add(instance.gameObject.AddComponent<TouchdownGuideR>().ParseConfig(cfgNode));
-                    break;
                 case KKFacilityType.RecoveryBase:
                     instance.myFacilities.Add(instance.gameObject.AddComponent<RecoveryBase>().ParseConfig(cfgNode));
                     break;
@@ -1258,27 +1346,35 @@ namespace KerbalKonstructs
         internal void SaveModelConfig(StaticModel mModelToSave)
         {
             StaticModel model = StaticDatabase.GetModelByName(mModelToSave.name);
-
-
-            ConfigNode staticNode = new ConfigNode("STATIC");
             ConfigNode modelConfig = GameDatabase.Instance.GetConfigNode(model.config);
+            if (modelConfig == null)
+            {
+                Log.UserWarning("No config found to save the model " + model.name);
+                return;
+            }
 
             ConfigParser.WriteModelConfig(model, modelConfig);
 
 
+            // statics that weren't loaded (their body isn't installed, or an error) stay in the file
+            ConfigNode[] notLoaded = modelConfig.GetNodes("Instances").Where(ConfigParser.IsNotLoaded).ToArray();
             modelConfig.RemoveNodes("Instances");
+            foreach (ConfigNode inst in notLoaded)
+            {
+                modelConfig.AddNode(inst);
+            }
 
             foreach (StaticInstance instance in StaticDatabase.GetInstancesFromModel(model))
             {
-                if (instance.isInSavegame) continue;
+                // only the statics of this file: those of other files would be there twice after the next start
+                if (instance.isInSavegame || instance.configPath != model.configPath) continue;
 
                 ConfigNode inst = new ConfigNode("Instances");
                 ConfigParser.WriteInstanceConfig(instance, inst);
                 modelConfig.nodes.Add(inst);
             }
 
-            staticNode.AddNode(modelConfig);
-            staticNode.Save(KSPUtil.ApplicationRootPath + "GameData/" + model.configPath, "Generated by Kerbal Konstructs");
+            ConfigParser.SaveModelNode(model, modelConfig);
 
         }
 
@@ -1305,42 +1401,37 @@ namespace KerbalKonstructs
                     continue;
                 }
 
-                if (instance.configPath == instance.model.configPath)
-                {
-                    SaveModelConfig(instance.model);
-                }
-                else
-                {
-                    // find all instances with the same configPath. 
-                    instance.SaveConfig();
-                }
+                // all instances with the same configPath, also of several models
+                instance.SaveConfig();
 
                 processedInstances.Add(instance.configPath);
             }
 
             // check for orqhaned files
+            foreach (StaticModel model in deletedInstances.Where(deleted => deleted.configPath == deleted.model.configPath).Select(deleted => deleted.model).Distinct().ToArray())
+            {
+                // keep the mode definition
+                SaveModelConfig(model);
+            }
             foreach (StaticInstance deletedInstance in deletedInstances)
             {
-                if (!processedInstances.Contains(deletedInstance.configPath))
+                if (String.IsNullOrEmpty(deletedInstance.configPath) || processedInstances.Contains(deletedInstance.configPath))
                 {
-                    if (deletedInstance.configPath == deletedInstance.model.configPath)
-                    {
-                        // keep the mode definition
-                        SaveModelConfig(deletedInstance.model);
-                    }
-                    else
-                    {
-                        if (!String.IsNullOrEmpty(deletedInstance.configPath))
-                        {
-                            // remove the file
-                            File.Delete(KSPUtil.ApplicationRootPath + "GameData/" + deletedInstance.configPath);
-                        }
-                    }
+                    continue;
                 }
+                // no instance left in it: removes the file, unless there is something else in it
+                ConfigParser.SaveInstanceByCfg(deletedInstance.configPath);
                 processedInstances.Add(deletedInstance.configPath);
 
             }
             deletedInstances.Clear();
+
+            ConfigParser.SaveAllMapDecals();
+
+            // the editors' "unsaved" marks
+            InstanceEditor.MarkAllSaved();
+            GroupEditor.MarkAllSaved();
+            TerrainEditor.MarkAllSaved();
         }
 
         internal void SaveGroupCenters()
@@ -1349,9 +1440,10 @@ namespace KerbalKonstructs
 
             foreach (GroupCenter center in deletedGroups)
             {
-                if (File.Exists(KSPUtil.ApplicationRootPath + "GameData/" + center.configPath))
+                // removes the file, unless there is something else in it
+                if (!string.IsNullOrEmpty(center.configPath))
                 {
-                    File.Delete(KSPUtil.ApplicationRootPath + "GameData/" + center.configPath);
+                    ConfigParser.SaveGroupCenterFile(center.configPath);
                 }
             }
             deletedGroups.Clear();
@@ -1371,6 +1463,27 @@ namespace KerbalKonstructs
             }
         }
 
+
+
+        /// <summary>
+        /// Removes a static on behalf of the player or a mod: tells API.OnStaticRemoved first (while the static still
+        /// exists), removes its launch site like API.RemoveLaunchSite (OnLaunchSiteRemoved, ILS entry, default and last
+        /// used launch sites fall back to the KSC), then deletes it. Unloading statics (save game, scene) uses
+        /// DeleteInstance or StaticInstance.Destroy, without the events.
+        /// </summary>
+        public void RemoveInstance(StaticInstance instance)
+        {
+            if (instance == null)
+            {
+                return;
+            }
+            API.OnStaticRemoved.Invoke(instance);
+            if (instance.hasLauchSites && instance.launchSite != null)
+            {
+                LaunchSiteManager.RemoveLaunchSiteFromStatic(instance.launchSite);
+            }
+            DeleteInstance(instance);
+        }
 
 
         public void DeleteInstance(StaticInstance Instance)

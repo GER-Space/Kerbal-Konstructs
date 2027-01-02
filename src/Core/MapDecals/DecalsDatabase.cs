@@ -34,6 +34,12 @@ namespace KerbalKonstructs.Core
         /// Removes a Instance from the group and instance lists.
         /// </summary>
         /// <param name="instance"></param>
+        /// <summary>
+        /// Decals deleted in the editor since the last Save All: their config files are rewritten or removed then
+        /// </summary>
+        internal static List<MapDecalInstance> deletedMapDecals = new List<MapDecalInstance>();
+
+
         internal static void DeleteMapDecalInstance(MapDecalInstance instance)
         {
             if (_allMapDecalInstances.Contains(instance))
@@ -59,14 +65,23 @@ namespace KerbalKonstructs.Core
             }
             foreach (CelestialBody body in dirtyBodies)
             {
-                body.pqsController.RebuildSphere();
+                MapDecalUtils.RebuildSphere(body);
             }
+            // KSP's own maps and "None" have no config (MapDecalUtils.GetSquadMaps): they stay
+            List<MapDecalsMap> builtinMaps = allHeightMaps.FindAll(map => string.IsNullOrEmpty(map.path));
+            builtinMaps.AddRange(allColorMaps.FindAll(map => string.IsNullOrEmpty(map.path)));
+
             heightMapList.Clear();
             colorMapList.Clear();
             allHeightMaps.Clear();
             allColorMaps.Clear();
             _allMapDecalInstances.Clear();
             allMapDecalInstances = new MapDecalInstance[0];
+
+            foreach (MapDecalsMap map in builtinMaps)
+            {
+                RegisterMap(map);
+            }
 
         }
 
@@ -109,6 +124,18 @@ namespace KerbalKonstructs.Core
 
         }
 
+        /// <summary>The height map of that name, or null (without a warning: "None" or a map that isn't there)</summary>
+        internal static MapDecalsMap FindHeightMap(string name)
+        {
+            return name != null && heightMapList.TryGetValue(name, out MapDecalsMap map) ? map : null;
+        }
+
+        /// <summary>The color map of that name, or null (without a warning)</summary>
+        internal static MapDecalsMap FindColorMap(string name)
+        {
+            return name != null && colorMapList.TryGetValue(name, out MapDecalsMap map) ? map : null;
+        }
+
         internal static MapDecalsMap GetHeightMapByName(string name)
         {
             if (!heightMapList.ContainsKey(name))
@@ -133,27 +160,6 @@ namespace KerbalKonstructs.Core
             {
                 return colorMapList[name];
             }
-        }
-
-        internal static GroupCenter GetCloesedCenter(Vector3 myPosition)
-        {
-            if (StaticDatabase.allGroupCenters.Length == 0)
-            {
-                return null;
-            }
-
-            GroupCenter closest = StaticDatabase.allGroupCenters[0];
-            float dist = Vector3.Distance(myPosition, closest.gameObject.transform.position);
-            foreach (GroupCenter center in StaticDatabase.allGroupCenters)
-            {
-                if (Vector3.Distance(myPosition, center.gameObject.transform.position) < dist)
-                {
-                    dist = Vector3.Distance(myPosition, center.gameObject.transform.position);
-                    closest = center;
-                }
-            }
-
-            return closest;
         }
 
     }

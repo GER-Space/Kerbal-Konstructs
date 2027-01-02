@@ -1,4 +1,5 @@
 ﻿using CustomPreLaunchChecks;
+using HarmonyLib;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -10,31 +11,25 @@ namespace KerbalKonstructs.Core
 {
     internal class LaunchSiteChecks
     {
-        internal static AsmUtils.Detour findVesselDetour;
-        internal static AsmUtils.Detour findVesselDetour2;
-
+        /// <summary>
+        /// Registers KK's own pre-launch checks. KSP's FindVesselsLandedAt is replaced by the Harmony patches
+        /// at the end of this file (FindVesselsLandedAtPatch, FindVesselsLandedAtListPatch).
+        /// </summary>
         internal static void PrepareSystem()
         {
-
-            MethodBase oldFindVesselFunction = typeof(ShipConstruction).GetMethods(BindingFlags.Static | BindingFlags.Public)
-                .Where(mi => mi.Name == "FindVesselsLandedAt" && mi.GetParameters().Length == 6).FirstOrDefault();
-            MethodBase newFindVesselFunction = typeof(LaunchSiteChecks).GetMethod("FindVesselsLandedAtKK", BindingFlags.Static | BindingFlags.Public);
-
-            findVesselDetour = new AsmUtils.Detour(oldFindVesselFunction, newFindVesselFunction);
-            findVesselDetour.Install();
-
-            MethodBase oldFindVesselFunction2 = typeof(ShipConstruction).GetMethods(BindingFlags.Static | BindingFlags.Public)
-                .Where(mi => mi.Name == "FindVesselsLandedAt" && mi.GetParameters().Length == 2).FirstOrDefault();
-            MethodBase newFindVesselFunction2 = typeof(LaunchSiteChecks).GetMethod("FindVesselsLandedAt2", BindingFlags.Static | BindingFlags.Public);
-
-            findVesselDetour2 = new AsmUtils.Detour(oldFindVesselFunction2, newFindVesselFunction2);
-            findVesselDetour2.Install();
-
-
             CPLC.RegisterCheck(GetSizeCheck);
             CPLC.RegisterCheck(GetMassCheck);
             CPLC.RegisterCheck(GetPartCheck);
 
+        }
+
+
+        /// <summary>
+        /// Is a size or mass, rounded like in the messages, in the site's limit? The limit itself is allowed, 0 is none.
+        /// </summary>
+        internal static bool IsInLimit(float value, float limit)
+        {
+            return limit == 0f || (float)Math.Round(value, 1) <= limit;
         }
 
 
@@ -99,11 +94,11 @@ namespace KerbalKonstructs.Core
                 }
 
                 bool retval = false;
-                if (launchSite.LaunchSiteWidth == 0f || launchSite.LaunchSiteWidth > Math.Round(shipSize.x, 1))
+                if (IsInLimit(shipSize.x, launchSite.LaunchSiteWidth))
                 {
                     retval = true;
                 }
-                if (retval && (launchSite.LaunchSiteLength == 0f || (launchSite.LaunchSiteLength > Math.Round(shipSize.z, 1))))
+                if (retval && (IsInLimit(shipSize.z, launchSite.LaunchSiteLength)))
                 {
                     retval = true;
                 }
@@ -111,7 +106,7 @@ namespace KerbalKonstructs.Core
                 {
                     retval = false;
                 }
-                if (retval && (launchSite.LaunchSiteHeight == 0f || (launchSite.LaunchSiteHeight > Math.Round(shipSize.y, 1))))
+                if (retval && (IsInLimit(shipSize.y, launchSite.LaunchSiteHeight)))
                 {
                     retval = true;
                 }
@@ -194,7 +189,7 @@ namespace KerbalKonstructs.Core
                     return false;
                 }
 
-                if (launchSite.MaxCraftMass == 0f || launchSite.MaxCraftMass > Math.Round(shipMass, 1))
+                if (IsInLimit(shipMass, launchSite.MaxCraftMass))
                 {
                     return true;
                 }
@@ -268,7 +263,7 @@ namespace KerbalKonstructs.Core
                     return false;
                 }
 
-                if (launchSite.MaxCraftParts == 0 || launchSite.MaxCraftParts > shipParts)
+                if (launchSite.MaxCraftParts == 0 || launchSite.MaxCraftParts >= shipParts)
                 {
                     return true;
                 }
@@ -382,90 +377,119 @@ namespace KerbalKonstructs.Core
                 }
             }
 
-            if (vessel.orbitSnapShot.ReferenceBodyIndex == launchSite.body.flightGlobalsIndex)
+            if (vessel.situation != Vessel.Situations.SPLASHED && vessel.situation != Vessel.Situations.LANDED && vessel.situation != Vessel.Situations.PRELAUNCH)
             {
-                if (vessel.situation == Vessel.Situations.SPLASHED || vessel.situation == Vessel.Situations.LANDED || vessel.situation == Vessel.Situations.PRELAUNCH)
-                {
-                    CelestialBody body = FlightGlobals.Bodies[vessel.orbitSnapShot.ReferenceBodyIndex];
-                    Vector3 position = body.GetWorldSurfacePosition(vessel.latitude, vessel.longitude, vessel.altitude);
-                    float distance = Vector3.Distance(position, launchSite.staticInstance.gameObject.transform.position);
+                return false;
+            }
+            if (vessel.orbitSnapShot.ReferenceBodyIndex != launchSite.body.flightGlobalsIndex)
+            {
+                return false;
+            }
+            if (!GetSpawnLatLon(launchSite, out double siteLatitude, out double siteLongitude))
+            {
+                // one of KSP's own sites without a spawn point KK knows: only the name counts, like in KSP
+                return false;
+            }
 
-                    if (body == null)
-                    {
-                        Log.Normal($"Could not find body for vessel ({vessel.vesselName})");
-                        return false;
-                    }
-
-                    if (body != launchSite.body)
-                    {
-                        Log.Normal($"Vessel ({vessel.vesselName}) is on different body than Launchsite");
-                        return false;
-                    }
-
-                    if (distance == 0)
-                    {
-                        Log.Normal($"Vessel ({vessel.vesselName}) has same position as Launchsite, probably floating point error. Using gps checks instead.");
-
-                        Vector2d tol = GetLatLonTolerance(launchSite.staticInstance.groupCenter.RefLatitude, launchSite.staticInstance.groupCenter.RefLongitude, maxDistance, body.Radius + launchSite.staticInstance.groupCenter.RadiusOffset);
-
-                        if (Math.Abs(vessel.latitude - launchSite.staticInstance.groupCenter.RefLatitude) > tol.y || Math.Abs(vessel.longitude - launchSite.staticInstance.groupCenter.RefLongitude) > tol.x)
-                        {
-                            Log.Normal($"Vessel ({vessel.vesselName}) is outside lat/lon tolerance");
-                            Log.Debug($"Lat/Lon tolerance: {tol.y}, {tol.x}");
-                            Log.Debug($"Vessel Lat/Lon: {vessel.latitude}, {vessel.longitude}");
-                            Log.Debug($"Launchsite Lat/Lon: {launchSite.staticInstance.groupCenter.RefLatitude}, {launchSite.staticInstance.groupCenter.RefLongitude}");
-                            return false;
-                        }
-                        else
-                        {
-                            Log.Normal($"Found Vessel ({vessel.vesselName}) at Launchsite inside lat/lon tolerance");
-                            Log.Debug($"Lat/Lon tolerance: {tol.y}, {tol.x}");
-                            Log.Debug($"Vessel Lat/Lon: {vessel.latitude}, {vessel.longitude}");
-                            Log.Debug($"Launchsite Lat/Lon: {launchSite.staticInstance.groupCenter.RefLatitude}, {launchSite.staticInstance.groupCenter.RefLongitude}");
-                            return true;
-                        }
-                    }
-                    else if (distance < maxDistance)
-                    {
-                        Log.Normal($"Found Vessel ({vessel.vesselName}) at Launchsite with distance: " + distance);
-                        return true;
-                    }
-                }
+            double distance = KKMath.SurfaceDistance(launchSite.body, vessel.latitude, vessel.longitude, siteLatitude, siteLongitude);
+            if (distance < maxDistance)
+            {
+                Log.Normal($"Found Vessel ({vessel.vesselName}) at Launchsite with distance: " + distance);
+                return true;
             }
             return false;
         }
 
-        public static Vector2d GetLatLonTolerance(double lat, double lon, double squareSize, double bodySize)
+        /// <summary>
+        /// The lat / lon of the point vessels are launched from (the site's static, when that has no such transform).
+        /// Not from the world position: that is a float, and bodies far away from the scene's origin are in steps of up
+        /// to kilometers there. Instead it is the group center's (double) plus the position relative to it.
+        /// False for KSP's own sites without a spawn point.
+        /// </summary>
+        private static bool GetSpawnLatLon(KKLaunchSite launchSite, out double latitude, out double longitude)
         {
-            Vector2d dest(double latRad, double lonRad, double bearingRad, double angDist)
+            latitude = 0d;
+            longitude = 0d;
+            StaticInstance instance = launchSite.staticInstance;
+
+            Transform spawnPoint = null;
+            if (!string.IsNullOrEmpty(launchSite.LaunchPadTransform) && instance.mesh != null)
             {
-                Vector2d res = new Vector2d(0, 0);
-
-                // lon = x, lat = y
-                res.x = Math.Asin(Math.Sin(latRad) * Math.Cos(angDist) + Math.Cos(latRad) * Math.Sin(angDist) * Math.Cos(bearingRad));
-                res.y = lonRad + Math.Atan2(Math.Sin(bearingRad) * Math.Sin(angDist) * Math.Cos(latRad), Math.Cos(angDist) - Math.Sin(latRad) * Math.Sin(res.x));
-
-                res.y = (res.y + Math.PI) % (2 * Math.PI) - Math.PI;
-
-                return res;
+                spawnPoint = instance.mesh.transform.Find(launchSite.LaunchPadTransform);
+            }
+            if (spawnPoint == null)
+            {
+                if (launchSite.isStockSite)
+                {
+                    return false;
+                }
+                spawnPoint = instance.gameObject.transform;
             }
 
-            double s = squareSize / 2d;
+            // position in the group, up to the object that carries the group's statics
+            GroupCenter center = instance.groupCenter;
+            Transform groupTransform = center?.anchorTransform;
+            Vector3 position = Vector3.zero;
+            Transform current = spawnPoint;
+            while (current != null && current != groupTransform)
+            {
+                position = current.localPosition + current.localRotation * Vector3.Scale(current.localScale, position);
+                current = current.parent;
+            }
 
-            double latRads = lat * Math.PI / 180d;
-            double lonRads = lon * Math.PI / 180d;
-            double delta = s / bodySize;
+            if (current == null)
+            {
+                // KSP's own objects (KSC2, Making History) are not in KK's groups; they are on the home world
+                launchSite.body.GetLatLonAlt(spawnPoint.position, out latitude, out longitude, out double _);
+                return true;
+            }
 
-            Vector2d north = dest(latRads, lonRads, 0d, delta);
-            double deltaLat = Math.Abs(north.x - latRads) * 180d / Math.PI;
+            Vector3d centerPosition = launchSite.body.GetWorldSurfacePosition(center.RefLatitude, center.RefLongitude, center.RadiusOffset);
+            Vector3d offset = groupTransform.rotation * Vector3.Scale(groupTransform.lossyScale, position);
+            launchSite.body.GetLatLonAlt(centerPosition + offset, out latitude, out longitude, out double _);
+            return true;
+        }
+    }
 
-            Vector2d east = dest(latRads, lonRads, Math.PI / 2d, delta);
-            double deltaLon = Math.Abs(east.y - lonRads) * 180d / Math.PI;
 
-            deltaLat = Math.Min(0.2, deltaLat);
-            deltaLon = Math.Min(0.2, deltaLon);
+    /// <summary>
+    /// KSP's ShipConstruction.FindVesselsLandedAt (the overload with the out parameters) only knows the stock sites:
+    /// replaced by LaunchSiteChecks.FindVesselsLandedAtKK, which finds vessels on KK's launch sites too.
+    /// </summary>
+    [HarmonyPatch]
+    internal static class FindVesselsLandedAtPatch
+    {
+        static MethodBase TargetMethod()
+        {
+            return typeof(ShipConstruction).GetMethods(BindingFlags.Static | BindingFlags.Public)
+                .FirstOrDefault(mi => mi.Name == "FindVesselsLandedAt" && mi.GetParameters().Length == 6);
+        }
 
-            return new Vector2d(deltaLon, deltaLat);
+        static bool Prefix(FlightState __0, string __1, ref int __2, ref string __3, ref int __4, ref VesselType __5)
+        {
+            LaunchSiteChecks.FindVesselsLandedAtKK(__0, __1, out __2, out __3, out __4, out __5);
+            return false;
+        }
+    }
+
+
+    /// <summary>
+    /// KSP's ShipConstruction.FindVesselsLandedAt (the overload returning the list) only knows the stock sites:
+    /// replaced by LaunchSiteChecks.FindVesselsLandedAt2, which finds vessels on KK's launch sites too.
+    /// </summary>
+    [HarmonyPatch]
+    internal static class FindVesselsLandedAtListPatch
+    {
+        static MethodBase TargetMethod()
+        {
+            return typeof(ShipConstruction).GetMethods(BindingFlags.Static | BindingFlags.Public)
+                .FirstOrDefault(mi => mi.Name == "FindVesselsLandedAt" && mi.GetParameters().Length == 2);
+        }
+
+        static bool Prefix(FlightState __0, string __1, ref List<ProtoVessel> __result)
+        {
+            __result = LaunchSiteChecks.FindVesselsLandedAt2(__0, __1);
+            return false;
         }
     }
 }

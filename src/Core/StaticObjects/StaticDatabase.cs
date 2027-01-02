@@ -29,6 +29,32 @@ namespace KerbalKonstructs.Core
         private static Vector3 vPlayerPos = Vector3.zero;
 
 
+        /// <summary>
+        /// Empties the database, except for what is made from KSP's own objects: the built-in groups (KSC, Making
+        /// History) with KSP's launch sites, and the models of KSP's buildings
+        /// </summary>
+        internal static void ResetToBuiltin()
+        {
+            GroupCenter[] builtinCenters = allGroupCenters.Where(center => center.isBuiltIn).ToArray();
+            StaticModel[] builtinModels = allStaticModels.Where(model => model.isSquad && model.config == null).ToArray();
+
+            Reset();
+
+            foreach (GroupCenter center in builtinCenters)
+            {
+                // the statics from the configs are gone, with their launch sites
+                center.childInstances.Clear();
+                center.launchsites.RemoveAll(site => !site.isSquad);
+                center.hidden = false;
+                AddGroupCenter(center);
+            }
+            foreach (StaticModel model in builtinModels)
+            {
+                RegisterModel(model, model.name);
+            }
+        }
+
+
         internal static void Reset()
         {
 
@@ -37,6 +63,8 @@ namespace KerbalKonstructs.Core
             _allStaticInstances = new List<StaticInstance>();
             allStaticInstances = new StaticInstance[0];
             centersByPlanet = new Dictionary<string, Dictionary<string, GroupCenter>>();
+            allCenters = new Dictionary<string, GroupCenter>();
+            instancedByUUID = new Dictionary<string, StaticInstance>();
         }
 
         /// <summary>
@@ -89,7 +117,7 @@ namespace KerbalKonstructs.Core
         /// <param name="instance"></param>
         internal static void DeleteStaticFromDB(StaticInstance instance)
         {
-            if (instancedByUUID.ContainsKey(instance.UUID))
+            if (HasInstance(instance))
             {
                 instancedByUUID.Remove(instance.UUID);
             }
@@ -112,7 +140,7 @@ namespace KerbalKonstructs.Core
             instance.groupCenter = newGroup;
             instance.Group = newGroup.Group;
 
-            instance.transform.parent = newGroup.gameObject.transform;
+            instance.transform.parent = newGroup.anchorTransform;
 
             SetNewName(instance);
             newGroup.AddInstance(instance);
@@ -327,6 +355,11 @@ namespace KerbalKonstructs.Core
             }
         }
 
+        internal static bool HasModel(string name)
+        {
+            return !string.IsNullOrEmpty(name) && modelList.ContainsKey(name);
+        }
+
         internal static StaticModel GetModelByName(string name)
         {
             if (!modelList.ContainsKey(name))
@@ -342,7 +375,8 @@ namespace KerbalKonstructs.Core
 
         internal static bool HasInstance(StaticInstance instance)
         {
-            return instancedByUUID.ContainsKey(instance.UUID);
+            // (this static, not another one with the same UUID)
+            return !string.IsNullOrEmpty(instance.UUID) && instancedByUUID.TryGetValue(instance.UUID, out StaticInstance known) && known == instance;
         }
 
 

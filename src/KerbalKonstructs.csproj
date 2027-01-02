@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="12.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
 	<Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
 	<PropertyGroup>
@@ -23,18 +23,17 @@
 		<ErrorReport>prompt</ErrorReport>
 		<WarningLevel>4</WarningLevel>
 		<PlatformTarget>x64</PlatformTarget>
-		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 		<Prefer32Bit>false</Prefer32Bit>
 	</PropertyGroup>
 	<PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
 		<DebugType>pdbonly</DebugType>
 		<Optimize>true</Optimize>
 		<OutputPath>..\GameData\KerbalKonstructs\</OutputPath>
-		<DefineConstants>DEBUG</DefineConstants>
+		<!-- without DEBUG: Log.Normal and Log.Warning only log with KK's debug mode setting -->
+		<DefineConstants></DefineConstants>
 		<ErrorReport>prompt</ErrorReport>
 		<WarningLevel>4</WarningLevel>
 		<PlatformTarget>x64</PlatformTarget>
-		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 		<Prefer32Bit>false</Prefer32Bit>
 	</PropertyGroup>
 	<PropertyGroup>
@@ -49,7 +48,6 @@
 		<ErrorReport>prompt</ErrorReport>
 		<CodeAnalysisRuleSet>MinimumRecommendedRules.ruleset</CodeAnalysisRuleSet>
 		<Optimize>true</Optimize>
-		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 		<Prefer32Bit>false</Prefer32Bit>
 	</PropertyGroup>
 	<ItemGroup>
@@ -61,8 +59,8 @@
 			<HintPath>$(KSPRoot)\KSP_x64_Data\Managed\Assembly-CSharp-firstpass.dll</HintPath>
 			<Private>False</Private>
 		</Reference>
-		<Reference Include="CustomPreLaunchChecks">
-			<HintPath>$(KSPRoot)\GameData\CustomPreLaunchChecks\CustomPreLaunchChecks.dll</HintPath>
+		<Reference Include="0Harmony">
+			<HintPath>$(KSPRoot)\GameData\000_Harmony\0Harmony.dll</HintPath>
 			<Private>False</Private>
 		</Reference>
 		<Reference Include="System">
@@ -124,6 +122,10 @@
 			<HintPath>$(KSPRoot)\KSP_x64_Data\Managed\UnityEngine.TextRenderingModule.dll</HintPath>
 			<Private>False</Private>
 		</Reference>
+		<Reference Include="KSPAssets">
+			<HintPath>$(KSPRoot)\KSP_x64_Data\Managed\KSPAssets.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
 		<Reference Include="UnityEngine.UI">
 			<HintPath>$(KSPRoot)\KSP_x64_Data\Managed\UnityEngine.UI.dll</HintPath>
 			<Private>False</Private>
@@ -142,17 +144,24 @@
 		<Compile Include="Core\Config\ConfigUtil.cs" />
 		<Compile Include="Core\Config\KKCustomParameters.cs" />
 		<Compile Include="Core\KKMath.cs" />
+		<Compile Include="Core\LaunchSites\RunwayGeometry.cs" />
 		<Compile Include="Core\LaunchSites\LaunchSiteParser.cs" />
 		<Compile Include="Core\LaunchSites\LaunchSiteChecks.cs" />
+		<Compile Include="Core\PreLaunchChecks\CPLC.cs" />
 		<Compile Include="Core\MapDecals\DecalsDatabase.cs" />
 		<Compile Include="Core\MapDecals\MapDecalInstance.cs" />
 		<Compile Include="Core\MapDecals\MapDecalsMap.cs" />
 		<Compile Include="Core\MapDecals\MapDecalUtils.cs" />
 		<Compile Include="Core\KKMouseUtility.cs" />
 		<Compile Include="Core\SpaceCenters\ScExtention.cs" />
+		<Compile Include="Core\SpaceCenters\SpaceCenterFocus.cs" />
+		<Compile Include="Core\LaunchSites\BuiltinSiteViews.cs" />
 		<Compile Include="Core\SquadStatics.cs" />
 		<Compile Include="Core\StaticGroup\BuiltinCenters.cs" />
 		<Compile Include="Core\StaticGroup\GroupCenter.cs" />
+		<Compile Include="Core\StaticGroup\GasGiantPatches.cs" />
+		<Compile Include="Core\StaticGroup\GroupAnchorUpdater.cs" />
+		<Compile Include="Core\StaticGroup\GroupCenterMarkers.cs" />
 		<Compile Include="Core\StaticModels\ModelVariant.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\AdvTextures\AdvTextures.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\AnimateOnSunRise\AnimateOnSunRise.cs" />
@@ -165,30 +174,42 @@
 		<Compile Include="Core\StaticObjects\StaticModules\Destructable\Destructable.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\DishAnimate\DishAnimate.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\FlagDecal\FlagDecal.cs" />
-		<Compile Include="Core\StaticObjects\StaticModules\GrassColor\GrasColor.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\GrassColor\GrassColor2.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\GrassColor\GrassColorUtils.cs" />
+		<Compile Include="Core\StaticObjects\StaticModules\GrassColor\KKTerrainShader.cs" />
+		<Compile Include="Core\StaticObjects\StaticModules\GrassColor\KKTerrainVertices.cs" />
+		<Compile Include="Core\StaticObjects\StaticModules\GrassColor\KKTerrain.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\GrassColor\TexturePreset.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\PadSmoke\PadSmoke.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\RunwayPapi\RunwayPapi.cs" />
-		<Compile Include="Core\StaticObjects\StaticModules\AnimateOnSunRise\AnimateOnSunRiseOld.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\TileTextures\TileTextures.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\Water\WaterSurface.cs" />
-		<Compile Include="Editor\GroupEditor\GroupEditor.cs" />
-		<Compile Include="Editor\GroupEditor\GroupSelectorUI.cs" />
-		<Compile Include="Editor\InstanceEditor\GrassColorPresetUI.cs" />
-		<Compile Include="Editor\InstanceEditor\GrassColorUI.cs" />
-		<Compile Include="Editor\InstanceEditor\GrassColorPresetUI2.cs" />
-		<Compile Include="Editor\InstanceEditor\VariantSelector.cs" />
+		<Compile Include="UI2\Editor\Group\GroupEditor.cs" />
+		<Compile Include="UI2\Editor\Group\GroupSelectorUI.cs" />
+		<Compile Include="UI2\Editor\Instance\VariantSelector.cs" />
 		<Compile Include="Editor\KKEditorLogic.cs" />
 		<Compile Include="Editor\Shared\DrawObject.cs" />
 		<Compile Include="Editor\Shared\DrawTools.cs" />
-		<Compile Include="Editor\MapDecalEditor.cs" />
-		<Compile Include="Editor\InstanceEditor\FacilityEditor.cs" />
-		<Compile Include="Editor\InstanceEditor\LaunchSiteEditor.cs" />
+		<Compile Include="UI2\Editor\Instance\FacilityEditor.cs" />
+		<Compile Include="UI2\Editor\Instance\LaunchSiteEditor.cs" />
 		<Compile Include="Editor\Shared\EditorGizmo.cs" />
 		<Compile Include="Editor\Shared\VectorRenderer.cs" />
 		<Compile Include="ExternalAPI\API.cs" />
+		<Compile Include="ExternalAPI\ModelPreviewAPI.cs" />
+		<Compile Include="ExternalAPI\KSPediaAPI.cs" />
+		<Compile Include="UIKit\Kit.cs" />
+		<Compile Include="UIKit\PediaCanvas.cs" />
+		<Compile Include="UIKit\PediaScreen.cs" />
+		<Compile Include="UIKit\Theme.cs" />
+		<Compile Include="UIKit\Widgets.cs" />
+		<Compile Include="UIKit\Window.cs" />
+		<Compile Include="ExternalAPI\TerrainTextureAPI.cs" />
+		<Compile Include="ExternalAPI\VariantAPI.cs" />
+		<Compile Include="ExternalAPI\FacilityAPI.cs" />
+		<Compile Include="ExternalAPI\LaunchSiteAPI.cs" />
+		<Compile Include="ExternalAPI\PlacementOptions.cs" />
+		<Compile Include="ExternalAPI\SpaceCenterAPI.cs" />
+		<Compile Include="ExternalAPI\MapDecalAPI.cs" />
 		<Compile Include="ExternalAPI\extLaunchSiteManager.cs" />
 		<Compile Include="Facilities\Barracks\Barracks.cs" />
 		<Compile Include="Facilities\Business\Business.cs" />
@@ -198,9 +219,12 @@
 		<Compile Include="Facilities\FuelTanks\FuelTanks.cs" />
 		<Compile Include="Facilities\GroundStation\GroundStation.cs" />
 		<Compile Include="Facilities\KKFacilitySelector.cs" />
-		<Compile Include="Facilities\LandingGuide\LandingGuideClasses.cs" />
+		<Compile Include="Core\SpaceCenters\SpaceCenterRole.cs" />
+		<Compile Include="Core\SpaceCenters\SpaceCenterRoleBuilding.cs" />
+		<Compile Include="UI2\Editor\Instance\SpaceCenterRoleSelector.cs" />
 		<Compile Include="Facilities\RecoveryBase\RecoveryBase.cs" />
 		<Compile Include="Facilities\Storage\Storage.cs" />
+		<Compile Include="Facilities\CareerOnly.cs" />
 		<Compile Include="Facilities\Storage\StorageGUI.cs" />
 		<Compile Include="Facilities\Merchant\Merchant.cs" />
 		<Compile Include="Facilities\Merchant\MerchantGUI.cs" />
@@ -208,32 +232,71 @@
 		<Compile Include="Facilities\Hangar\HangarGUI.cs" />
 		<Compile Include="Core\LaunchSites\LaunchSite.cs" />
 		<Compile Include="Facilities\Research\Research.cs" />
+	    <Compile Include="Modules\Career\BrokenSaveEntries.cs" />
 	    <Compile Include="Modules\Career\CareerGroups.cs" />
 	    <Compile Include="Modules\Career\CareerMapDecals.cs" />
-		<Compile Include="Modules\Career\CareerEditor.cs" />
+	    <Compile Include="Modules\Career\SaveGameSync.cs" />
+		<Compile Include="UI2\Editor\Career\CareerEditor.cs" />
+		<Compile Include="UI2\Editor\Career\CareerToolbar.cs" />
+		<Compile Include="UI2\Editor\Career\CareerLaunchSiteEditor.cs" />
 		<Compile Include="Modules\Career\CareerObjects.cs" />
 		<Compile Include="Modules\Career\CareerScenario.cs" />
 		<Compile Include="Modules\Career\CareerState.cs" />
 		<Compile Include="Modules\Career\CareerUtils.cs" />
 		<Compile Include="Modules\MapIcons\MapIconSelector.cs" />
 		<Compile Include="Modules\MapIcons\MapIconDraw.cs" />
+		<Compile Include="Modules\MapIcons\MapIconTextures.cs" />
+		<Compile Include="Modules\MapIcons\TrackingStationMapIconBar.cs" />
+		<Compile Include="Modules\MapIcons\BodyThumbnails.cs" />
+		<Compile Include="Modules\MapIcons\LaunchSiteTree.cs" />
+		<Compile Include="Modules\MapIcons\TrackingStationSiteList.cs" />
+		<Compile Include="Modules\LandingGuide\LandingGuide.cs" />
+		<Compile Include="Modules\LandingGuide\LandingPath.cs" />
+		<Compile Include="Modules\MapIcons\SiteListPanel.cs" />
+		<Compile Include="Modules\MapIcons\SiteSearchField.cs" />
 		<Compile Include="Modules\RemoteNet\ConnectionManager.cs" />
 		<Compile Include="Modules\RemoteNet\KKCommNetHome.cs" />
 		<Compile Include="UI2\Editor\EditorModeSelector.cs" />
+		<Compile Include="UI2\Editor\KKEditorWindow.cs" />
+		<Compile Include="UI2\Editor\KKRows.cs" />
+		<Compile Include="UI2\EditorManual.cs" />
+		<Compile Include="UI2\Editor\KKUndoHistory.cs" />
+		<Compile Include="UI2\Editor\Instance\TexturePicker.cs" />
+		<Compile Include="UI2\Editor\Group\GroupList.cs" />
 		<Compile Include="UI2\Editor\Group\GroupEditorToolbar.cs" />
 		<Compile Include="UI2\Editor\Instance\ColorSelector.cs" />
 		<Compile Include="UI2\Editor\Instance\InstanceEditorToolbar.cs" />
 		<Compile Include="UI2\Editor\Instance\GrassEditor.cs" />
+		<Compile Include="UI2\Editor\Instance\InstanceList.cs" />
+		<Compile Include="UI2\Editor\Instance\ModelEditor.cs" />
 		<Compile Include="UI2\Editor\Instance\ModelList.cs" />
+		<Compile Include="UI2\Editor\Instance\ModelPreviewModules.cs" />
+		<Compile Include="UI2\Editor\Instance\ModelPreviewRenderer.cs" />
+		<Compile Include="UI2\Editor\Terrain\MapSelector.cs" />
+		<Compile Include="UI2\Editor\Terrain\MapDecalList.cs" />
+		<Compile Include="UI2\Editor\Terrain\TerrainEditor.cs" />
 		<Compile Include="UI2\Editor\Terrain\TerrainEditorToolbar.cs" />
+		<Compile Include="UI2\Editor\Terrain\TerrainPreview.cs" />
+		<Compile Include="UI2\KKControls.cs" />
 		<Compile Include="UI2\KKStyle.cs" />
 		<Compile Include="UI2\KKWindow2.cs" />
+		<Compile Include="UI2\KKWindowDrag.cs" />
+		<Compile Include="UI2\Framework\KKWindowFrame.cs" />
+		<Compile Include="UI2\Framework\ScreenAnchor.cs" />
+		<Compile Include="UI2\KKWindowPlacement.cs" />
 		<Compile Include="UI2\WindowManager2.cs" />
-		<Compile Include="UI\LandingGuide.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\OnClick\GUIOnClick.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\OnClick\AnimateOnClick.cs" />
 		<Compile Include="Core\StaticObjects\StaticModules\Compat\AnimateOnClick.cs" />
+		<Compile Include="Core\KKHarmony.cs" />
 		<Compile Include="Core\SpaceCenters\CustomSpaceCenter.cs" />
+		<Compile Include="Core\SpaceCenters\OffworldRecovery.cs" />
+		<Compile Include="Core\SpaceCenters\OffworldSpaceCenter.cs" />
+		<Compile Include="Core\SpaceCenters\OffworldSpaceCenterPatches.cs" />
+		<Compile Include="Core\SpaceCenters\RecoveryPatches.cs" />
+		<Compile Include="Core\SpaceCenters\RecoveryZones.cs" />
+		<Compile Include="Core\LaunchSites\EditorScenery.cs" />
+		<Compile Include="Core\LaunchSites\LaunchScreenSpawnPatch.cs" />
 		<Compile Include="Core\SpaceCenters\SpaceCenterManager.cs" />
 		<Compile Include="Core\StaticObjects\InstanceUtil.cs" />
 		<Compile Include="UI\KKWindow.cs" />
@@ -245,29 +308,31 @@
 		<Compile Include="Core\StaticModels\StaticModel.cs" />
 		<Compile Include="Core\StaticObjects\StaticModule.cs" />
 		<Compile Include="Utilities\CameraController.cs" />
+		<Compile Include="Utilities\SiteCameraView.cs" />
+		<Compile Include="Utilities\SitePreview.cs" />
 		<Compile Include="UI\BaseBossFlight.cs" />
-		<Compile Include="UI\AirRacing.cs" />
-		<Compile Include="UI\BaseManager.cs" />
-		<Compile Include="Editor\ModelInfo.cs" />
+		<Compile Include="UI2\BaseManager.cs" />
 		<Compile Include="Editor\StaticsEditorGUI.cs" />
 		<Compile Include="Facilities\GroundStation\TrackingStationGUI.cs" />
 		<Compile Include="Facilities\StaffGUI.cs" />
 		<Compile Include="Facilities\SharedInterfaces.cs" />
+		<Compile Include="UI2\BrokenEntriesWindow.cs" />
 		<Compile Include="UI2\KSCManager.cs" />
+		<Compile Include="UI2\TextInputLock.cs" />
 		<Compile Include="UI\NavGuidanceSystem.cs" />
 		<Compile Include="Facilities\FacilityManager.cs" />
-		<Compile Include="Editor\InstanceEditor\EditorGUI.cs" />
+		<Compile Include="UI2\Editor\Instance\InstanceEditor.cs" />
 		<Compile Include="KerbalKonstructs.cs" />
 		<Compile Include="Core\LaunchSites\LaunchSiteManager.cs" />
 		<Compile Include="Core\StaticObjects\StaticInstance.cs" />
 		<Compile Include="Core\StaticObjects\StaticDatabase.cs" />
 		<Compile Include="Properties\AssemblyInfo.cs" />
-		<Compile Include="UI\LaunchSiteSelectorGUI.cs" />
 		<Compile Include="Modules\MapIcons\MapIconManager.cs" />
 		<Compile Include="Utilities\ClassExtentions.cs" />
 		<Compile Include="Utilities\DebugDrawer.cs" />
-		<Compile Include="Utilities\GrasColorCam.cs" />
 		<Compile Include="Utilities\KKGraphics.cs" />
+		<Compile Include="Utilities\KKShaders.cs" />
+		<Compile Include="Utilities\KKNormalMaps.cs" />
 		<Compile Include="Utilities\MiscUtils.cs" />
 		<Compile Include="Addons\NavUtils\ILSConfig.cs" />
 		<Compile Include="Utilities\Zip\Crc32Helper.Managed.cs" />

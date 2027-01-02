@@ -20,10 +20,8 @@ namespace KerbalKonstructs.Modules
         Barracks,
         Research,
         Business,
-        LandingGuide,
-        TouchdownGuideL,
-        TouchdownGuideR,
-        RecoveryBase
+        // (10 to 12 were the types of the old landing guide)
+        RecoveryBase = 13
     }
 
 
@@ -99,6 +97,9 @@ namespace KerbalKonstructs.Modules
         }
 
 
+        // the career settings as they were before a save was loaded (staff, production, ...)
+        private readonly Dictionary<string, object> careerDefaults = new Dictionary<string, object>();
+
         private bool openState = false;
         private string openString = "Closed";
         internal string defaultState = "Closed";
@@ -143,6 +144,10 @@ namespace KerbalKonstructs.Modules
                 {
                     ConfigUtil.ReadCFGNode(this, field, cfgNode);
                 }
+                if (Attribute.IsDefined(field, typeof(CareerSetting)))
+                {
+                    careerDefaults[field.Name] = field.GetValue(this);
+                }
             }
 
             myProperties = allProperties[this.GetType().Name];
@@ -182,8 +187,7 @@ namespace KerbalKonstructs.Modules
                 InitTypes();
             }
 
-            // Close everything before saving.
-            isOpen = false;
+            // Don't close the live facility here: OpenCloseState is written from defaultState below.
             myFields = allFields[this.GetType().Name];
             cfgNode.SetValue("FacilityType", this.GetType().Name, true);
 
@@ -303,7 +307,7 @@ namespace KerbalKonstructs.Modules
         internal void AttachSelector()
         {
             Type myType = this.GetType();
-            if (myType.Name == "LandingGuide" || myType.Name == "TouchdownGuideL" || myType.Name == "TouchdownGuideR" | myType.Name == "RecoveryBase")
+            if (myType.Name == "RecoveryBase")
             {
                 //Log.Normal("Skipping facility mouse support for:" + myType.Name);
                 return;
@@ -334,9 +338,14 @@ namespace KerbalKonstructs.Modules
             isOpen = false;
         }
 
-        // Resets the facility/LaunchSite to its default state
+        // Resets the facility to its default state: nothing of another save stays (see also the overrides)
         internal virtual void ResetToDefaultState()
         {
+            foreach (KeyValuePair<string, object> setting in careerDefaults)
+            {
+                allFields[this.GetType().Name][setting.Key].SetValue(this, setting.Value);
+            }
+
             if (OpenCloseState != defaultState)
             {
                 if (isOpen)

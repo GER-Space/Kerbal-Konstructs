@@ -3,7 +3,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
-using System.Reflection;
 using System.IO;
 
 namespace KerbalKonstructs
@@ -31,6 +30,11 @@ namespace KerbalKonstructs
             }
 
             Transform receiverTransform = gameObject.transform.FindRecursive(smokeReceiverName);
+            if (receiverTransform == null)
+            {
+                Log.UserError("PadSmoke: no smokeReceiver found with name: " + smokeReceiverName);
+                return;
+            }
             Collider receiverCollider = receiverTransform.gameObject.GetComponent<Collider>();
 
             if (receiverCollider != null)
@@ -55,7 +59,10 @@ namespace KerbalKonstructs
 
         private static List<string> stockNames = new List<string> { "PadSmokeLvl2", "PadSmokeLvl3" };
 
-        private FieldInfo totalFXField;
+        // the exhaust of this frame; private in KSP's class
+        private static readonly HarmonyLib.AccessTools.FieldRef<LaunchPadFX, float> totalFXOf = HarmonyLib.AccessTools.FieldRefAccess<LaunchPadFX, float>("totalFX");
+        // no exhaust, and the emitters are switched off
+        private bool isIdle = false;
 
         internal  struct KKEmitter
         {
@@ -76,8 +83,6 @@ namespace KerbalKonstructs
             InitializePSystems();
             List<ParticleSystem> unityEmitters = new List<ParticleSystem>();
             List<KSPParticleEmitter> kspEmitters = new List<KSPParticleEmitter>();
-
-            totalFXField = typeof(LaunchPadFX).GetField("totalFX", BindingFlags.NonPublic | BindingFlags.Instance);
 
             foreach (string emName in emitterTransformNames)
             {
@@ -126,6 +131,12 @@ namespace KerbalKonstructs
 
         public void LateUpdate()
         {
+            if (fxScale == 0f && isIdle)
+            {
+                return;
+            }
+            isIdle = (fxScale == 0f);
+
             foreach (ParticleSystem pSystem in ps)
             {
                 if (fxScale > 0f)
@@ -167,7 +178,7 @@ namespace KerbalKonstructs
             // reset the emissions
 
             fxScale = 0f;
-            totalFXField.SetValue(this, 0f);
+            totalFXOf(this) = 0f;
         }
 
 
@@ -232,7 +243,11 @@ namespace KerbalKonstructs
                 float intensity = 1;
                 if (smokeNode.HasValue("Intensity"))
                 {
-                    intensity = float.Parse(smokeNode.GetValue("Intensity"));
+                    if (!float.TryParse(smokeNode.GetValue("Intensity"), out intensity))
+                    {
+                        Log.UserWarning("PadSmoke: could not parse Intensity: " + smokeNode.GetValue("Intensity"));
+                        intensity = 1;
+                    }
                 }
 
                 List<ParticleSystem> psEmitters = new List<ParticleSystem>();

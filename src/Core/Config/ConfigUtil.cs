@@ -101,6 +101,54 @@ namespace KerbalKonstructs.Core
         }
 
 
+        // the config that is being loaded, for the messages
+        private static string loadingUrl = null;
+
+        /// <summary>
+        /// Loads one config or one object of it. An error is logged with the config's place, and doesn't stop the loading of
+        /// the others. False when there was one.
+        /// </summary>
+        internal static bool LoadGuarded(string what, string url, Action load)
+        {
+            string outerUrl = loadingUrl;
+            loadingUrl = url;
+            try
+            {
+                load();
+                return true;
+            }
+            catch (Exception e)
+            {
+                Log.UserError(what + " in " + url + " could not be loaded: " + e);
+                return false;
+            }
+            finally
+            {
+                loadingUrl = outerUrl;
+            }
+        }
+
+
+        // a value that can't be read: the setting keeps its default, the rest of the config is loaded
+        private static void LogBadValue(string setting, ConfigNode cfgNode, Exception e)
+        {
+            Log.UserError("Cannot read " + setting + " = " + cfgNode.GetValue(setting) + " of " + cfgNode.name + " " + (cfgNode.GetValue("UUID") ?? cfgNode.GetValue("name"))
+                + ((loadingUrl != null) ? " in " + loadingUrl : "") + ", using the default: " + (e.InnerException ?? e).Message);
+        }
+
+
+        // everything but True is False
+        private static bool ReadBool(string setting, ConfigNode cfgNode)
+        {
+            if (!bool.TryParse(cfgNode.GetValue(setting), out bool result))
+            {
+                Log.UserWarning(setting + " = " + cfgNode.GetValue(setting) + " of " + cfgNode.name + " " + (cfgNode.GetValue("UUID") ?? cfgNode.GetValue("name"))
+                    + ((loadingUrl != null) ? " in " + loadingUrl : "") + " is neither True nor False, using False");
+            }
+            return result;
+        }
+
+
         /// <summary>
         /// Reads a setting from a ConfigNode and writes the content to the targets field with the same name
         /// </summary>
@@ -108,6 +156,18 @@ namespace KerbalKonstructs.Core
         /// <param name="field"></param>
         /// <param name="cfgNode"></param>
         internal static void ReadCFGNode(object target, FieldInfo field, ConfigNode cfgNode)
+        {
+            try
+            {
+                ReadValue(target, field, cfgNode);
+            }
+            catch (Exception e)
+            {
+                LogBadValue(field.Name, cfgNode, e);
+            }
+        }
+
+        private static void ReadValue(object target, FieldInfo field, ConfigNode cfgNode)
         {
             if (!cfgNode.HasValue(field.Name))
             {
@@ -131,9 +191,7 @@ namespace KerbalKonstructs.Core
                         field.SetValue(target, double.Parse(cfgNode.GetValue(field.Name)));
                         break;
                     case "System.Boolean":
-                        bool result;
-                        bool.TryParse(cfgNode.GetValue(field.Name), out result);
-                        field.SetValue(target, result);
+                        field.SetValue(target, ReadBool(field.Name, cfgNode));
                         break;
                     case "UnityEngine.Vector3":
                         field.SetValue(target, ConfigNode.ParseVector3(cfgNode.GetValue(field.Name)));
@@ -186,6 +244,18 @@ namespace KerbalKonstructs.Core
         /// <param name="cfgNode"></param>
         internal static void ReadCFGNode(object target, PropertyInfo property, ConfigNode cfgNode)
         {
+            try
+            {
+                ReadValue(target, property, cfgNode);
+            }
+            catch (Exception e)
+            {
+                LogBadValue(property.Name, cfgNode, e);
+            }
+        }
+
+        private static void ReadValue(object target, PropertyInfo property, ConfigNode cfgNode)
+        {
             if (!cfgNode.HasValue(property.Name))
                 return;
 
@@ -206,9 +276,7 @@ namespace KerbalKonstructs.Core
                         property.SetValue(target, double.Parse(cfgNode.GetValue(property.Name)), null);
                         break;
                     case "System.Boolean":
-                        bool result;
-                        bool.TryParse(cfgNode.GetValue(property.Name), out result);
-                        property.SetValue(target, result, null);
+                        property.SetValue(target, ReadBool(property.Name, cfgNode), null);
                         break;
                     case "UnityEngine.Vector3":
                         property.SetValue(target, ConfigNode.ParseVector3(cfgNode.GetValue(property.Name)), null);
@@ -346,6 +414,15 @@ namespace KerbalKonstructs.Core
 
 
         /// <summary>
+        /// Is there a body with this name? (GetCelestialBody without the error in the log; true without a name)
+        /// </summary>
+        internal static bool IsBodyInstalled(string name)
+        {
+            return string.IsNullOrEmpty(name) || name == "HomeWorld" || FlightGlobals.Bodies.Exists(body => body.name == name);
+        }
+
+
+        /// <summary>
         /// Fast convert of a bodyname to a CelestianBody object also Supports "Homeworld" as a key
         /// </summary>
         /// <param name="name"></param>
@@ -379,6 +456,29 @@ namespace KerbalKonstructs.Core
                 return null;
             }
         }
+
+        /// <summary>
+        /// The directory (under GameData) for new configs of a group: NewInstances/groupname. Creates it if needed.
+        /// </summary>
+        internal static string NewInstanceDir(string group)
+        {
+            string name = string.IsNullOrEmpty(group) ? "Ungrouped" : group.Trim();
+            foreach (char invalid in System.IO.Path.GetInvalidFileNameChars())
+            {
+                name = name.Replace(invalid, '_');
+            }
+            if (name.Length == 0 || name == "." || name == "..")
+            {
+                name = "Ungrouped";
+            }
+            string dir = KerbalKonstructs.newInstancePath + "/" + name;
+            if (!System.IO.Directory.Exists(KSPUtil.ApplicationRootPath + "GameData/" + dir))
+            {
+                System.IO.Directory.CreateDirectory(KSPUtil.ApplicationRootPath + "GameData/" + dir);
+            }
+            return dir;
+        }
+
 
         internal static void CreateNewInstanceDirIfNeeded()
         {

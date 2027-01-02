@@ -44,14 +44,12 @@ namespace KerbalKonstructs.Modules
                 {
                     Log.UserWarning("Resource not found: " + resourceName);
                 } else {
-                    tradedResource = new TradedResource()
-                    {
-                        resource = foundResource,
-                        multiplierBuy = float.Parse(resourceNode.GetValue("MultiplierBuy")),
-                        multiplierSell = float.Parse(resourceNode.GetValue("MultiplierSell")),
-                        canBeBought = bool.Parse(resourceNode.GetValue("CanBeBought")),
-                        canBeSold = bool.Parse(resourceNode.GetValue("CanBeSold"))
-                    };
+                    // (a missing or wrong value keeps the default)
+                    tradedResource = new TradedResource() { resource = foundResource };
+                    if (float.TryParse(resourceNode.GetValue("MultiplierBuy"), out float buy)) tradedResource.multiplierBuy = buy;
+                    if (float.TryParse(resourceNode.GetValue("MultiplierSell"), out float sell)) tradedResource.multiplierSell = sell;
+                    if (bool.TryParse(resourceNode.GetValue("CanBeBought"), out bool canBuy)) tradedResource.canBeBought = canBuy;
+                    if (bool.TryParse(resourceNode.GetValue("CanBeSold"), out bool canSell)) tradedResource.canBeSold = canSell;
                     tradedResources.Add(tradedResource);
                 }
             }

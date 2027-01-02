@@ -30,7 +30,7 @@ namespace KerbalKonstructs.Modules
 
         internal override void LoadCareerConfig(ConfigNode cfgNode)
         {
-            base.ParseConfig(cfgNode);
+            base.LoadCareerConfig(cfgNode);
 
             storedVessels = new List<StoredVessel>();
 
@@ -50,7 +50,7 @@ namespace KerbalKonstructs.Modules
 
         internal override void SaveCareerConfig(ConfigNode facilityNode)
         {
-            base.WriteConfig(facilityNode);
+            base.SaveCareerConfig(facilityNode);
 
             foreach (StoredVessel vessel in storedVessels)
             {
@@ -62,6 +62,12 @@ namespace KerbalKonstructs.Modules
                 facilityNode.AddNode(vesselNode);
             }
 
+        }
+
+        internal override void ResetToDefaultState()
+        {
+            base.ResetToDefaultState();
+            storedVessels = new List<StoredVessel>();
         }
 
 
@@ -127,30 +133,6 @@ namespace KerbalKonstructs.Modules
             GamePersistence.SaveGame("persistent", HighLogic.SaveFolder, SaveMode.OVERWRITE);
             HighLogic.LoadScene(GameScenes.SPACECENTER);
         }
-
-
-
-        internal static Vessel RollOutVessel(StoredVessel storedVessel, Hangar hangar)
-        {
-            if (!hangar.storedVessels.Contains(storedVessel))
-            {
-                Log.Error("no Stored Vessel found:" + storedVessel.vesselName);
-                return null;
-            }
-            hangar.storedVessels.Remove(storedVessel);
-
-            ProtoVessel protoVessel = new ProtoVessel(storedVessel.vesselNode, HighLogic.CurrentGame);
-
-
-            protoVessel.Load(HighLogic.CurrentGame.flightState);
-
-            Vessel vessel = protoVessel.vesselRef;
-
-            return vessel;
-
-        }
-
-
 
     }
 }

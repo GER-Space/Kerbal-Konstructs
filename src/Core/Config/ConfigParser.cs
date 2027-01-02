@@ -53,6 +53,8 @@ namespace KerbalKonstructs.Core
 
         internal static void WriteModelConfig(StaticModel model, ConfigNode cfgNode)
         {
+            // zero is left out only when it is the default: a missing value is read as the default
+            StaticModel defaults = new StaticModel();
 
             foreach (var modelsetting in ConfigUtil.modelFields)
             {
@@ -84,21 +86,21 @@ namespace KerbalKonstructs.Core
                             cfgNode.AddValue(modelsetting.Key, (string)modelsetting.Value.GetValue(model));
                             break;
                         case "System.Int32":
-                            if ((int)modelsetting.Value.GetValue(model) == 0)
+                            if ((int)modelsetting.Value.GetValue(model) == 0 && (int)modelsetting.Value.GetValue(defaults) == 0)
                             {
                                 continue;
                             }
                             cfgNode.AddValue(modelsetting.Key, (int)modelsetting.Value.GetValue(model));
                             break;
                         case "System.Single":
-                            if ((float)modelsetting.Value.GetValue(model) == 0)
+                            if ((float)modelsetting.Value.GetValue(model) == 0 && (float)modelsetting.Value.GetValue(defaults) == 0)
                             {
                                 continue;
                             }
                             cfgNode.AddValue(modelsetting.Key, (float)modelsetting.Value.GetValue(model));
                             break;
                         case "System.Double":
-                            if ((double)modelsetting.Value.GetValue(model) == 0)
+                            if ((double)modelsetting.Value.GetValue(model) == 0 && (double)modelsetting.Value.GetValue(defaults) == 0)
                             {
                                 continue;
                             }
@@ -124,12 +126,12 @@ namespace KerbalKonstructs.Core
                     Log.UserError("error in writing modelconfig: " + model.name + " key: " + modelsetting.Key);
                     throw;
                 }
+            }
 
-                foreach (ModelVariant vaiant in model.variants.Values)
-                {
-                    cfgNode.AddNode("VARIANT", vaiant.GetConfig());
-                }
-
+            cfgNode.RemoveNodes("VARIANT");
+            foreach (ModelVariant vaiant in model.variants.Values)
+            {
+                cfgNode.AddNode("VARIANT", vaiant.GetConfig());
             }
         }
 
@@ -169,12 +171,6 @@ namespace KerbalKonstructs.Core
                 {
                     continue;
                 }
-
-                // Remove legacy GrassColor values
-                //if ((instanceSetting.Key == "GrasColor") || (instanceSetting.Key == "GrasTexture"))
-                //{
-                //    continue;
-                //}
 
                 // No Longer save Legacy Values
                 if (instanceSetting.Key == "RadialPosition" || instanceSetting.Key == "RadiusOffset" || instanceSetting.Key == "RotationAngle" || instanceSetting.Key == "RefLatitude" || instanceSetting.Key == "RefLongitude" || instanceSetting.Key == "IsRelativeToTerrain")
@@ -287,10 +283,13 @@ namespace KerbalKonstructs.Core
             {
                 //create new Instance and Register in Database
                 MapDecalInstance newMapDecalInstance = new MapDecalInstance();
-                // Load Settings into instance
-                ConfigParser.ParseMapDecalConfig(newMapDecalInstance, conf.config);
                 // set the configpath for saving
                 newMapDecalInstance.configPath = conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg";
+                // Load Settings into instance
+                if (!ConfigUtil.LoadGuarded("Map decal", conf.url, delegate { ParseMapDecalConfig(newMapDecalInstance, conf.config); }))
+                {
+                    RemoveFailedDecal(newMapDecalInstance);
+                }
             }
 
             HashSet<CelestialBody> bodies2Update = new HashSet<CelestialBody>();
@@ -298,10 +297,10 @@ namespace KerbalKonstructs.Core
             // remove all instances where no planet was assigned
             foreach (MapDecalInstance instance in DecalsDatabase.allMapDecalInstances)
             {
-                if (instance.CelestialBody == null)
+                if (instance.CelestialBody == null || instance.CelestialBody.pqsController == null)
                 {
-                    Log.Normal("No valid CelestialBody found: removing MapDecal instance " + instance.configPath);
-                    DecalsDatabase.DeleteMapDecalInstance(instance);
+                    Log.UserWarning("Map decal " + instance.Name + " in " + instance.configPath + " not loaded: " + (instance.CelestialBody == null ? "its body isn't installed" : "no terrain on " + instance.CelestialBody.name));
+                    RemoveFailedDecal(instance);
                     continue;
                 }
                 else
@@ -313,20 +312,21 @@ namespace KerbalKonstructs.Core
                     }
 
 
-                    instance.mapDecal.transform.position = instance.CelestialBody.GetWorldSurfacePosition(instance.Latitude, instance.Longitude, instance.AbsolutOffset);
-                    instance.mapDecal.transform.up = instance.CelestialBody.GetSurfaceNVector(instance.Latitude, instance.Longitude);
-
-                    instance.Update(false);
-
-                    instance.Group = DecalsDatabase.GetCloesedCenter(instance.mapDecal.transform.position).Group;
+                    if (!ConfigUtil.LoadGuarded("Map decal " + instance.Name, instance.configPath, delegate
+                    {
+                        MapDecalUtils.PlaceDecal(instance, false);
+                        MapDecalUtils.SetGroupIfMissing(instance);
+                    }))
+                    {
+                        RemoveFailedDecal(instance);
+                    }
                 }
 
             }
             // Rebuild spheres on all plants with new MapDecals
             foreach (CelestialBody body in bodies2Update)
             {
-                Log.Normal("Rebuilding PQS sphere on: " + body.name);
-                body.pqsController.RebuildSphere();
+                MapDecalUtils.RebuildSphere(body);
             }
         }
 
@@ -338,72 +338,244 @@ namespace KerbalKonstructs.Core
         {
             if (instance.isInSavegame) return;
 
-            if (!Directory.Exists(KSPUtil.ApplicationRootPath + "GameData/" + KerbalKonstructs.newInstancePath))
-            {
-                Directory.CreateDirectory(KSPUtil.ApplicationRootPath + "GameData/" + KerbalKonstructs.newInstancePath);
-            }
-
             if (instance.configPath == null)
             {
-                instance.configPath = KerbalKonstructs.newInstancePath + "/KK_MapDecal_" + instance.Name + ".cfg";
+                string dir = ConfigUtil.NewInstanceDir(instance.Group);
+                instance.configPath = dir + "/KK_MapDecal_" + instance.Name + ".cfg";
                 if (System.IO.File.Exists(KSPUtil.ApplicationRootPath + "GameData/" + instance.configPath))
                 {
-                    instance.configPath = KerbalKonstructs.newInstancePath + "/KK_MapDecal_" + instance.Name + "_" + Guid.NewGuid() + ".cfg";
+                    instance.configPath = dir + "/KK_MapDecal_" + instance.Name + "_" + Guid.NewGuid() + ".cfg";
                 }
             }
 
-            ConfigNode masterNode = new ConfigNode("");
-            ConfigNode instanceNode = new ConfigNode("KK_MapDecal");
+            // all decals of the file: a config may hold several
+            List<ConfigNode> decalNodes = new List<ConfigNode>();
+            foreach (MapDecalInstance decal in DecalsDatabase.allMapDecalInstances)
+            {
+                if (decal == instance || (!decal.isInSavegame && decal.configPath == instance.configPath))
+                {
+                    ConfigNode instanceNode = new ConfigNode("KK_MapDecal");
+                    WriteMapDecalConfig(decal, instanceNode);
+                    decalNodes.Add(instanceNode);
+                }
+            }
 
-            WriteMapDecalConfig(instance, instanceNode);
-
-            masterNode.AddNode(instanceNode);
-
-            masterNode.Save(KSPUtil.ApplicationRootPath + "GameData/" + instance.configPath, "Generated by Kerbal Konstructs");
-
+            WriteConfigFile(instance.configPath, KeepOfDecalNode, decalNodes);
         }
 
 
-
-        internal static void LoadAllMapDecalMaps()
+        // (a decal on a body that isn't installed wasn't loaded)
+        private static ConfigNode KeepOfDecalNode(ConfigNode node)
         {
-            UrlDir.UrlConfig[] configs = GameDatabase.Instance.GetConfigs("KK_DecalsMap");
-
-            foreach (UrlDir.UrlConfig conf in configs)
-            {
-                //create new Instance and Register in Database
-                MapDecalsMap newMapDecalInstance = ScriptableObject.CreateInstance<MapDecalsMap>();
-                // Load Settings into instance
-                ParseDecalsMapConfig(newMapDecalInstance, conf.config);
-
-                newMapDecalInstance.path = Path.GetDirectoryName(Path.GetDirectoryName(conf.url)).Replace('\\', '/');
-                newMapDecalInstance.mapTexture = KKGraphics.GetTexture(newMapDecalInstance.path + "/" + newMapDecalInstance.Image, false);
-
-                if (newMapDecalInstance.mapTexture == null)
-                {
-                    Log.UserError("Image File " + newMapDecalInstance.path + "/" + newMapDecalInstance.Image + " could not be loaded");
-                    continue;
-                }
-
-                if (newMapDecalInstance.UseAsHeighMap)
-                {
-                    newMapDecalInstance.CreateMap(MapSO.MapDepth.Greyscale, newMapDecalInstance.mapTexture);
-                    newMapDecalInstance.isHeightMap = true;
-                }
-                else
-                {
-                    newMapDecalInstance.CreateMap(MapSO.MapDepth.RGBA, newMapDecalInstance.mapTexture);
-                }
-                //Log.Normal("DecalsMap " + newMapDecalInstance.Name + " imported: " + (newMapDecalInstance.isHeightMap? "as HeighMap" : "as ColorMap"));
-
-                newMapDecalInstance.map = newMapDecalInstance as MapSO;
-                DecalsDatabase.RegisterMap(newMapDecalInstance);
-            }
+            return (IsNodeType(node, "KK_MapDecal") && ConfigUtil.IsBodyInstalled(node.GetValue("CelestialBody"))) ? null : node;
         }
 
 
         /// <summary>
-        /// this saves the pointer references to thier configfiles.
+        /// Writes out all map decal configs (not those in the savegame), and rewrites or removes the files of deleted decals
+        /// </summary>
+        internal static void SaveAllMapDecals()
+        {
+            HashSet<string> processed = new HashSet<string>();
+            foreach (MapDecalInstance decal in DecalsDatabase.allMapDecalInstances)
+            {
+                if (decal.isInSavegame || (decal.configPath != null && processed.Contains(decal.configPath)))
+                {
+                    continue;
+                }
+                SaveMapDecalInstance(decal);
+                processed.Add(decal.configPath);
+            }
+            foreach (MapDecalInstance deleted in DecalsDatabase.deletedMapDecals)
+            {
+                if (deleted.isInSavegame || string.IsNullOrEmpty(deleted.configPath) || processed.Contains(deleted.configPath))
+                {
+                    continue;
+                }
+                // no decal left in that file
+                WriteConfigFile(deleted.configPath, KeepOfDecalNode, new ConfigNode[0]);
+                processed.Add(deleted.configPath);
+            }
+            DecalsDatabase.deletedMapDecals.Clear();
+        }
+
+
+
+        /// <summary>
+        /// Takes a deleted decal out of its config file now (after MapDecalUtils.DeleteDecal): the file is written again
+        /// with the decals left in it, or removed when none is left. Save-game decals are saved with the game.
+        /// </summary>
+        internal static void RemoveMapDecalFromFile(MapDecalInstance deleted)
+        {
+            if (deleted == null || deleted.isInSavegame || string.IsNullOrEmpty(deleted.configPath))
+            {
+                return;
+            }
+            MapDecalInstance remaining = DecalsDatabase.allMapDecalInstances.FirstOrDefault(d => !d.isInSavegame && d.configPath == deleted.configPath);
+            if (remaining != null)
+            {
+                // writes every decal of that file
+                SaveMapDecalInstance(remaining);
+            }
+            else
+            {
+                WriteConfigFile(deleted.configPath, KeepOfDecalNode, new ConfigNode[0]);
+            }
+            DecalsDatabase.deletedMapDecals.Remove(deleted);
+        }
+
+
+        internal static void LoadAllMapDecalMaps()
+        {
+            foreach (UrlDir.UrlConfig conf in GameDatabase.Instance.GetConfigs("KK_DecalsMap"))
+            {
+                ConfigUtil.LoadGuarded("Decal map", conf.url, delegate { LoadMapDecalMap(conf); });
+            }
+        }
+
+
+        // takes a decal out of the game that couldn't be loaded; its config stays in the file
+        private static void RemoveFailedDecal(MapDecalInstance decal)
+        {
+            decal.gameObject.transform.parent = null;
+            decal.mapDecal.transform.parent = null;
+            decal.gameObject.DestroyGameObject();
+            DecalsDatabase.DeleteMapDecalInstance(decal);
+        }
+
+
+        private static void LoadMapDecalMap(UrlDir.UrlConfig conf)
+        {
+            //create new Instance and Register in Database
+            MapDecalsMap newMapDecalInstance = ScriptableObject.CreateInstance<MapDecalsMap>();
+            // Load Settings into instance
+            ParseDecalsMapConfig(newMapDecalInstance, conf.config);
+
+            newMapDecalInstance.path = Path.GetDirectoryName(Path.GetDirectoryName(conf.url)).Replace('\\', '/');
+            newMapDecalInstance.mapTexture = KKGraphics.GetTexture(newMapDecalInstance.path + "/" + newMapDecalInstance.Image, false);
+
+            if (newMapDecalInstance.mapTexture == null)
+            {
+                Log.UserError("Image File " + newMapDecalInstance.path + "/" + newMapDecalInstance.Image + " could not be loaded");
+                return;
+            }
+
+            if (newMapDecalInstance.UseAsHeighMap)
+            {
+                newMapDecalInstance.CreateMap(MapSO.MapDepth.Greyscale, newMapDecalInstance.mapTexture);
+                newMapDecalInstance.isHeightMap = true;
+            }
+            else
+            {
+                newMapDecalInstance.CreateMap(MapSO.MapDepth.RGBA, newMapDecalInstance.mapTexture);
+            }
+            //Log.Normal("DecalsMap " + newMapDecalInstance.Name + " imported: " + (newMapDecalInstance.isHeightMap? "as HeighMap" : "as ColorMap"));
+
+            newMapDecalInstance.map = newMapDecalInstance as MapSO;
+            DecalsDatabase.RegisterMap(newMapDecalInstance);
+        }
+
+
+        /// <summary>
+        /// Writes a config file under GameData. What KK doesn't write itself stays in it (other models, groups or
+        /// decals, ModuleManager patches, nodes of other mods). Without anything left in it, the file is removed.
+        /// </summary>
+        /// <param name="keep">what stays of a node of the old file: the node, a part of it, or null</param>
+        private static void WriteConfigFile(string configPath, Func<ConfigNode, ConfigNode> keep, IEnumerable<ConfigNode> newNodes)
+        {
+            string file = KSPUtil.ApplicationRootPath + "GameData/" + configPath;
+            ConfigNode masterNode = new ConfigNode("");
+            if (File.Exists(file))
+            {
+                // (without translating the #autoLOC tags)
+                ConfigNode oldNode = ConfigNode.Load(file, true);
+                if (oldNode != null)
+                {
+                    foreach (ConfigNode node in oldNode.GetNodes())
+                    {
+                        ConfigNode kept = keep(node);
+                        if (kept != null)
+                        {
+                            masterNode.AddNode(kept);
+                        }
+                    }
+                }
+            }
+            foreach (ConfigNode node in newNodes)
+            {
+                masterNode.AddNode(node);
+            }
+
+            if (masterNode.CountNodes == 0)
+            {
+                if (File.Exists(file))
+                {
+                    File.Delete(file);
+                }
+                return;
+            }
+            masterNode.Save(file, "Generated by Kerbal Konstructs");
+        }
+
+
+        // is it a node of this type? (also with a :NEEDS[...] of ModuleManager; a patch, @STATIC..., is not)
+        private static bool IsNodeType(ConfigNode node, string type)
+        {
+            return node.name == type || node.name.StartsWith(type + ":", StringComparison.Ordinal);
+        }
+
+
+        // STATIC with a pointername: statics of a model that is defined somewhere else
+        private static bool IsPointerNode(ConfigNode node)
+        {
+            string pointer = node.GetValue("pointername");
+            return IsNodeType(node, "STATIC") && !string.IsNullOrEmpty(pointer) && !pointer.Equals("none", StringComparison.CurrentCultureIgnoreCase);
+        }
+
+
+        // the name LoadModels gives the model of a STATIC node
+        private static string ModelNameOfNode(ConfigNode node, string configPath)
+        {
+            string name = node.GetValue("name");
+            if (string.IsNullOrEmpty(name))
+            {
+                string title = node.GetValue("title");
+                name = string.IsNullOrEmpty(title) ? "" : System.Text.RegularExpressions.Regex.Replace(title, @"\s+", "");
+            }
+            return string.IsNullOrEmpty(name) ? configPath : name;
+        }
+
+
+        /// <summary>
+        /// Writes the definition of a model (with the statics in it) to its config file
+        /// </summary>
+        internal static void SaveModelNode(StaticModel model, ConfigNode modelConfig)
+        {
+            WriteConfigFile(model.configPath,
+                node => (IsNodeType(node, "STATIC") && !IsPointerNode(node) && ModelNameOfNode(node, model.configPath) == model.name) ? null : node,
+                new ConfigNode[] { modelConfig });
+        }
+
+
+        /// <summary>
+        /// Writes all groups of a config file
+        /// </summary>
+        internal static void SaveGroupCenterFile(string configPath)
+        {
+            List<ConfigNode> groupNodes = new List<ConfigNode>();
+            foreach (GroupCenter center in StaticDatabase.allGroupCenters.Where(g => g.configPath == configPath && !g.isInSavegame && !g.isBuiltIn))
+            {
+                ConfigNode groupNode = new ConfigNode("KK_GroupCenter");
+                center.WriteConfig(groupNode);
+                groupNodes.Add(groupNode);
+            }
+            // (a group on a body that isn't installed wasn't loaded)
+            WriteConfigFile(configPath, node => (IsNodeType(node, "KK_GroupCenter") && ConfigUtil.IsBodyInstalled(node.GetValue("CelestialBody"))) ? null : node, groupNodes);
+        }
+
+
+        /// <summary>
+        /// Writes all statics of a config file, one node for each model
         /// </summary>
         /// <param name="pathname"></param>
         internal static void SaveInstanceByCfg(string pathname)
@@ -418,39 +590,70 @@ namespace KerbalKonstructs.Core
             Log.Debug("Saving File: " + pathname);
             StaticInstance[] allInstances = StaticDatabase.allStaticInstances.Where(instance => instance.configPath == pathname && !instance.isInSavegame).ToArray();
 
-            ConfigNode staticNode = new ConfigNode("STATIC");
-
-            if (allInstances.Length > 0)
+            // statics in the file of their model stay with its definition
+            foreach (StaticModel model in allInstances.Where(instance => instance.model.configPath == pathname).Select(instance => instance.model).Distinct().ToArray())
             {
-                StaticInstance firstInstance = allInstances.First();
-                ConfigNode instanceConfig = null;
+                KerbalKonstructs.instance.SaveModelConfig(model);
+            }
 
-
-                if (firstInstance.configUrl == null) //this are newly spawned instances
-                {
-                    instanceConfig = new ConfigNode("STATIC");
-                    instanceConfig.AddValue("pointername", firstInstance.model.name);
-                }
-                else
-                {
-                    //instanceConfig = GameDatabase.Instance.GetConfigNode(firstInstance.configUrl.url);
-                    //instanceConfig.RemoveNodes("Instances");
-                    //instanceConfig.RemoveValues();
-                    instanceConfig = new ConfigNode("STATIC");
-                    instanceConfig.AddValue("pointername", firstInstance.model.name);
-
-                }
-
-                staticNode.AddNode(instanceConfig);
-                foreach (StaticInstance instance in allInstances)
+            List<ConfigNode> staticNodes = new List<ConfigNode>();
+            foreach (IGrouping<string, StaticInstance> modelInstances in allInstances.Where(instance => instance.model.configPath != pathname).GroupBy(instance => instance.model.name))
+            {
+                ConfigNode staticNode = new ConfigNode("STATIC");
+                staticNode.AddValue("pointername", modelInstances.Key);
+                foreach (StaticInstance instance in modelInstances)
                 {
                     ConfigNode inst = new ConfigNode("Instances");
                     ConfigParser.WriteInstanceConfig(instance, inst);
-                    instanceConfig.nodes.Add(inst);
+                    staticNode.AddNode(inst);
                 }
+                staticNodes.Add(staticNode);
             }
 
-            staticNode.Save(KSPUtil.ApplicationRootPath + "GameData/" + pathname, "Generated by Kerbal Konstructs");
+            WriteConfigFile(pathname, KeepOfStaticNode, staticNodes);
+        }
+
+
+        /// <summary>
+        /// The statics in config files that couldn't be loaded because of an error (see StaticKey)
+        /// </summary>
+        internal static readonly HashSet<string> failedStatics = new HashSet<string>();
+
+        /// <summary>
+        /// The UUID of a static's Instances node, or its content if it has none
+        /// </summary>
+        internal static string StaticKey(ConfigNode instanceNode)
+        {
+            string uuid = instanceNode.GetValue("UUID");
+            return string.IsNullOrEmpty(uuid) ? instanceNode.ToString() : uuid;
+        }
+
+        /// <summary>
+        /// Is this static (its Instances node) in the file, but not in the game? Its body isn't installed, or it had an error
+        /// </summary>
+        internal static bool IsNotLoaded(ConfigNode instanceNode)
+        {
+            return !ConfigUtil.IsBodyInstalled(instanceNode.GetValue("CelestialBody")) || failedStatics.Contains(StaticKey(instanceNode));
+        }
+
+
+        // statics that aren't loaded stay in the file: their model or body isn't installed, or they had an error
+        private static ConfigNode KeepOfStaticNode(ConfigNode node)
+        {
+            if (!IsPointerNode(node) || !StaticDatabase.HasModel(node.GetValue("pointername")))
+            {
+                return node;
+            }
+            ConfigNode kept = new ConfigNode(node.name);
+            kept.AddValue("pointername", node.GetValue("pointername"));
+            foreach (ConfigNode inst in node.GetNodes("Instances"))
+            {
+                if (IsNotLoaded(inst))
+                {
+                    kept.AddNode(inst);
+                }
+            }
+            return (kept.CountNodes == 0) ? null : kept;
         }
 
         /// <summary>
@@ -461,14 +664,15 @@ namespace KerbalKonstructs.Core
 
             foreach (UrlDir.UrlConfig conf in GameDatabase.Instance.GetConfigs("KK_GroupCenter"))
             {
-                GroupCenter center = new GroupCenter();
-                center.ParseCFGNode(conf.config);
-                center.configPath = conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg";
-                center.configUrl = conf;
+                ConfigUtil.LoadGuarded("Group " + conf.config.GetValue("Group"), conf.url, delegate
+                {
+                    GroupCenter center = new GroupCenter();
+                    center.ParseCFGNode(conf.config);
+                    center.configPath = conf.url.Substring(0, conf.url.LastIndexOf('/')) + ".cfg";
+                    center.configUrl = conf;
 
-                center.Spawn();
-
-
+                    center.Spawn();
+                });
             }
         }
 
@@ -546,8 +750,7 @@ namespace KerbalKonstructs.Core
 
             foreach (MapDecalInstance mapDecalInstance in DecalsDatabase.allMapDecalInstances)
             {
-
-                mapDecalInstance.Group = DecalsDatabase.GetCloesedCenter(mapDecalInstance.gameObject.transform.position).Group;
+                if (mapDecalInstance.isInSavegame) continue;
 
                 if (!System.IO.Directory.Exists(basePath + mapDecalInstance.Group))
                 {

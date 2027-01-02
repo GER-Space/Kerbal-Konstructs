@@ -27,6 +27,8 @@ namespace KerbalKonstructs
         private bool soundAsLoop = false;
 
         private bool animationPlaying = false;
+        // switched off while the animation was playing
+        private bool wasInterrupted = false;
         private bool playAnimationForward = true;
         private Animation animationComponent;
         private AnimationTrigger trigger;
@@ -92,9 +94,50 @@ namespace KerbalKonstructs
             }
         }
 
+        /// <summary>
+        /// The static is switched off (out of range, scene change): Unity ends the coroutine of a playing animation
+        /// without its last lines, so no click would start it again. It is brought to its end when the static is back.
+        /// </summary>
+        private void OnDisable()
+        {
+            if (animationPlaying)
+            {
+                StopAllCoroutines();
+                animationPlaying = false;
+                wasInterrupted = true;
+                if (useSound && soundAsLoop)
+                {
+                    audioPlayer.Stop();
+                }
+            }
+        }
+
+        private void OnEnable()
+        {
+            if (wasInterrupted)
+            {
+                StartCoroutine(FinishInterrupted());
+            }
+        }
+
+        private IEnumerator FinishInterrupted()
+        {
+            // until the animated objects are switched on again too
+            yield return null;
+            AnimationState state = animationComponent[animationName];
+            state.enabled = true;
+            state.weight = 1f;
+            state.normalizedTime = playAnimationForward ? 1f : 0f;
+            animationComponent.Sample();
+            state.enabled = false;
+            playAnimationForward = !playAnimationForward;
+            wasInterrupted = false;
+        }
+
+
         public void PlayAnimation()
         {
-            if (!animationPlaying)
+            if (!animationPlaying && !wasInterrupted)
                 StartCoroutine(playAnimation());
         }
 
@@ -130,8 +173,7 @@ namespace KerbalKonstructs
         {
             if (animateOnClick.HighlightOnHover)
             {
-                gameObject.GetComponent<Renderer>().material.SetFloat("_RimFalloff", 2.5f);
-                gameObject.GetComponent<Renderer>().material.SetColor("_RimColor", Color.green);
+                StaticInstance.SetRim(GetComponents<Renderer>(), Color.green, 2.5f);
             }
         }
 
@@ -139,8 +181,7 @@ namespace KerbalKonstructs
         {
             if (animateOnClick.HighlightOnHover)
             {
-                gameObject.GetComponent<Renderer>().material.SetFloat("_RimFalloff", 2.5f);
-                gameObject.GetComponent<Renderer>().material.SetColor("_RimColor", Color.clear);
+                StaticInstance.SetRim(GetComponents<Renderer>(), Color.clear, 2.5f);
             }
         }
 

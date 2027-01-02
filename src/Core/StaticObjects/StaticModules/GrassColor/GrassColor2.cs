@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using KerbalKonstructs.UI2;
 
 
 namespace KerbalKonstructs
@@ -117,7 +118,7 @@ namespace KerbalKonstructs
         /// <summary>
         /// Sets the texture in all transforms of the right name
         /// </summary>
-        internal void ApplySettings()
+        internal virtual void ApplySettings()
         {
 
             if (!isInitialized)
@@ -169,26 +170,32 @@ namespace KerbalKonstructs
                 material.SetTexture("_NearGrassTexture", nearGrassTexture);
                 //Log.Normal("GC: Setting Texture to: " + grasTextureName);
                 material.SetTexture("_FarGrassTexture", farGrassTexture);
-                //if (farGrassTexture != null)
-                //{
-                //    material.SetTexture("_FarGrassNormalTexture", KKGraphics.GetNormalMap(farGrassTexture));
-                //}
-                //else
-                //{
-                //    material.SetTexture("_FarGrassNormalTexture", null);
-                //}
+                // normal maps (KSP's for its texture, else baked; KKNormalMaps), where the shader has them (not KK/Terrain,
+                // which takes the planet's). The third and fourth texture have none yet: the shader reads their normal maps
+                // with the tarmac's UV, not with their own mapping.
+                if (material.HasProperty("_NearGrassNormalTexture"))
+                {
+                    material.SetTexture("_NearGrassNormalTexture", KKNormalMaps.Get(nearGrassTextureName, nearGrassTexture));
+                    material.SetTexture("_FarGrassNormalTexture", KKNormalMaps.Get(farGrassTextureName, farGrassTexture));
+                }
 
                 //Log.Normal("GC: Setting Texture to: " + grasTextureName);
                 material.SetTexture("_TarmacTexture", tarmacTexture);
                 if (tarmacTexture != null)
                 {
-                    //material.SetTexture("_TarmacNormalTexture", KKGraphics.GetNormalMap(tarmacTexture));
+                    if (material.HasProperty("_TarmacNormalTexture"))
+                    {
+                        material.SetTexture("_TarmacNormalTexture", KKNormalMaps.Get(tarmacTextureName, tarmacTexture));
+                    }
                     material.SetTextureScale("_TarmacTexture", tarmacTiling);
                     material.SetFloat("_TarmacTileRandom", tarmacTileRandom ? 1f : 0);
                 }
                 else
                 {
-                    //material.SetTexture("_TarmacNormalTexture", null);
+                    if (material.HasProperty("_TarmacNormalTexture"))
+                    {
+                        material.SetTexture("_TarmacNormalTexture", null);
+                    }
                     material.SetFloat("_TarmacTileRandom", 0);
                 }
 
@@ -266,6 +273,37 @@ namespace KerbalKonstructs
 
 
 
+        /// <summary>
+        /// The shader of the grass meshes
+        /// </summary>
+        protected virtual Shader GroundShader => KKTerrainShader.OldGroundShader;
+
+        /// <summary>
+        /// The renderers of the grass meshes, grassRenderers[i] holds grassMaterials[i]
+        /// </summary>
+        internal List<Renderer> GrassRenderers => grassRenderers;
+
+        /// <summary>
+        /// The instance's GrassColor2 config node that ReadConfig() used (null when there was none)
+        /// </summary>
+        protected ConfigNode instanceConfig = null;
+
+        /// <summary>
+        /// Called when the user sets the grass color in the editor or by a preset
+        /// </summary>
+        internal virtual void OnUserColorChange()
+        {
+        }
+
+        /// <summary>
+        /// Like the PQS terrain quads, the grass uses no reflection probes: both ground shaders have the terrain's
+        /// specular lighting, and in flight KSP's reflection probe of the sky around the vessel turned the grass bluish.
+        /// </summary>
+        private static void DisableReflectionProbes(Renderer renderer)
+        {
+            renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+        }
+
         public void FindModelGrasMaterials()
         {
             Transform[] allTransforms = gameObject.transform.GetComponentsInChildren<Transform>(true).Where(x => x.name == GrassMeshName).ToArray();
@@ -275,7 +313,8 @@ namespace KerbalKonstructs
 
                 grassRenderers.Add(grassRenderer);
                 grassMaterials.Add(grassRenderer.material);
-                grassRenderer.material.shader = KKGraphics.GetShader("KK/Ground_Multi_NoUV");
+                grassRenderer.material.shader = GroundShader;
+                DisableReflectionProbes(grassRenderer);
                 
 
             }
@@ -292,7 +331,8 @@ namespace KerbalKonstructs
                 {
                     foreach (Material material in renderer.materials.Where(mat => mat.shader.name.StartsWith("KSP/Scenery/Diffuse Ground KSC")))
                     {
-                        material.shader = KKGraphics.GetShader("KK/Ground_Multi_NoUV");
+                        material.shader = GroundShader;
+                        DisableReflectionProbes(renderer);
 
                         grassRenderers.Add(renderer);
                         grassMaterials.Add(material);
@@ -309,6 +349,9 @@ namespace KerbalKonstructs
 
         public void ReadConfig()
         {
+            instanceConfig = null;
+            // the model variant can have its own blend mask
+            string defaultBlendMask = ModelVariant.GetBlendMask(staticInstance, GrassMeshName) ?? DefaultBlendMaskTexture;
 
             if (staticInstance.grassColor2Configs.Count == 0)
             {
@@ -316,7 +359,7 @@ namespace KerbalKonstructs
                 nearGrassTextureName = DefaultNearGrassTexture;
                 farGrassTextureName = DefaultFarGrassTexture;
                 tarmacTextureName = DefaultTarmacTexture;
-                blendMaskTextureName = DefaultBlendMaskTexture;
+                blendMaskTextureName = defaultBlendMask;
                 nearGrassTiling = float.Parse(DefaultNearGrassTiling);
                 farGrassTiling = float.Parse(DefaultFarGrassTiling);
                 farGrassBlendDistance = float.Parse(DefaultFarGrassBlendDistance);
@@ -345,35 +388,6 @@ namespace KerbalKonstructs
                 fourthTextureTileRandom = bool.Parse(DefaultFourthTextureTileRandom);
 
 
-                // try to import legacy values
-                if (staticInstance.GrasColor != Color.clear)
-                {
-
-                    Log.Normal("Loading Legacy Grass Config" + staticInstance.gameObject.name);
-                    //useLegacy = true;
-                    grassColor = staticInstance.GrasColor;
-                    string oldGrassTexture = staticInstance.GrasTexture;
-                    if (String.IsNullOrEmpty(staticInstance.GrasTexture) ||staticInstance.GrasTexture == "BUILTIN:/terrain_grass00_new")
-                    {
-                        oldGrassTexture = "KerbalKonstructs/Assets/Colors/legacyGrassColors";
-                    }
-                    if (String.IsNullOrEmpty(staticInstance.GrasTexture))
-                    {
-                        staticInstance.GrasTexture = "BUILTIN:/terrain_grass00_new_detail";
-                    }
-
-                    //farGrassTiling = 10;
-                    //nearGrassTiling = 1;
-                    nearGrassTextureName = staticInstance.GrasTexture;
-                    farGrassTextureName = staticInstance.GrasTexture;
-
-                    
-                    grassColor = GrassColorUtils.ManualCalcNewColor(staticInstance.GrasColor, oldGrassTexture, staticInstance.GrasTexture);
-
-                    staticInstance.grassColor2Configs.Add(GiveConfig());
-
-                }
-
                 return;
             }
 
@@ -388,6 +402,9 @@ namespace KerbalKonstructs
                     }
 
                     //Log.Normal("found instance grassnode");
+                    // a value the instance doesn't set comes from the model's module (Default...), like the blend
+                    // mask: an instance saved before the model had a third or fourth texture gets them too
+                    instanceConfig = grassConfig;
                         grassColor = (grassConfig.HasValue("GrassColor")) ? ConfigNode.ParseColor(grassConfig.GetValue("GrassColor")) : defaultColor;
 
                     nearGrassTextureName = (grassConfig.HasValue("NearGrassTexture")) ? grassConfig.GetValue("NearGrassTexture") : DefaultNearGrassTexture;
@@ -397,29 +414,29 @@ namespace KerbalKonstructs
                     farGrassTiling = (grassConfig.HasValue("FarGrassTiling")) ? float.Parse(grassConfig.GetValue("FarGrassTiling")) : 1f;
                     farGrassBlendDistance = (grassConfig.HasValue("FarGrassBlendDistance")) ? float.Parse(grassConfig.GetValue("FarGrassBlendDistance")) : 50f;
 
-                    blendMaskTextureName = (grassConfig.HasValue("BlendMaskTexture")) ? grassConfig.GetValue("BlendMaskTexture") : DefaultBlendMaskTexture;
+                    blendMaskTextureName = (grassConfig.HasValue("BlendMaskTexture")) ? grassConfig.GetValue("BlendMaskTexture") : defaultBlendMask;
 
                     tarmacTextureName = (grassConfig.HasValue("TarmacTexture")) ? grassConfig.GetValue("TarmacTexture") : DefaultTarmacTexture;
                     tarmacColor = (grassConfig.HasValue("TarmacColor")) ? ConfigNode.ParseColor(grassConfig.GetValue("TarmacColor")) : Color.white;
                     tarmacTiling = (grassConfig.HasValue("TarmacTiling")) ? ConfigNode.ParseVector2(grassConfig.GetValue("TarmacTiling")) : new Vector2(10,10);
                     tarmacTileRandom = (grassConfig.HasValue("TarmacTileRandom")) ? Boolean.Parse(grassConfig.GetValue("TarmacTileRandom")) : false;
 
-                    thirdTextureName = (grassConfig.HasValue("ThirdTexture")) ? grassConfig.GetValue("ThirdTexture") : "";
-                    thirdTextureTiling = (grassConfig.HasValue("ThirdTextureTiling")) ? float.Parse(grassConfig.GetValue("ThirdTextureTiling")) : 1f;
-                    thirdTextureColor = (grassConfig.HasValue("ThirdTextureColor")) ? ConfigNode.ParseColor(grassConfig.GetValue("ThirdTextureColor")) : new Color(1,1,1,1);
-                    thirdTextureTileRandom = (grassConfig.HasValue("ThirdTextureTileRandom")) ? Boolean.Parse(grassConfig.GetValue("ThirdTextureTileRandom")) : false;
+                    thirdTextureName = (grassConfig.HasValue("ThirdTexture")) ? grassConfig.GetValue("ThirdTexture") : DefaultThirdTexture;
+                    thirdTextureTiling = (grassConfig.HasValue("ThirdTextureTiling")) ? float.Parse(grassConfig.GetValue("ThirdTextureTiling")) : float.Parse(DefaultThirdTextureTiling);
+                    thirdTextureColor = (grassConfig.HasValue("ThirdTextureColor")) ? ConfigNode.ParseColor(grassConfig.GetValue("ThirdTextureColor")) : ConfigNode.ParseColor(DefaultThirdTextureColor);
+                    thirdTextureTileRandom = (grassConfig.HasValue("ThirdTextureTileRandom")) ? Boolean.Parse(grassConfig.GetValue("ThirdTextureTileRandom")) : bool.Parse(DefaultThirdTextureTileRandom);
 
-                    fourthTextureName = (grassConfig.HasValue("FourthTexture")) ? grassConfig.GetValue("FourthTexture") : "";
-                    fourthTextureTiling = (grassConfig.HasValue("FourthTextureTiling")) ? float.Parse(grassConfig.GetValue("FourthTextureTiling")) : 1f;
-                    fourthTextureColor = (grassConfig.HasValue("FourthTextureColor")) ? ConfigNode.ParseColor(grassConfig.GetValue("FourthTextureColor")) : new Color(1, 1, 1, 1);
-                    fourthTextureTileRandom = (grassConfig.HasValue("FourthTextureTileRandom")) ? Boolean.Parse(grassConfig.GetValue("FourthTextureTileRandom")) : false;
+                    fourthTextureName = (grassConfig.HasValue("FourthTexture")) ? grassConfig.GetValue("FourthTexture") : DefaultFourthTexture;
+                    fourthTextureTiling = (grassConfig.HasValue("FourthTextureTiling")) ? float.Parse(grassConfig.GetValue("FourthTextureTiling")) : float.Parse(DefaultFourthTextureTiling);
+                    fourthTextureColor = (grassConfig.HasValue("FourthTextureColor")) ? ConfigNode.ParseColor(grassConfig.GetValue("FourthTextureColor")) : ConfigNode.ParseColor(DefaultFourthTextureColor);
+                    fourthTextureTileRandom = (grassConfig.HasValue("FourthTextureTileRandom")) ? Boolean.Parse(grassConfig.GetValue("FourthTextureTileRandom")) : bool.Parse(DefaultFourthTextureTileRandom);
 
 
                     nearGrassTextureGray = grassConfig.HasValue("NearGrassGrayScale") ? bool.Parse(grassConfig.GetValue("NearGrassGrayScale")): false;
                     farGrassTextureGray = grassConfig.HasValue("FarGrassGrayScale") ? bool.Parse(grassConfig.GetValue("FarGrassGrayScale")) : false;
                     tarmacTextureGray = grassConfig.HasValue("TarmacGrayScale") ? bool.Parse(grassConfig.GetValue("TarmacGrayScale")) : false;
-                    thirdTextureGray = grassConfig.HasValue("ThirdTextureGrayScale") ? bool.Parse(grassConfig.GetValue("ThirdTextureGrayScale")) : false;
-                    fourthTextureGray = grassConfig.HasValue("FourthTextureGrayScale") ? bool.Parse(grassConfig.GetValue("FourthTextureGrayScale")) : false;
+                    thirdTextureGray = grassConfig.HasValue("ThirdTextureGrayScale") ? bool.Parse(grassConfig.GetValue("ThirdTextureGrayScale")) : bool.Parse(DefaultThirdTextureGray);
+                    fourthTextureGray = grassConfig.HasValue("FourthTextureGrayScale") ? bool.Parse(grassConfig.GetValue("FourthTextureGrayScale")) : bool.Parse(DefaultFourthTextureGray);
 
                     break;
                 }
@@ -431,12 +448,24 @@ namespace KerbalKonstructs
 
           
 
-        public ConfigNode GiveConfig()
+        public virtual ConfigNode GiveConfig()
         {
             ConfigNode grassNode = new ConfigNode("GrassColor2");
 
             grassNode.AddValue("GrassMeshName", GrassMeshName);
             grassNode.AddValue("MaterialOffset", MaterialOffset);
+            // which module draws this mesh (StaticInstance.Spawn), see KKTerrain.terrainShaderKey
+            grassNode.AddValue(KKTerrain.terrainShaderKey, this is KKTerrain);
+            if (!(this is KKTerrain) && instanceConfig != null)
+            {
+                foreach (string key in KKTerrain.terrainKeys)
+                {
+                    if (instanceConfig.HasValue(key))
+                    {
+                        grassNode.AddValue(key, instanceConfig.GetValue(key));
+                    }
+                }
+            }
 
             grassNode.AddValue("GrassColor", grassColor);
 
@@ -484,36 +513,5 @@ namespace KerbalKonstructs
 
             return grassNode;
         }
-
-
-        internal void UpdateCallBack(GrassColorPresetUI2.ColorPreset2 preset)
-        {
-
-            if (KKGraphics.GetTexture(preset.nearGrassTexture) != null)
-            {
-                //Log.Normal("Updating Texture to: " + newTexture);
-                nearGrassTextureName = preset.nearGrassTexture;
-            }
-
-            if (KKGraphics.GetTexture(preset.farGrassTexture) != null)
-            {
-                //Log.Normal("Updating Texture to: " + newTexture);
-                farGrassTextureName = preset.farGrassTexture;
-            }
-
-            if (KKGraphics.GetTexture(preset.tarmacTexture) != null)
-            {
-                //Log.Normal("Updating Texture to: " + newTexture);
-                tarmacTextureName = preset.tarmacTexture;
-            }
-
-
-            grassColor = preset.grassColor;
-            tarmacColor = preset.tarmacColor;
-
-            ApplySettings();
-
-        }
-
     }
 }

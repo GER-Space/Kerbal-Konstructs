@@ -13,6 +13,11 @@ namespace KerbalKonstructs.Core
 
         private Transform oldTarget;
 
+        // the camera looks at a pivot that follows the selection's position but not its rotation: turning a static
+        // (rotate gizmo, pitch / roll / yaw) would turn the camera with it, and the gizmo away from the mouse
+        private GameObject pivot = null;
+        private Transform followed = null;
+
         private float x = 0;
         private float y = 0;
         private float zoom = 10;
@@ -24,6 +29,7 @@ namespace KerbalKonstructs.Core
             if (cam)
             {
                 active = true;
+                Transform pivotTransform = CreatePivot(target.transform);
                 if (KerbalKonstructs.useLegacyCamera)
                 {
 
@@ -32,13 +38,13 @@ namespace KerbalKonstructs.Core
                     cam.DeactivateUpdate();
                     oldTarget = cam.transform.parent;
                     //cam.updateActive = false;
-                    cam.transform.parent = target.transform;
-                    cam.transform.position = target.transform.position;
+                    cam.transform.parent = pivotTransform;
+                    cam.transform.position = pivotTransform.position;
                 }
                 else
                 {
                     // new camera code
-                    cam.SetTargetTransform(target.transform);
+                    cam.SetTargetTransform(pivotTransform);
                 }
             }
             else
@@ -46,6 +52,55 @@ namespace KerbalKonstructs.Core
                 Log.UserError("FlightCamera doesn't exist!");
             }
         }
+
+        /// <summary>
+        /// The pivot at the target, upright (up from the planet) and facing the target's heading. A child of the
+        /// target's parent, so it moves with the floating origin and the group center like the target.
+        /// </summary>
+        private Transform CreatePivot(Transform target)
+        {
+            DestroyPivot();
+            followed = target;
+            pivot = new GameObject("KKCameraPivot");
+            if (target.parent != null)
+            {
+                pivot.transform.SetParent(target.parent, false);
+            }
+            pivot.transform.position = target.position;
+            Vector3 up = FlightGlobals.getUpAxis(target.position);
+            Vector3 forward = Vector3.ProjectOnPlane(target.forward, up);
+            if (forward.sqrMagnitude < 0.0001f)
+            {
+                forward = Vector3.ProjectOnPlane(target.up, up);
+            }
+            pivot.transform.rotation = (forward.sqrMagnitude < 0.0001f) ? Quaternion.FromToRotation(Vector3.up, up) : Quaternion.LookRotation(forward, up);
+            return pivot.transform;
+        }
+
+
+        private void DestroyPivot()
+        {
+            if (pivot != null)
+            {
+                Object.Destroy(pivot);
+            }
+            pivot = null;
+            followed = null;
+        }
+
+
+        /// <summary>
+        /// Every frame: the pivot follows the selection's position (it is moved by the editors and the gizmo)
+        /// </summary>
+        public void Follow()
+        {
+            if (!active || pivot == null || followed == null)
+            {
+                return;
+            }
+            pivot.transform.position = followed.position;
+        }
+
 
         public void disable()
         {
@@ -62,6 +117,7 @@ namespace KerbalKonstructs.Core
             {
                 cam.SetTargetVessel(FlightGlobals.ActiveVessel);
             }
+            DestroyPivot();
             active = false;
         }
 
@@ -94,27 +150,147 @@ namespace KerbalKonstructs.Core
         /// Set the SpaceCenterCam to the location os the current LaunchSite
         /// </summary>
         /// <param name="currentSite"></param>
-        public static void SetSpaceCenterCam(KKLaunchSite currentSite)
+        // true once the stock camera start position has been saved to the KSC launch sites
+        private static bool stockCamSaved = false;
+
+        /// <summary>
+        /// Saves the space center camera's own start position and heading (as KSP, or a planet pack, set it up)
+        /// to the KSC launch sites LaunchPad and Runway. Must run in the space center scene before KK changes the camera;
+        /// it only saves once per game session.
+        /// </summary>
+        internal static void SaveStockSpaceCenterCam()
         {
-
-            if (KerbalKonstructs.focusLastLaunchSite && (currentSite.body.name == ConfigUtil.GetCelestialBody("HomeWorld").name))
-            //if (KerbalKonstructs.focusLastLaunchSite && (currentSite.body == FlightGlobals.currentMainBody))
+            // at a site on another body the camera was already moved there (OffworldSpaceCenter.StartCamera)
+            if (stockCamSaved || OffworldSpaceCenter.Active)
             {
-                float nomHeight = 45f - (float)currentSite.body.GetAltitude(currentSite.staticInstance.transform.position);
-                //KerbalKonstructs.instance.FuckUpKSP();
+                return;
+            }
 
+            SpaceCenterCamera2 scCam = GetSceneSpaceCenterCam();
+            if (scCam == null || string.IsNullOrEmpty(scCam.initialPositionTransformName))
+            {
+                Log.Normal("No space center camera found to save the KSC camera position from");
+                return;
+            }
+
+            foreach (KKLaunchSite site in new KKLaunchSite[] { LaunchSiteManager.launchpad, LaunchSiteManager.runway })
+            {
+                site.cameraPQSName = scCam.pqsName;
+                site.cameraTransformName = scCam.initialPositionTransformName;
+                site.InitialCameraRotation = scCam.rotationInitial;
+                site.cameraAltitude = scCam.altitudeInitial;
+                site.cameraElevation = scCam.elevationInitial;
+                site.cameraZoom = scCam.zoomInitial;
+                site.hasStockCamera = true;
+            }
+            stockCamSaved = true;
+
+            Log.Normal("Saved KSC camera: transform: " + scCam.initialPositionTransformName + ", heading: " + scCam.rotationInitial +
+                ", altitude: " + scCam.altitudeInitial + ", elevation: " + scCam.elevationInitial + ", zoom: " + scCam.zoomInitial);
+        }
+
+        /// <summary>
+        /// The camera of the loaded space center scene (FindObjectsOfTypeAll also returns prefabs and inactive copies)
+        /// </summary>
+        internal static SpaceCenterCamera2 GetSceneSpaceCenterCam()
+        {
+            SpaceCenterCamera2[] cams = Resources.FindObjectsOfTypeAll<SpaceCenterCamera2>();
+            SpaceCenterCamera2 sceneCam = cams.FirstOrDefault(cam => cam.gameObject.scene.IsValid());
+            return sceneCam ?? cams.FirstOrDefault();
+        }
+
+        /// <summary>
+        /// Puts the space center camera back to the start position and heading saved for a KSC launch site
+        /// </summary>
+        private static void ApplyStockSpaceCenterCam(SpaceCenterCamera2 scCam, KKLaunchSite site)
+        {
+            scCam.pqsName = site.cameraPQSName;
+            scCam.initialPositionTransformName = site.cameraTransformName;
+            scCam.rotationInitial = site.InitialCameraRotation;
+            scCam.altitudeInitial = site.cameraAltitude;
+            scCam.elevationInitial = site.cameraElevation;
+            scCam.zoomInitial = site.cameraZoom;
+
+            // The camera nests itself under this transform in its Start(). If Start() has already run, do it here.
+            Transform stockParent = site.body.pqsController.transform.Find(site.cameraTransformName);
+            if (stockParent != null)
+            {
+                scCam.transform.parent = stockParent;
+                scCam.transform.position = stockParent.position;
+            }
+            else
+            {
+                Log.UserWarning("Cannot find the KSC camera transform: " + site.cameraTransformName);
+            }
+            scCam.ResetCamera();
+        }
+
+        /// <summary>
+        /// The Space Center camera at the site (with "focus last launch site", or always with focus: a site a mod asked
+        /// for, see SpaceCenterFocus), else at the KSC
+        /// </summary>
+        public static void SetSpaceCenterCam(KKLaunchSite currentSite, bool focus = false)
+        {
+            focus = focus || KerbalKonstructs.focusLastLaunchSite;
+            KKLaunchSite kscSite = LaunchSiteManager.launchpad;
+
+            // the Space Center scene runs at a site on another body: the camera started there (OffworldSpaceCenter). Its
+            // view is chosen again now that the site's statics are in place (the automatic view looks at them)
+            if (OffworldSpaceCenter.Active)
+            {
+                SpaceCenterCamera2 offworldCam = GetSceneSpaceCenterCam();
+                if (offworldCam != null && OffworldSpaceCenter.Anchor != null)
+                {
+                    try
+                    {
+                        SiteCameraView.Apply(offworldCam, OffworldSpaceCenter.Site, OffworldSpaceCenter.Anchor, OffworldSpaceCenter.Body.pqsController);
+                    }
+                    catch (System.Exception e)
+                    {
+                        Log.UserWarning("Could not set the camera view at " + OffworldSpaceCenter.Site.LaunchSiteName + ": " + e.Message);
+                    }
+                }
+                SiteCameraView.ShowWorld();
+                KerbalKonstructs.scCamWasAltered = true;
+                return;
+            }
+            SiteCameraView.placedSite = null;
+
+            if (focus && currentSite.hasStockCamera && (currentSite.body.name == ConfigUtil.GetCelestialBody("HomeWorld").name))
+            {
+                // KSC launch sites: use the camera's own start position and heading
                 foreach (SpaceCenterCamera2 scCam in Resources.FindObjectsOfTypeAll<SpaceCenterCamera2>())
                 {
+                    Log.Normal("Resetting to: " + currentSite.LaunchSiteName + " (KSC camera)");
+                    ApplyStockSpaceCenterCam(scCam, currentSite);
+                }
+                KerbalKonstructs.scCamWasAltered = false;
+            }
+            else if (focus && (currentSite.body.name == ConfigUtil.GetCelestialBody("HomeWorld").name))
+            //if (KerbalKonstructs.focusLastLaunchSite && (currentSite.body == FlightGlobals.currentMainBody))
+            {
+                // the site's saved view, or one chosen to show the site and its group's buildings
+                SpaceCenterCamera2 scCam = GetSceneSpaceCenterCam();
+                if (scCam != null)
+                {
                     Log.Normal("Resetting to: " + currentSite.LaunchSiteName);
-                    scCam.transform.parent = currentSite.staticInstance.transform;
-                    scCam.transform.position = currentSite.staticInstance.transform.position;
-                    scCam.initialPositionTransformName = currentSite.staticInstance.transform.name;
-                    scCam.pqsName = currentSite.body.name;
-                    scCam.rotationInitial = currentSite.InitialCameraRotation;
-                    scCam.altitudeInitial = nomHeight;
-                    scCam.ResetCamera();
+                    if (!SiteCameraView.PlaceAtSite(scCam, currentSite))
+                    {
+                        // no static to look at: above the site, with its heading
+                        scCam.rotationInitial = currentSite.InitialCameraRotation;
+                        scCam.ResetCamera();
+                    }
                     KerbalKonstructs.scCamWasAltered = true;
                 }
+            }
+            else if (kscSite.hasStockCamera)
+            {
+                foreach (SpaceCenterCamera2 scCam in Resources.FindObjectsOfTypeAll<SpaceCenterCamera2>())
+                {
+                    Log.Normal("Resetting to KSC (KSC camera)");
+                    ApplyStockSpaceCenterCam(scCam, kscSite);
+                }
+                KerbalKonstructs.scCamWasAltered = false;
             }
             else
             {
@@ -138,6 +314,9 @@ namespace KerbalKonstructs.Core
             SetNextMorningPoint(currentSite);
 
             TuneSCCam();
+
+            // the camera is at the site: the world is drawn again (SpaceCenterCameraStartPatch hid it)
+            SiteCameraView.ShowWorld();
 
         }
 

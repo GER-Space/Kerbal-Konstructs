@@ -55,6 +55,12 @@ namespace KerbalKonstructs.Core
 
         [GameParameters.CustomParameterUI("Disable Remote Recoovery", toolTip = "Disable the usage of open bases for the calculation of the recovery value", autoPersistance = true)]
         public bool disableRemoteRecovery = false;
+        [GameParameters.CustomParameterUI("Recovery on other planets", toolTip = "Vessels landed or splashed down within the recovery radius of an open base\n" +
+                                            "on another planet or moon can be recovered with the Recover button (flight and tracking station)", autoPersistance = true)]
+        public bool enableOffworldRecovery = true;
+        [GameParameters.CustomFloatParameterUI("Recovery radius (m)", toolTip = "Vessels within this distance of an open base are recovered at full value,\n" +
+                                            "and on other planets and moons can be recovered at all", minValue = 500, maxValue = 25000, stepCount = 50, displayFormat = "N0", autoPersistance = true)]
+        public float recoveryRadius = 2500;
         //[GameParameters.CustomFloatParameterUI("Default recovery factor" , toolTip = "How good is KK base at recovering a vessel, this might be overwritten the bases configuration" , minValue = 0 , maxValue = 100 , autoPersistance = true)]
         //public float defaultRecoveryFactor = 50;
         //[GameParameters.CustomFloatParameterUI("Default recovery range", toolTip = "until which distance should a base be able to recover a vessel, this might be overwritten the bases configuration",  minValue = 0, maxValue = 500000, stepCount = 100, autoPersistance = true)]
@@ -72,10 +78,35 @@ namespace KerbalKonstructs.Core
         [GameParameters.CustomFloatParameterUI("The master volume for KK sound objects", toolTip = "Set here to adjust the loudness of the AudioPlayer objects.", minValue = 0, maxValue = 1, asPercentage = true, stepCount = 100, autoPersistance = true)]
         public float soundMasterVolume = 1f;
         [GameParameters.CustomParameterUI("Focus last LaunchSite", toolTip = "Switch the SpaceCenter view to the Last LaunchSite used", autoPersistance = true)]
-        public bool focusLastLaunchSite = false;
+        public bool focusLastLaunchSite = true;
+        [GameParameters.CustomParameterUI("Focus launch sites on other planets", toolTip = "With \"Focus last LaunchSite\": when the last launch site is on another planet or moon,\n" +
+                                            "the Space Center scene opens there", autoPersistance = true)]
+        public bool focusOffworldLaunchSites = true;
 
         public override bool Interactible(MemberInfo member, GameParameters parameters)
         {
+            if (member.Name == "focusOffworldLaunchSites")
+            {
+                if (focusLastLaunchSite)
+                {
+                    return true;
+                }
+                else
+                {
+                    return false;
+                }
+            }
+            if (member.Name == "dontRemoveStockCommNet") //This Field must always be Interactible.
+            {
+                if (enableCommNet)
+                {
+                    return true;
+                }
+                else
+                {
+                    return false;
+                }
+            }
             if (member.Name == "enableRT") //This Field must always be Interactible.
             {
                 if (RemoteTechAddon.isInstalled)
@@ -125,12 +156,8 @@ namespace KerbalKonstructs.Core
         [GameParameters.CustomStringParameterUI("", title = "Editor Settings", lines = 1)]
         public string blank01 = "";
 
-        [GameParameters.CustomParameterUI("Spawn preview models", toolTip = "just leave this to true", autoPersistance = true)]
-        public bool spawnPreviewModels = true;
         [GameParameters.CustomParameterUI("Use alterative editor camera", toolTip = "Use the legacy KK editor camera, which can go under the surface", autoPersistance = true)]
         public bool useLegacyCamera = false;
-        [GameParameters.CustomParameterUI("RenderCamera for underground colors", toolTip = "Use a lighting dependent camera instead of a calculated color for getting the underground grass color", autoPersistance = true)]
-        public bool useCamUnderdroudColors = false;
 
 
         [GameParameters.CustomParameterUI("Directory for new Instances", toolTip = "Path under GameData where newly placed static configs should be saved", autoPersistance = true)]
@@ -207,12 +234,18 @@ namespace KerbalKonstructs.Core
         [GameParameters.CustomParameterUI("Show hidden bases", toolTip = "Discover every hidden base without traveling there", autoPersistance = true, gameMode = GameParameters.GameMode.ANY)]
         public bool discoverAllBases = false;
 
-        [GameParameters.CustomParameterUI("Leave Stock CommNet", toolTip = "Do not remove the overpowered Stock CoommNet Stations around Kerbin", autoPersistance = true, gameMode = GameParameters.GameMode.ANY)]
+        [GameParameters.CustomParameterUI("Don't remove stock CommNet", toolTip = "Do not remove the overpowered Stock CommNet Stations around Kerbin", autoPersistance = true, gameMode = GameParameters.GameMode.ANY)]
         public bool dontRemoveStockCommNet = true;
 
 
-
-
+        public override bool Interactible(MemberInfo member, GameParameters parameters)
+        {
+            if (member.Name == "dontRemoveStockCommNet")
+            {
+                return parameters.CustomParams<KKCustomParameters0>().enableCommNet;
+            }
+            return true;
+        }
 
     }
 

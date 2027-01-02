@@ -28,6 +28,8 @@ namespace KerbalKonstructs.Modules
             internal string displaynodeName;
             internal Transform nodeTransform;
             internal bool isKSC;
+            internal bool isPermanent;
+            internal double antennaPower;
         }
 
 
@@ -51,6 +53,8 @@ namespace KerbalKonstructs.Modules
 #endif
                 stockStation.nodeTransform = home.nodeTransform;
                 stockStation.isKSC = home.isKSC;
+                stockStation.isPermanent = home.isPermanent;
+                stockStation.antennaPower = home.antennaPower;
 
                 Log.Normal("Added stock CommNet to list: " + home.nodeName);
 
@@ -232,8 +236,8 @@ namespace KerbalKonstructs.Modules
 #endif
                 // force them to be enabled all the time
                 //commNetGroudStation.isKSC = true;
-                commNetGroudStation.comm = new CommNode();
-                commNetGroudStation.comm.antennaTransmit.power = antennaPower;
+                commNetGroudStation.antennaPower = antennaPower;
+                commNetGroudStation.hasOwnRange = true;
                 //commNetGroudStation.enabled = true;
                 openCNStations.Add(instance);
                 CommNet.CommNetNetwork.Reset();
@@ -260,7 +264,7 @@ namespace KerbalKonstructs.Modules
                 //lat = KKMath.GetLatitudeInDeg(objectPos);
                 //stationID = RemoteTechAddon.AddGroundstation((instance.CelestialBody.name) + " " + instance.Group, lat, lng, alt, instance.CelestialBody);
 
-                double altitude = instance.CelestialBody.pqsController.GetSurfaceHeight(instance.RadialPosition) - instance.CelestialBody.Radius + 15;
+                double altitude = (instance.CelestialBody.pqsController != null ? instance.CelestialBody.pqsController.GetSurfaceHeight(instance.RadialPosition) - instance.CelestialBody.Radius : instance.RadiusOffset) + 15;
                 stationID = RemoteTechAddon.AddGroundstation((instance.CelestialBody.name) + " " + instance.Group, instance.RefLatitude, instance.RefLongitude, altitude, instance.CelestialBody);
                 Log.Normal("Got RTStationID: " + stationID);
             }
@@ -269,6 +273,19 @@ namespace KerbalKonstructs.Modules
         }
 
 
+
+
+        /// <summary>
+        /// The range of a station was changed: an open one is attached again with the new one
+        /// </summary>
+        internal static void UpdateGroundStation(StaticInstance instance)
+        {
+            if (openCNStations.Contains(instance) || openRTStations.ContainsKey(instance))
+            {
+                DetachGroundStation(instance);
+                AttachGroundStation(instance);
+            }
+        }
 
 
         /// <summary>
@@ -301,9 +318,14 @@ namespace KerbalKonstructs.Modules
             if (openCNStations.Contains(instance))
             {
                 Log.Normal("Closing Antenna for " + instance.Group);
-                CommNetHome commNetGroundStation = instance.gameObject.GetComponent<CommNetHome>();
-                //commNetGroundStation.enabled = false;
-                UnityEngine.Object.Destroy(commNetGroundStation);
+                // (the static may be gone already; one closed before in this frame is still there)
+                if (instance.gameObject != null)
+                {
+                    foreach (CommNetHome commNetGroundStation in instance.gameObject.GetComponents<CommNetHome>())
+                    {
+                        UnityEngine.Object.Destroy(commNetGroundStation);
+                    }
+                }
                 openCNStations.Remove(instance);
             }
         }

@@ -25,6 +25,10 @@ namespace KerbalKonstructs
         private bool shouldBeActive = false;
 
         private bool isRunning = false;
+        // switched off while an animation was running
+        private bool wasInterrupted = false;
+        // so fast that it isn't seen
+        private const float instantRate = 1000f;
         private bool isInitialized = false;
 
         private bool revAnimation = false;
@@ -76,16 +80,29 @@ namespace KerbalKonstructs
                 return;
             }
 
-            animLength = targetAnimation.length * targetAnimation.normalizedSpeed;
+            // clip length in animation time (used for positioning via .time)
+            animLength = targetAnimation.length;
             animationSpeed = targetAnimation.speed;
 
             revAnimation = bool.Parse(reverseAnimation);
             warpAnimation = bool.Parse(timeWarpAnimation);
 
-            StartCoroutine("ResetAnimationState");
+            StartCoroutine(PlayAnimation(false, instantRate));
 
             SetupCenter();
 
+        }
+
+        /// <summary>
+        /// Real time in seconds the animation needs to play once at its configured speed
+        /// </summary>
+        private float GetRealTimeLength()
+        {
+            if (animationSpeed != 0f)
+            {
+                return animLength / Math.Abs(animationSpeed);
+            }
+            return animLength;
         }
 
         internal void SetupCenter()
@@ -111,20 +128,22 @@ namespace KerbalKonstructs
                 Initialize();
             }
 
-            if (isActive == shouldBeActive)
+            if (isRunning)
             {
+                // wait until the running animation has finished
                 return;
-            } 
-            else
+            }
+
+            if (wasInterrupted)
             {
-                if (shouldBeActive)
-                {
-                    this.StartCoroutine("SetActive");
-                }
-                else
-                {
-                    this.StartCoroutine("SetInActive");
-                }
+                wasInterrupted = false;
+                StartCoroutine(PlayAnimation(shouldBeActive, instantRate));
+                return;
+            }
+
+            if (isActive != shouldBeActive)
+            {
+                StartCoroutine(PlayAnimation(shouldBeActive, warpAnimation ? TimeWarp.CurrentRate : 1f));
             }
         }
 
@@ -144,101 +163,36 @@ namespace KerbalKonstructs
         }
 
 
-        private IEnumerator ResetAnimationState()
-        {
-            isRunning = true;
-            float waitTime = animLength;
-
-            if (revAnimation)
-            {
-                targetAnimation.speed = animationSpeed;
-                targetAnimation.time = 0;
-            }
-            else
-            {
-                targetAnimation.speed = -animationSpeed;
-                targetAnimation.time = animLength;
-            }
-
-                targetAnimation.speed *= 1000f;
-                waitTime /= 1000f;
-
-            animationComponent.Play(animationName);
-            isActive = false;
-            yield return new WaitForSeconds(waitTime);
-            isRunning = false;
-
-        }
-
-
-
-        private IEnumerator SetActive()
-        {
-            //Log.Normal("first");
-            if (isRunning)
-            {
-                //Log.Normal("Still running");
-                yield return null;
-            }
-            //Log.Normal("playing");
-            isRunning = true;
-
-            float waitTime = animLength;
-
-            if (revAnimation)
-            {
-                targetAnimation.speed = -animationSpeed;
-                targetAnimation.time = animLength;
-            }
-            else
-            {
-                targetAnimation.speed = animationSpeed;
-                targetAnimation.time = 0;
-            }
-
-            if (warpAnimation)
-            {
-                targetAnimation.speed *= TimeWarp.CurrentRate;
-                waitTime /= TimeWarp.CurrentRate;
-            }
-
-            animationComponent.Play(animationName);
-            isActive = true;
-            yield return new WaitForSeconds(waitTime);
-            isRunning = false;
-        }
-
-
-        private IEnumerator SetInActive()
+        /// <summary>
+        /// The group is switched off (out of range, scene change): Unity ends the coroutine of a running animation
+        /// without its last lines. It is caught up on when the static is back (Update).
+        /// </summary>
+        private void OnDisable()
         {
             if (isRunning)
             {
-                yield return null;
+                StopAllCoroutines();
+                isRunning = false;
+                wasInterrupted = true;
             }
+        }
+
+
+        /// <summary>
+        /// Plays the animation to the lights' on or off state, rate times as fast as configured
+        /// </summary>
+        private IEnumerator PlayAnimation(bool active, float rate)
+        {
             isRunning = true;
+            isActive = active;
 
-            float waitTime = animLength;
-
-            if (revAnimation)
-            {
-                targetAnimation.speed = animationSpeed;
-                targetAnimation.time = 0;
-            }
-            else
-            {
-                targetAnimation.speed = -animationSpeed;
-                targetAnimation.time = animLength;
-            }
-
-            if (warpAnimation)
-            {
-                targetAnimation.speed *= TimeWarp.CurrentRate;
-                waitTime /= TimeWarp.CurrentRate;
-            }
+            // forwards switches on, unless the animation is reversed
+            bool forward = (active != revAnimation);
+            targetAnimation.speed = (forward ? animationSpeed : -animationSpeed) * rate;
+            targetAnimation.time = forward ? 0 : animLength;
 
             animationComponent.Play(animationName);
-            isActive = false;
-            yield return new WaitForSeconds(waitTime);
+            yield return new WaitForSeconds(GetRealTimeLength() / rate);
             isRunning = false;
         }
 

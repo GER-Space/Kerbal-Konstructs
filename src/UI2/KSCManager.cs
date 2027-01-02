@@ -4,177 +4,146 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using KerbalKonstructs.Core;
+using KerbalKonstructs.Modules.Career;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace KerbalKonstructs.UI2
 {
+    /// <summary>
+    /// The Base Manager's Space Center menu ("Action from the KSC"). A KKWindowFrame: position, title bar, dragging and
+    /// the control lock come from the frame.
+    /// </summary>
     internal class KSCManager
     {
-
-        internal static PopupDialog dialog;
-        internal static MultiOptionDialog optionDialog;
-        internal static List<DialogGUIBase> content;
-
-        internal static string windowName = "KSCManager";
-        internal static string windowMessage = null;
-        internal static string windowTitle = "Kerbal Konstructs Base Manager";
-
-        internal static Rect windowRect;
-
-        internal static float windowWidth = 250;
-        internal static float windowHeight = 200f;
-
-        internal static bool showTitle = false;
-        internal static bool showKKTitle = true;
-        internal static bool isModal = false;
+        private static readonly KKWindowFrame frame = new KKWindowFrame(new WindowSpec
+        {
+            Name = "KSCManager",
+            Title = "Kerbal Konstructs Base Manager",
+            Width = 250f,
+            MinHeight = 200f,
+            ControlLock = "KK_KSC",
+        }, CreateContent);
 
 
-        internal static bool setToParent = false;
+        internal static PopupDialog dialog => frame.Dialog;
 
-        internal static bool checkForParent = false;
-        internal static Func<bool> parentWindow = null;
+        internal static bool isOpen => frame.IsOpen;
 
 
-        internal static void CreateContent()
+        private static void CreateContent(List<DialogGUIBase> content)
         {
             content.Add(new DialogGUILabel("Action from the KSC", HighLogic.UISkin.label));
             content.Add(new DialogGUIButton("Show Stored Vessels", delegate { HangarKSCGUI.Open(); } , HangarKSCGUI.IsClosed, false));
             content.Add(new DialogGUIButton("Repair All Buildings", RepairAllBuildings, 140.0f, 30.0f, true));
+            DialogGUIButton resetButton = new DialogGUIButton("Reset Window Positions", ResetWindowPositions, 140.0f, 30.0f, false);
+            resetButton.tooltipText = "All Kerbal Konstructs windows go back to their default positions";
+            content.Add(resetButton);
+            AddBrokenEntries(content);
+            AddBuiltinSiteView(content);
             content.Add(new DialogGUIButton("Close", delegate { Close(); }, 140.0f, 30.0f, false));
         }
 
 
-        internal static void KKTitle()
+        /// <summary>
+        /// Debug mode, in the Space Center scene: the number of save game entries KK can't use, and their window
+        /// </summary>
+        private static void AddBrokenEntries(List<DialogGUIBase> content)
         {
-            if (!showKKTitle)
+            if (!KerbalKonstructs.instance.debugMode || HighLogic.LoadedScene != GameScenes.SPACECENTER)
             {
                 return;
             }
-            content.Add(new DialogGUIHorizontalLayout(
-                new DialogGUILabel("-KK-", KKStyle.windowTitle),
-                new DialogGUIFlexibleSpace(),
-
-                new DialogGUILabel(windowTitle, KKStyle.windowTitle),
-                new DialogGUIFlexibleSpace(),
-                new DialogGUIButton("X", delegate { Close(); }, 21f, 21.0f, true, KKStyle.DeadButtonRed)
-
-                ));
+            DialogGUIButton button = new DialogGUIButton("Broken Save Entries: " + BrokenSaveEntries.Count, BrokenEntriesWindow.Open, 140.0f, 30.0f, false);
+            button.tooltipText = "Entries of the save game that KK can't use, e.g. of a mod that was removed: shows and deletes them";
+            content.Add(button);
         }
 
 
-
-        internal static void CreateMultiOptionDialog()
+        /// <summary>
+        /// Debug mode, in the Space Center scene at a built-in site (KSC2, Making History's sites): its camera view and
+        /// preview, which ship with KK (see BuiltinSiteViews), from the Space Center camera
+        /// </summary>
+        private static void AddBuiltinSiteView(List<DialogGUIBase> content)
         {
-            windowRect = new Rect(WindowManager2.GetPosition(windowName), new Vector2(windowWidth, windowHeight));
-            optionDialog = new MultiOptionDialog(windowName, windowMessage, windowTitle, null, windowRect, content.ToArray());
-            optionDialog.OnFixedUpdate += PlaceToParent;
-        }
-
-
-        internal static void CreatePopUp()
-        {
-            dialog = PopupDialog.SpawnPopupDialog(new Vector2(0.5f, 0.5f),
-                   new Vector2(0.5f, 0.5f), optionDialog,
-                   false,
-                   null, isModal);
-            if (!showTitle)
+            KKLaunchSite site = SiteCameraView.placedSite;
+            if (!KerbalKonstructs.instance.debugMode || HighLogic.LoadedScene != GameScenes.SPACECENTER || !BuiltinSiteViews.IsBuiltin(site))
             {
-                dialog.gameObject.GetChild("Title").SetActive(false);
+                return;
             }
-            if (checkForParent)
+            content.Add(new DialogGUILabel(delegate { return "View of " + site.LaunchSiteName + ": " + (SiteCameraView.HasSavedView(site) ? "saved" : "automatic"); }, KKStyle.whiteLabel));
+
+            DialogGUIButton saveButton = new DialogGUIButton("Save View", delegate
             {
-                dialog.dialogToDisplay.OnUpdate += CheckForParent;
-            }
+                bool saved = BuiltinSiteViews.SaveView(site);
+                MiscUtils.HUDMessage(saved ? "View and preview of " + site.LaunchSiteName + " saved in KerbalKonstructs/BuiltinSites" : "Could not save the view of " + site.LaunchSiteName, 10, 2);
+            }, 140.0f, 30.0f, false);
+            saveButton.tooltipText = "The camera's current view becomes the site's Space Center view, with a preview image (KerbalKonstructs/BuiltinSites)";
+            content.Add(saveButton);
+
+            DialogGUIButton showButton = new DialogGUIButton("Go to View", delegate { PlaceAtSite(site); }, 140.0f, 30.0f, false);
+            showButton.tooltipText = "The camera back at the site's view (saved, or the automatic one)";
+            content.Add(showButton);
+
+            DialogGUIButton clearButton = new DialogGUIButton("Clear View", delegate
+            {
+                BuiltinSiteViews.ClearView(site);
+                PlaceAtSite(site);
+            }, delegate { return SiteCameraView.HasSavedView(site); }, 140.0f, 30.0f, false);
+            clearButton.tooltipText = "Removes the saved view and preview: the site gets the automatic view";
+            content.Add(clearButton);
         }
 
-        internal static void PlaceToParent()
-        {
-            Log.Normal(" " + dialog.dialogToDisplay.position.ToString());
-        }
 
-        internal static void CheckForParent()
+        private static void PlaceAtSite(KKLaunchSite site)
         {
-            if (checkForParent)
+            SpaceCenterCamera2 camera = CameraController.GetSceneSpaceCenterCam();
+            if (camera != null)
             {
-                if (parentWindow != null && !parentWindow.Invoke())
-                {
-                    Close();
-                }
+                SiteCameraView.PlaceAtSite(camera, site);
             }
         }
-
 
 
         internal static void Open()
         {
-            KKStyle.Init();
-            //windowRect = new Rect(CreateBesidesMainwindow(), new Vector2(windowWidth, windowHeight));
-            content = new List<DialogGUIBase>();
-            KKTitle();
-            CreateContent();
-            CreateMultiOptionDialog();
-            CreatePopUp();
-            InputLockManager.SetControlLock("KK_KSC");
-
-            //GameObject prefab = null;
-
-            //foreach (GameObject go in Resources.FindObjectsOfTypeAll<GameObject>())
-            //{
-            //    if (go.name == "CrewManagementArea")
-            //    {
-            //        prefab = GameObject.Instantiate(go, new Vector3(3,41,0), Quaternion.identity) as GameObject;
-            //    }
-            //}
-
-            //foreach (MonoBehaviour comp in prefab.GetComponentsInChildren<MonoBehaviour>(true))
-            //{
-            //    Log.Normal(comp.GetType().FullName.ToString());
-            //}
-
-            //prefab.transform.SetParent(KSP.UI.UIMasterController.Instance.appCanvas.transform);
-            //prefab.SetActive(true);
-
+            frame.Open();
         }
 
 
         internal static void Close()
         {
-            if (dialog != null)
-            {
-                WindowManager2.SavePosition(dialog);
-                dialog.Dismiss();
-            }
-            dialog = null;
-            optionDialog = null;
-            InputLockManager.RemoveControlLock("KK_KSC");
+            frame.Close();
         }
 
 
-        internal static bool isOpen
+        internal static void ReloadLater()
         {
-            get
-            {
-                return (dialog != null);
-            }
+            frame.ReloadLater();
         }
+
 
         internal static bool IsOpen()
         {
-            return (dialog != null);
+            return frame.IsOpen;
         }
+
 
         internal static void Toggle()
         {
-            if (isOpen)
-            {
-                Close();
-            }
-            else
-            {
-                Open();
-            }
+            frame.Toggle();
         }
+
+
+        /// <summary>
+        /// Forgets the saved positions of all KK windows; the open ones move to their default positions
+        /// </summary>
+        internal static void ResetWindowPositions()
+        {
+            WindowManager2.ResetPositions();
+            MiscUtils.HUDMessage("Window positions reset: windows are at their default positions", 10, 2);
+        }
+
 
         internal static void RepairAllBuildings()
         {

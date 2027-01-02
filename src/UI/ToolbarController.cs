@@ -26,7 +26,7 @@ namespace KerbalKonstructs.UI
 
             if (HighLogic.LoadedScene == GameScenes.EDITOR)
             {
-                LaunchSiteSelectorGUI.instance.Open();
+                Modules.SiteListPanel.SetOpen(true);
                 return;
             }
             if ((HighLogic.LoadedScene == GameScenes.FLIGHT) && (!MapView.MapIsEnabled))
@@ -37,7 +37,7 @@ namespace KerbalKonstructs.UI
 
             if ((HighLogic.LoadedScene == GameScenes.TRACKSTATION) || (MapView.MapIsEnabled))
             {
-                Modules.MapIconManager.instance.Open();
+                Modules.MapIconManager.Open();
                 return;
             }
 
@@ -54,8 +54,8 @@ namespace KerbalKonstructs.UI
 
             if (HighLogic.LoadedScene == GameScenes.EDITOR)
             {
-                LaunchSiteSelectorGUI.instance.Close();
-                BaseManager.instance.Close();
+                Modules.SiteListPanel.SetOpen(false);
+                UI2.BaseManager.Close();
                 return;
             }
             if ((HighLogic.LoadedScene == GameScenes.FLIGHT) && (!MapView.MapIsEnabled))
@@ -66,7 +66,7 @@ namespace KerbalKonstructs.UI
 
             if ((HighLogic.LoadedScene == GameScenes.TRACKSTATION) || (MapView.MapIsEnabled))
             {
-                Modules.MapIconManager.instance.Close();
+                Modules.MapIconManager.Close();
                 return;
             }
 
@@ -74,6 +74,26 @@ namespace KerbalKonstructs.UI
             {
                 UI2.KSCManager.Close();
                 return;
+            }
+        }
+
+        /// <summary>
+        /// Shows the KK toolbar button as on or off without calling its actions
+        /// (e.g. when the map icon toolbar opens by itself when entering the map view)
+        /// </summary>
+        internal static void SetButtonState(bool on)
+        {
+            if (masterButton == null)
+            {
+                return;
+            }
+            if (on)
+            {
+                masterButton.SetTrue(false);
+            }
+            else
+            {
+                masterButton.SetFalse(false);
             }
         }
 

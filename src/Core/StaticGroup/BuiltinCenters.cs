@@ -37,7 +37,28 @@
                 Log.Normal("No BasePQS found: " + tgtName);
                 return;
             }
+            AddPQSCity2Center(tgtPQS, body);
+        }
 
+
+        /// <summary>
+        /// The built-in group of a KSP PQSCity2 object (e.g. a launch site of Making History), made if it is missing;
+        /// null if it can't be made
+        /// </summary>
+        internal static GroupCenter GetOrAddPQSCity2Center(PQSCity2 city, CelestialBody body)
+        {
+            string key = body.name + "_" + city.name + "_Builtin";
+            if (!StaticDatabase.HasGroupCenter(key))
+            {
+                AddPQSCity2Center(city, body);
+            }
+            return StaticDatabase.HasGroupCenter(key) ? StaticDatabase.GetGroupCenter(key) : null;
+        }
+
+
+        private static void AddPQSCity2Center(PQSCity2 tgtPQS, CelestialBody body)
+        {
+            string tgtName = tgtPQS.name;
             GroupCenter newGroup = new GroupCenter();
             newGroup.isBuiltIn = true;
             newGroup.Group = tgtName + "_Builtin";

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 64 64" width="64" height="64">
+<defs>
+  <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#ffffff"/>
+    <stop offset="1" stop-color="#c9cfd4"/>
+  </linearGradient>
+  <filter id="s" x="-20%" y="-20%" width="140%" height="140%">
+    <feDropShadow dx="0" dy="1.2" stdDeviation="1.1" flood-color="#000" flood-opacity="0.55"/>
+  </filter>
+  <!-- a house, 34 x 34, with chimney, two windows and a door -->
+  <path id="house" fill-rule="evenodd" d="M0 16 L17 0 L25 7.3 L25 2 L29 2 L29 11 L34 16 L30 16 L30 34 L4 34 L4 16 Z M7 19 h5 v5 h-5 Z M22 19 h5 v5 h-5 Z M14 25 h6 v9 h-6 Z"/>
+  <!-- the up arrow -->
+  <path id="arrow" d="M51 12 L62 31 L56 31 L56 55 Q56 58 53 58 L49 58 Q46 58 46 55 L46 31 L40 31 Z"/>
+</defs>
+<mask id="front" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+  <rect width="64" height="64" fill="#fff"/>
+  <use xlink:href="#house" transform="translate(6,30) scale(0.82)" fill="#000" stroke="#000" stroke-width="4"/>
+</mask>
+<g filter="url(#s)" fill="url(#g)">
+  <g mask="url(#front)">
+    <use xlink:href="#house" transform="translate(0,19) scale(0.66)"/>
+    <use xlink:href="#house" transform="translate(16,19) scale(0.66)"/>
+  </g>
+  <use xlink:href="#house" transform="translate(6,30) scale(0.82)"/>
+  <use xlink:href="#arrow"/>
+</g>
+</svg>

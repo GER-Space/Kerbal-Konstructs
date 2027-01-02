@@ -11,6 +11,10 @@ namespace KerbalKonstructs.Core
         public string name = "Default";
         public string newMeshName = "";
         public string deactivateTransforms = "";
+        // the blend mask of the grass meshes (GrassColor2, KKTerrain) in this variant, instead of the module's
+        // DefaultBlendMaskTexture; blendMaskMesh: only of the mesh with this name (GrassMeshName), empty: of all
+        public string blendMaskTexture = "";
+        public string blendMaskMesh = "";
         //public string activateTransforms = "";
 
 
@@ -37,6 +41,8 @@ namespace KerbalKonstructs.Core
 
             variantNode.TryGetValue("newMeshName", ref newMeshName);
             variantNode.TryGetValue("deactivateTransforms", ref deactivateTransforms);
+            variantNode.TryGetValue("blendMaskTexture", ref blendMaskTexture);
+            variantNode.TryGetValue("blendMaskMesh", ref blendMaskMesh);
             //            variantNode.TryGetValue("activateTransforms", ref activateTransforms);
 
             //            transforms2Activate = actiateTransforms.Split(seperators, StringSplitOptions.RemoveEmptyEntries).ToList();
@@ -72,6 +78,73 @@ namespace KerbalKonstructs.Core
 
 
 
+        /// <summary>The variant of a static (without a name the first one, like SpawnVariant), or null</summary>
+        private static ModelVariant Of(StaticInstance instance)
+        {
+            if (instance?.model == null || !instance.model.hasVariants)
+            {
+                return null;
+            }
+            if (String.IsNullOrEmpty(instance.VariantName))
+            {
+                return instance.model.variants.Values.FirstOrDefault();
+            }
+            ModelVariant variant;
+            return instance.model.variants.TryGetValue(instance.VariantName, out variant) ? variant : null;
+        }
+
+        /// <summary>The blend mask this variant gives a grass mesh, or null</summary>
+        private string BlendMaskFor(string meshName)
+        {
+            return !String.IsNullOrEmpty(blendMaskTexture) && (String.IsNullOrEmpty(blendMaskMesh) || blendMaskMesh == meshName) ? blendMaskTexture : null;
+        }
+
+        /// <summary>
+        /// The blend mask the static's variant gives a grass mesh, or null: then the module's default counts. A mask that
+        /// is saved with the static comes before both.
+        /// </summary>
+        internal static string GetBlendMask(StaticInstance instance, string meshName)
+        {
+            return Of(instance)?.BlendMaskFor(meshName);
+        }
+
+        /// <summary>
+        /// Switches a static to another variant of its model: it's spawned again with the variant's mesh and textures.
+        /// Its grass settings stay, except for the blend mask: a variant with a mask brings its own, one without goes
+        /// back to the module's default, unless another mask was chosen by hand.
+        /// </summary>
+        internal static void Switch(StaticInstance instance, string variantName)
+        {
+            ModelVariant before = Of(instance);
+            instance.VariantName = variantName;
+            ModelVariant now = Of(instance);
+
+            bool spawned = instance.isSpawned;
+            if (spawned)
+            {
+                // writes the grass settings to grassColor2Configs, where the modules read them again
+                instance.Despawn();
+            }
+            foreach (ConfigNode node in instance.grassColor2Configs)
+            {
+                string meshName = node.GetValue("GrassMeshName");
+                string oldMask = before?.BlendMaskFor(meshName), newMask = now?.BlendMaskFor(meshName);
+                if (newMask != null)
+                {
+                    node.SetValue("BlendMaskTexture", newMask, true);
+                }
+                else if (oldMask != null && node.GetValue("BlendMaskTexture") == oldMask)
+                {
+                    node.RemoveValue("BlendMaskTexture");
+                }
+            }
+            if (spawned)
+            {
+                instance.TrySpawn();
+            }
+        }
+
+
         internal static GameObject SpawnVariant(StaticInstance instance)
         {
             if (instance.model.hasVariants)
@@ -94,6 +167,7 @@ namespace KerbalKonstructs.Core
                             if (variant.prefab == null)
                             {
                                 Log.UserError("Could not find " + instance.model.path + "/" + variant.newMeshName + ".mu! Did the modder forget to include it or did you actually install it?");
+                                return SpawnDefault(instance);
                             }
                         }
 
@@ -101,21 +175,35 @@ namespace KerbalKonstructs.Core
                     }
                     else
                     {
-                        Log.UserError("Cannot find variant: " + instance.VariantName + "on model " + instance.model.name);
-                        return null;
+                        Log.UserError("Cannot find variant: " + instance.VariantName + "on model " + instance.model.name + ", using the default model");
+                        return SpawnDefault(instance);
                     }
                 }
-                else
+                else if (instance.model.variants.Count > 0)
                 {
                     // Default is the first one
                     instance.VariantName = instance.model.variants.Keys.ToArray()[0];
                     return SpawnVariant(instance);
                 }
+                else
+                {
+                    return SpawnDefault(instance);
+                }
             }
             else
             {
-                return GameObject.Instantiate(instance.model.prefab);
+                return SpawnDefault(instance);
             }
+        }
+
+        private static GameObject SpawnDefault(StaticInstance instance)
+        {
+            if (instance.model.prefab == null)
+            {
+                Log.UserError("No prefab found for model: " + instance.model.name);
+                return null;
+            }
+            return GameObject.Instantiate(instance.model.prefab);
         }
 
         internal static void ApplyVariant(StaticInstance instance)
@@ -144,7 +232,7 @@ namespace KerbalKonstructs.Core
 
             variant.DeactivateGameObjects(instance.mesh);
 
-            if (instance == UI.EditorGUI.selectedInstance)
+            if (instance == UI2.InstanceEditor.selectedInstance)
             {
                 instance.gameObject.BroadcastMessage("StaticObjectUpdate");
             }

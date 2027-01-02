@@ -165,9 +165,9 @@ namespace KerbalKonstructs.UI
                     {
                         maxProduced = selectedFacility.model.DefaultFundsOMax;
 
-                        if (maxProduced < 1)
+                        if (maxProduced < 1) maxProduced = 10000f;
                         {
-                            myBusiness.FundsOMax = 10000f;
+                            myBusiness.FundsOMax = maxProduced;
                         }
                     }
                     maxProduced = myBusiness.FundsOMax;
@@ -184,6 +184,7 @@ namespace KerbalKonstructs.UI
                 if (lastCheckTime > currentTime)
                 {
                     checkTimeField.SetValue(selectedFacility.myFacilities[0], currentTime);
+                    lastCheckTime = currentTime;
                 }
                 daysPast = ((currentTime - lastCheckTime) / 21600f);
                 currentProduced = daysPast * currentProductionRate;
@@ -200,7 +201,7 @@ namespace KerbalKonstructs.UI
                 GUILayout.EndHorizontal();
                 if (facilityType == "Research")
                 {
-                    if (GUILayout.Button("Transfer Science to KSC R&D", ButtonSmallText, GUILayout.Height(20)))
+                    if (CareerOnly.Button("Transfer Science to KSC R&D", ButtonSmallText, GUILayout.Height(20)))
                     {
                         ResearchAndDevelopment.Instance.AddScience(currentProduced, TransactionReasons.Cheating);
                         myResearch.ScienceOCurrent = 0f;
@@ -210,7 +211,7 @@ namespace KerbalKonstructs.UI
                 }
                 if (facilityType == "Business")
                 {
-                    if (GUILayout.Button("Transfer Funds to KSC Account", ButtonSmallText, GUILayout.Height(20)))
+                    if (CareerOnly.Button("Transfer Funds to KSC Account", ButtonSmallText, GUILayout.Height(20)))
                     {
                         Funding.Instance.AddFunds(currentProduced, TransactionReasons.Cheating);
                         myBusiness.FundsOCurrent = 0f;

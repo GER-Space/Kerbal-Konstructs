@@ -32,6 +32,18 @@ namespace KerbalKonstructs
                               where t.gameObject != null && t.gameObject.name == collider
                               select t.gameObject).FirstOrDefault();
 
+            if (obj == null)
+            {
+                Log.UserError("GUIOnClick: no collider object found with name: " + collider);
+                return;
+            }
+
+            if (obj == gameObject)
+            {
+                // we are already on the collider object, nothing to move
+                return;
+            }
+
             GUIOnClick colliderObject = obj.AddComponent<GUIOnClick>();
             colliderObject.collider = collider;
             //colliderObject.animationName = animationName;
@@ -59,8 +71,7 @@ namespace KerbalKonstructs
         {
             if (HighlightOnHover)
             {
-                gameObject.GetComponent<Renderer>().material.SetFloat("_RimFalloff", 2.5f);
-                gameObject.GetComponent<Renderer>().material.SetColor("_RimColor", Color.green);
+                StaticInstance.SetRim(GetComponents<Renderer>(), Color.green, 2.5f);
             }
         }
 
@@ -68,8 +79,7 @@ namespace KerbalKonstructs
         {
             if (HighlightOnHover)
             {
-                gameObject.GetComponent<Renderer>().material.SetFloat("_RimFalloff", 2.5f);
-                gameObject.GetComponent<Renderer>().material.SetColor("_RimColor", Color.clear);
+                StaticInstance.SetRim(GetComponents<Renderer>(), Color.clear, 2.5f);
             }
         }
 

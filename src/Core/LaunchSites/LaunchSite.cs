@@ -72,6 +72,12 @@ namespace KerbalKonstructs.Core
         public int MaxCraftParts = 0;
         [CFGSetting]
         public float InitialCameraRotation = 90f;
+        // the Space Center camera's view, relative to the site's static (saved in the launch site editor; zero: none,
+        // the view is chosen automatically, see SiteCameraView)
+        [CFGSetting]
+        public Vector3 CameraPosition = Vector3.zero;
+        [CFGSetting]
+        public Vector3 CameraDirection = Vector3.zero;
         [CFGSetting]
         public bool LaunchSiteIsHidden
         {
@@ -87,7 +93,12 @@ namespace KerbalKonstructs.Core
 
         private bool _isHidden = false;
 
-        //[CFGSetting]
+        /// <summary>
+        /// Is the site hidden in its config? LaunchSiteIsHidden is also false once it was discovered or opened.
+        /// </summary>
+        internal bool IsHiddenInConfig => _isHidden;
+
+        [CareerSetting]
         public bool WasSeen = false;
 
         [CFGSetting]
@@ -130,7 +141,9 @@ namespace KerbalKonstructs.Core
                     return false;
                 }
 
-                if (KerbalKonstructs.instance.disableCareerStrategyLayer)
+                // sandbox and science games have no career layer (no funds to open a site with): every site is open,
+                // as KK's facilities are. In career, also with "Open everything" (disableCareerStrategyLayer).
+                if (HighLogic.CurrentGame != null && !Modules.CareerUtils.isCareerGame)
                 {
                     return true;
                 }
@@ -158,8 +171,21 @@ namespace KerbalKonstructs.Core
                     //LaunchSiteManager.CloseLaunchSite(this);
                     OpenCloseState = "Closed";
                 }
+                LaunchSiteManager.LaunchSitesChanged();
             }
         }
+        /// <summary>
+        /// isOpen for the save game: a destroyed site counts as closed, but it is open again once it is repaired
+        /// </summary>
+        internal bool IsOpenInCareer
+        {
+            get
+            {
+                bool destroyed = (staticInstance.destructible != null && staticInstance.destructible.IsDestroyed) || staticInstance.isDestroyed;
+                return destroyed ? (openState || openString == "Open") : isOpen;
+            }
+        }
+
         [CareerSetting]
         public string favouriteSite = "No";
         [CareerSetting]
@@ -176,6 +202,9 @@ namespace KerbalKonstructs.Core
         public StaticInstance staticInstance = null;
 
         internal Texture logo = null;
+        // no logo of its own: the default one, or a rendered preview from the cache (SitePreview)
+        internal bool hasDefaultLogo = false;
+        internal bool hasCachedPreview = false;
         internal Texture icon = null;
 
         public LaunchSiteCategory sitecategory = LaunchSiteCategory.Other;
@@ -187,9 +216,22 @@ namespace KerbalKonstructs.Core
 
         internal PSystemSetup.SpaceCenterFacility spaceCenterFacility = null;
 
-        private List<KKLaunchSiteSelector> facSelector = new List<KKLaunchSiteSelector>();
-
         internal bool isSquad = false;
+        /// <summary>
+        /// The launch site itself is KSP's (the KSC's LaunchPad and Runway, PSystemSetup.LaunchSites like Making
+        /// History's): KK only shows it, KSP launches from it. KK registers no KSP facility for it (spaceCenterFacility
+        /// stays null), so KSP's launch site picker doesn't list it twice.
+        /// </summary>
+        internal bool isStockSite = false;
+
+        // The space center camera's own start position, saved for the KSC launch sites (LaunchPad and Runway)
+        // by CameraController.SaveStockSpaceCenterCam(). InitialCameraRotation holds the heading.
+        internal bool hasStockCamera = false;
+        internal string cameraPQSName = null;
+        internal string cameraTransformName = null;
+        internal float cameraAltitude = 10f;
+        internal float cameraElevation = 45f;
+        internal float cameraZoom = 45f;
 
         internal FinePrint.Waypoint wayPoint = null;
 
@@ -215,10 +257,14 @@ namespace KerbalKonstructs.Core
                     logo = GameDatabase.Instance.GetTexture(staticInstance.model.path + "/" + LaunchSiteLogo, false);
                 }
             }
-            // use default logo
+            // use default logo, or a preview rendered before
+            hasDefaultLogo = false;
+            hasCachedPreview = false;
             if (logo == null)
             {
                 logo = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/DefaultSiteLogo", false);
+                hasDefaultLogo = true;
+                SitePreview.LoadCached(this);
             }
 
             if (!string.IsNullOrEmpty(LaunchSiteIcon))
@@ -257,117 +303,27 @@ namespace KerbalKonstructs.Core
             isOpen = false;
         }
 
-        // Resets the facility/LaunchSite to its default state
+        // Resets the LaunchSite to its default state: nothing of another save stays
         internal void ResetToDefaultState()
         {
             WasSeen = false;
-            if (OpenCloseState != defaultState)
+            favouriteSite = "No";
+            MissionCount = 0f;
+            MissionLog = "No Log";
+
+            bool defaultOpen = (defaultState == "Open");
+            if ((openState || openString == "Open") != defaultOpen)
             {
-                if (isOpen)
-                {
-                    SetClosed();
-                }
-                else
+                if (defaultOpen)
                 {
                     SetOpen();
                 }
-            }
-        }
-
-        /// <summary>
-        /// Attaches the MouseSelector to a LaunchSite
-        /// </summary>
-        internal void AttachSelector()
-        {
-            facSelector.Clear();
-            foreach (Collider colloder in staticInstance.mesh.GetComponentsInChildren<Collider>(true).Where(col => col.isTrigger == false))
-            {
-                KKLaunchSiteSelector selector = colloder.gameObject.AddComponent<KKLaunchSiteSelector>();
-                selector.staticInstance = staticInstance;
-                facSelector.Add(selector);
-                selector.enabled = true;
-
-            }
-        }
-    }
-
-    internal class KKLaunchSiteSelector : MonoBehaviour
-    {
-        // we get this passed through the facility module
-        internal StaticInstance staticInstance = null;
-
-        #region Unity mouse extension
-
-        void OnMouseDown()
-        {
-            if (HighLogic.LoadedScene == GameScenes.SPACECENTER && !InputLockManager.IsLocked(ControlTypes.KSC_FACILITIES))
-            {
-                EditorFacility facility;
-                staticInstance.HighlightObject(Color.clear);
-
-                if (staticInstance.launchSite.LaunchSiteType == SiteType.VAB)
-                {
-                    facility = EditorFacility.VAB;
-                }
                 else
                 {
-                    facility = EditorFacility.SPH;
+                    SetClosed();
                 }
-
-
-                EditorDriver.StartupBehaviour = EditorDriver.StartupBehaviours.START_CLEAN;
-                EditorDriver.StartEditor(facility);
             }
         }
-
-        void OnMouseEnter()
-        {
-            if (HighLogic.LoadedScene == GameScenes.SPACECENTER)
-            {
-                try
-                {
-                    if (this.gameObject == null)
-                    {
-                        Destroy(this);
-                    }
-                    if (staticInstance == null)
-                    {
-                        staticInstance = InstanceUtil.GetStaticInstanceForGameObject(this.gameObject);
-                    }
-                    if (staticInstance == null)
-                    {
-                        Log.UserInfo("Cound not determin instance for mouse selector");
-                        Destroy(this);
-                    }
-
-                    if (staticInstance.launchSite.isOpen)
-                    {
-                        staticInstance.HighlightObject(new Color(0.4f, 0.9f, 0.4f, 0.5f));
-                    }
-                    else
-                    {
-                        staticInstance.HighlightObject(new Color(0.9f, 0.4f, 0.4f, 0.5f));
-                    }
-                }
-                catch
-                {
-                    Destroy(this);
-                }
-
-
-            }
-        }
-
-        void OnMouseExit()
-        {
-            //if (HighLogic.LoadedScene == GameScenes.SPACECENTER)
-            //{
-            staticInstance.HighlightObject(Color.clear);
-            //}
-        }
-        #endregion
-
-
     }
 
 
@@ -380,6 +336,8 @@ namespace KerbalKonstructs.Core
         Other
     }
 
+    // This is used to determine which editor to open when clicking on a launch site in the space center
+    // and the launchsites visible inside the editor (VAB or SPH). If Any is set, it will shouw up in both editors.
     public enum SiteType
     {
         VAB,
