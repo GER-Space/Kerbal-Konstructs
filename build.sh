@@ -12,7 +12,8 @@
 #   ./build.sh                                 Release build, then copy
 #   ./build.sh -c Debug                        Debug build, then copy
 #   ./build.sh --no-build                      only copy
-#   ./build.sh --ksp-root "/d/KSP"             another KSP installation
+#   ./build.sh --ksp-root "/d/KSP"             copy to another KSP installation
+#   ./build.sh --ref-root "/d/KSP 1.12.5"      build against another KSP 1.12.5
 #   ./build.sh -b feature/map-icons-mapnode    fetch origin/feature/map-icons-mapnode, switch to it, build, copy
 #   ./build.sh -b Dev --remote upstream        the same with another remote
 #   ./build.sh --pack-release                  Release build, then pack Kerbal-Konstructs-<version>.zip (not copied to KSP)
@@ -24,6 +25,11 @@
 # Steam install, /c/Steam/SteamApps/common/Kerbal Space Program). The general KSPRoot variable is not used: it may
 # point at another installation.
 #
+# The DLLs are always built against KSP 1.12.5, so they run in 1.12.5 and in KSP Retooled, which adapts mods built for
+# 1.12.5 when it loads them. A DLL built against Retooled would not load in 1.12.5. The 1.12.5 to build against:
+# --ref-root, else the KK_REF_ROOT environment variable, else the KSP folder above, or the Steam install if the folder
+# above is a Retooled.
+#
 # --pack-release takes the version from GameData/KerbalKonstructs/KerbalKonstructs.version and stops when
 # AssemblyFileVersion or AssemblyInformationalVersion in src/Properties/AssemblyInfo.cs is a different one. The zip is
 # written to the repository folder. It has the GameData files that are in git and the DLLs of the build, nothing else
@@ -32,6 +38,8 @@
 set -euo pipefail
 
 ksp_root="${KK_KSP_ROOT:-/c/Git/Kerbal Space Program}"
+ref_root="${KK_REF_ROOT:-}"
+steam_root="/c/Steam/SteamApps/common/Kerbal Space Program"
 configuration="Release"
 no_build=0
 branch=""
@@ -44,7 +52,7 @@ base_branch="Dev"
 protected_branches=("Dev" "master" "main" "HEAD")
 
 usage() {
-    sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,37p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 fail() {
@@ -62,6 +70,7 @@ while [[ $# -gt 0 ]]; do
         -c|--configuration) configuration="${2:?missing configuration}"; shift 2 ;;
         --no-build)         no_build=1; shift ;;
         --ksp-root)         ksp_root="${2:?missing KSP folder}"; shift 2 ;;
+        --ref-root)         ref_root="${2:?missing KSP 1.12.5 folder}"; shift 2 ;;
         -b|--branch)        branch="${2:?missing branch}"; shift 2 ;;
         --remote)           remote="${2:?missing remote}"; shift 2 ;;
         --pack-release)     pack_release=1; shift ;;
@@ -222,6 +231,27 @@ ksp_root="$(cygpath -u "$ksp_root")"
 info "KSP folder: $ksp_root"
 
 
+is_retooled() {
+    grep -qi "retooled" "$1/buildID64.txt" 2>/dev/null
+}
+
+if [[ $no_build -eq 0 ]]; then
+    if [[ -n "$ref_root" ]]; then
+        ref_root="$(cygpath -u "$ref_root")"
+    elif is_retooled "$ksp_root"; then
+        ref_root="$steam_root"
+    else
+        ref_root="$ksp_root"
+    fi
+    [[ -f "$ref_root/KSP_x64_Data/Managed/Assembly-CSharp.dll" ]] \
+        || fail "No KSP 1.12.5 to build against in '$ref_root'. Use --ref-root or set KK_REF_ROOT."
+    ! is_retooled "$ref_root" \
+        || fail "'$ref_root' is KSP Retooled, the DLL would not load in 1.12.5. Use --ref-root or set KK_REF_ROOT to a KSP 1.12.5."
+    [[ -f "$ref_root/GameData/000_Harmony/0Harmony.dll" ]] \
+        || fail "Harmony not found in '$ref_root/GameData/000_Harmony'. It is needed to build."
+fi
+
+
 find_msbuild() {
     # vswhere knows every Visual Studio / Build Tools installation
     local vswhere="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
@@ -379,12 +409,12 @@ if [[ $no_build -eq 0 ]]; then
     msbuild="$(find_msbuild)"
     [[ -n "$msbuild" ]] || fail "MSBuild not found. Install Visual Studio or the Visual Studio Build Tools (.NET desktop build tools)."
     info "MSBuild: $msbuild"
-    info "Building $configuration against $ksp_root ..."
+    info "Building $configuration against $ref_root ..."
     # "-" switches and no path conversion: Git Bash would otherwise turn "/p:..." into a path.
     # The whole solution: KerbalKonstructs.csproj and src/CPLCStub/CPLCStub.csproj (GameData/CustomPreLaunchChecks).
     # KK's post-build event (delete obj, create_zip.sh in Release) is switched off: create_zip.sh isn't in the repository.
     MSYS_NO_PATHCONV=1 "$msbuild" "$(cygpath -w "$repo/KerbalKonstructs.sln")" -nologo -verbosity:minimal "-t:$target" \
-        "-p:Configuration=$configuration" "-p:KSPRoot=$(cygpath -w "$ksp_root")" "-p:PostBuildEvent=" \
+        "-p:Configuration=$configuration" "-p:KSPRoot=$(cygpath -w "$ref_root")" "-p:PostBuildEvent=" \
         || fail "Build failed. Nothing was copied or packed."
 fi
 
