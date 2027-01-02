@@ -21,6 +21,11 @@ namespace KerbalKonstructs.Core
             int failed = 0;
             foreach (Type type in AccessTools.GetTypesFromAssembly(typeof(KKHarmony).Assembly))
             {
+                // newer Harmony versions (KSP Retooled) take classes without the attribute too, and call their Prepare()
+                if (!type.IsDefined(typeof(HarmonyAttribute), true))
+                {
+                    continue;
+                }
                 try
                 {
                     harmony.CreateClassProcessor(type).Patch();
