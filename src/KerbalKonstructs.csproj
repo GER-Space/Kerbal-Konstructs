@@ -246,6 +246,7 @@
 		<Compile Include="Modules\MapIcons\MapIconSelector.cs" />
 		<Compile Include="Modules\MapIcons\MapIconDraw.cs" />
 		<Compile Include="Modules\MapIcons\MapIconTextures.cs" />
+		<Compile Include="Modules\MapIcons\FilterButtonPictures.cs" />
 		<Compile Include="Modules\MapIcons\TrackingStationMapIconBar.cs" />
 		<Compile Include="Modules\MapIcons\BodyThumbnails.cs" />
 		<Compile Include="Modules\MapIcons\LaunchSiteTree.cs" />
