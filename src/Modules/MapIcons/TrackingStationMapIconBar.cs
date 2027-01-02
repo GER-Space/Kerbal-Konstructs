@@ -11,10 +11,11 @@ using UnityEngine.UI;
 namespace KerbalKonstructs.Modules
 {
     /// <summary>
-    /// In the tracking station the map icon toolbar's buttons sit in KSP's own filter bar at the top, after KSP's buttons
-    /// and a small gap, instead of in their own window. Each button is a copy of a KSP filter button
-    /// (TrackingStationObjectButton) on a dark yellow background, so it's clear the buttons belong to KK. The icon is white
-    /// when the kind of site is shown and dark when hidden. The last button opens the slider for the opacity of icons behind a planet.
+    /// In the tracking station the map icon toolbar's buttons sit in KSP's own filter bar at the top, right after KSP's
+    /// buttons, instead of in their own window. The bar is made longer for them, and KSP's CommNet button moves to its new
+    /// end. Each button is a copy of a KSP filter button (TrackingStationObjectButton) with its frame and a dark yellow
+    /// inside, so it's clear the buttons belong to KK. The icon is white when the kind of site is shown and dark when
+    /// hidden. The last button opens the slider for the opacity of icons behind a planet.
     /// </summary>
     internal class TrackingStationMapIconBar : MonoBehaviour
     {
@@ -25,7 +26,10 @@ namespace KerbalKonstructs.Modules
         // #9B9B4A, the same whether the button is on or off
         private static readonly Color backgroundColor = new Color32(0x9B, 0x9B, 0x4A, 0xFF);
         // part of the button's width and height taken by the icon, like KSP's own icons
-        private const float iconScale = 0.62f;
+        private const float iconScale = 0.52f;
+        // the inside of the frame in KSP's button picture, as parts of the button's width and height
+        private static readonly Vector2 insideMin = new Vector2(0.125f, 0.125f);
+        private static readonly Vector2 insideMax = new Vector2(0.875f, 0.845f);
 
         private static Sprite backgroundSprite;
 
@@ -126,15 +130,17 @@ namespace KerbalKonstructs.Modules
                 pitch = template.rect.width + 4f;
             }
             float groupGap = pitch * 0.35f;
-            float x = template.anchoredPosition.x + pitch + pitch * 0.6f;
-            float firstGap = pitch * 0.6f;
+            // in the bar, which gets longer: the same gap as between KK's groups. Without the bar's background: a wider one
+            RectTransform barBackground = FilteringRect(filtering, "backgroundImageRect");
+            float firstGap = (barBackground != null) ? groupGap : pitch * 0.6f;
+            float x = template.anchoredPosition.x + pitch + firstGap;
 
             KerbalKonstructs kk = KerbalKonstructs.instance;
             HorizontalLayoutGroup layoutGroup = container.GetComponent<HorizontalLayoutGroup>();
             bool layoutControlled = layoutGroup != null;
 
-            // KSP's button for the CommNet lines sits right after the filter buttons: start after it
-            RectTransform commNet = CommNetButton(filtering);
+            // KSP's button for the CommNet lines sits right after the filter buttons: start after it when it can't be moved
+            RectTransform commNet = (barBackground != null) ? null : CommNetButton(filtering);
             if (commNet != null)
             {
                 GetEdges(template, container, out float templateLeft, out float templateRight);
@@ -171,6 +177,46 @@ namespace KerbalKonstructs.Modules
             Gap(container, ref x, groupGap, layoutControlled);
             AddButton(template, container, ref x, pitch, "mapIconOccludeFade", "Opacity of map icons behind a planet",
                 () => MapIconManager.IsOpacitySliderOpen, v => MapIconManager.ToggleOpacitySlider(), null);
+
+            if (barBackground != null && buttons.Count > 0)
+            {
+                ExtendBar(barBackground, FilteringRect(filtering, "commNetRect"), container, template, (RectTransform)buttons[buttons.Count - 1].button.transform);
+            }
+        }
+
+
+        /// <summary>
+        /// Makes the filter bar longer, so its end comes after KK's last button as it came after KSP's, and moves KSP's CommNet
+        /// button along. KSP does the same the other way round when it hides the button of Breaking Ground.
+        /// </summary>
+        private static void ExtendBar(RectTransform background, RectTransform commNet, RectTransform container, RectTransform lastStock, RectTransform lastKK)
+        {
+            LayoutRebuilder.ForceRebuildLayoutImmediate(container);
+            GetEdges(lastStock, container, out _, out float oldEnd);
+            GetEdges(lastKK, container, out _, out float newEnd);
+            Vector3 shift = container.TransformVector(new Vector3(newEnd - oldEnd, 0f, 0f));
+
+            Vector3 stockPosition = lastStock.position;
+            Vector3 commNetPosition = (commNet != null) ? commNet.position : Vector3.zero;
+            // only the right edge moves, the left one stays
+            float parentShift = background.parent.InverseTransformVector(shift).x;
+            background.sizeDelta += new Vector2(parentShift / background.localScale.x, 0f);
+            background.anchoredPosition += new Vector2(parentShift * background.pivot.x, 0f);
+            // KSP's buttons stay where they were, also when they hang on the background
+            LayoutRebuilder.ForceRebuildLayoutImmediate(container);
+            container.position += stockPosition - lastStock.position;
+            if (commNet != null)
+            {
+                commNet.position = commNetPosition + shift;
+            }
+            Image image = background.GetComponent<Image>();
+            Log.Normal("Filter bar " + (newEnd - oldEnd) + " longer, now " + background.rect.width + ", image type " + ((image != null) ? image.type.ToString() : "none"));
+        }
+
+
+        private static RectTransform FilteringRect(MapViewFiltering filtering, string fieldName)
+        {
+            return typeof(MapViewFiltering).GetField(fieldName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(filtering) as RectTransform;
         }
 
 
@@ -180,7 +226,7 @@ namespace KerbalKonstructs.Modules
         /// </summary>
         private static RectTransform CommNetButton(MapViewFiltering filtering)
         {
-            RectTransform commNet = typeof(MapViewFiltering).GetField("commNetRect", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(filtering) as RectTransform;
+            RectTransform commNet = FilteringRect(filtering, "commNetRect");
             if (commNet == null || !CommNet.CommNetScenario.CommNetEnabled)
             {
                 return null;
@@ -251,13 +297,23 @@ namespace KerbalKonstructs.Modules
                 Destroy(copy);
                 return;
             }
-            // KSP's button sprite carries its frame: show a dark yellow background instead, with KK's icon on top
-            Sprite background = BackgroundSprite();
-            button.spriteTrue = background;
-            button.spriteFalse = background;
-            button.image.sprite = background;
-            button.image.type = Image.Type.Sliced;
-            button.image.preserveAspect = false;
+            // KSP's button picture carries its frame and KSP's icon: the frame stays, the inside gets a dark yellow
+            // background with KK's icon on top
+            button.spriteTrue = button.spriteFalse;
+            button.image.sprite = button.spriteFalse;
+
+            GameObject insideObject = new GameObject("KK_Inside", typeof(RectTransform));
+            RectTransform insideRect = (RectTransform)insideObject.transform;
+            insideRect.SetParent(button.image.transform, false);
+            insideRect.anchorMin = insideMin;
+            insideRect.anchorMax = insideMax;
+            insideRect.offsetMin = Vector2.zero;
+            insideRect.offsetMax = Vector2.zero;
+            Image inside = insideObject.AddComponent<Image>();
+            inside.sprite = BackgroundSprite();
+            inside.type = Image.Type.Sliced;
+            inside.color = backgroundColor;
+            inside.raycastTarget = false;
 
             GameObject iconObject = new GameObject("KK_Icon", typeof(RectTransform));
             RectTransform iconRect = (RectTransform)iconObject.transform;
@@ -308,7 +364,6 @@ namespace KerbalKonstructs.Modules
                     barButton.button.SetState(value);
                 }
                 SetColor(barButton.icon, value ? onColor : offColor);
-                SetColor(barButton.button.image, backgroundColor);
             }
         }
 
@@ -332,7 +387,7 @@ namespace KerbalKonstructs.Modules
                 return backgroundSprite;
             }
             const int size = 32;
-            const float radius = 5f;
+            const float radius = 3f;
             Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
             texture.wrapMode = TextureWrapMode.Clamp;
             texture.filterMode = FilterMode.Bilinear;
