@@ -66,6 +66,40 @@ namespace KerbalKonstructs.Modules
         }
 
 
+        /// <summary>
+        /// How far a position is off the line of an approach, seen from the touchdown point: 0 is exactly in front of the
+        /// runway, 180 behind it
+        /// </summary>
+        internal static double AngleToApproach(Vector3d position, Vector3d touchdown, Vector3d landingDirection, Vector3d bodyCenter)
+        {
+            Vector3d up = (touchdown - bodyCenter).normalized;
+            Vector3d offset = position - touchdown;
+            offset = offset - up * Vector3d.Dot(offset, up);
+            Vector3d back = (landingDirection - up * Vector3d.Dot(landingDirection, up)) * -1;
+            double length = offset.magnitude * back.magnitude;
+            return (length < 1e-6) ? 0 : Math.Acos(Math.Max(-1, Math.Min(1, Vector3d.Dot(offset, back) / length))) / degToRad;
+        }
+
+
+        /// <summary>
+        /// The approach with the smallest angle. The current one (-1: none) is kept unless another is clearly better, so the
+        /// choice doesn't jump between two.
+        /// </summary>
+        internal static int BestApproach(double[] angles, int current)
+        {
+            const double clearlyBetter = 15;
+            int best = (current < 0) ? 0 : current;
+            for (int i = 0; i < angles.Length; i++)
+            {
+                if (angles[i] < angles[best])
+                {
+                    best = i;
+                }
+            }
+            return (current >= 0 && angles[best] > angles[current] - clearlyBetter) ? current : best;
+        }
+
+
         internal double PathHeight(double distance)
         {
             return Math.Max(0, distance) * Math.Tan(glideAngle * degToRad);

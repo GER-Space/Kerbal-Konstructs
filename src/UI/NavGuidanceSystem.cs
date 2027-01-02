@@ -382,7 +382,7 @@ namespace KerbalKonstructs.UI
 
             if (GUI.Button(new Rect(left, area.y + 25f, 130f, 22f), new GUIContent("Runway " + guide.RunwayName, "Change the landing direction"), buttonStyle))
             {
-                guide.NextEnd();
+                guide.NextDirection();
             }
             if (GUI.Button(new Rect(left + 134f, area.y + 25f, 34f, 22f), new GUIContent(LandingGuide.GlideAngle.ToString("0") + "°", "Angle of the way down: 3°, 6° or 12°"), buttonStyle))
             {

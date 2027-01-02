@@ -1,5 +1,6 @@
 using KerbalKonstructs.Core;
 using KerbalKonstructs.UI;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -13,14 +14,15 @@ namespace KerbalKonstructs.Modules
     [KSPAddon(KSPAddon.Startup.Flight, false)]
     internal class LandingGuide : MonoBehaviour
     {
-        internal enum RunwayEnd { Auto, Spawn, Other }
-
         /// <summary>The guide shows nothing farther away than this from the touchdown point (m)</summary>
         internal const double range = 20000;
 
         internal static readonly Color onPathColor = new Color(0.49f, 0.88f, 0.18f);
         internal static readonly Color offColor = new Color(1f, 0.76f, 0.1f);
         internal static readonly Color tooLowColor = new Color(1f, 0.35f, 0.27f);
+
+        // the landing direction stays while the vessel passes the runway within this distance (m)
+        private const double maxBeside = 5000;
 
         // distances of the frames to the touchdown point: none close to it, they would hide the runway
         private static readonly float[] frameDistances = { 300f, 500f, 750f, 1000f, 1500f, 2000f, 2500f, 3000f, 3500f, 4000f, 4500f, 5000f, 5500f, 6000f, 6500f, 7000f, 7500f, 8000f, 8500f, 9000f, 9500f, 10000f };
@@ -29,7 +31,6 @@ namespace KerbalKonstructs.Modules
         // chosen in the navigation window, kept for the game session
         internal static bool isOn = true;
         private static int glideIndex = 0;
-        private static RunwayEnd end = RunwayEnd.Auto;
 
         internal static LandingGuide instance;
 
@@ -51,7 +52,17 @@ namespace KerbalKonstructs.Modules
         private RunwayGeometry runway;
         private LandingPath path;
         private KKLaunchSite lastSite;
-        // the end that is landed on, when it's chosen automatically
+        // the runways of the target and the ways to land on them: two for each (one, if its other end isn't known)
+        private struct Way
+        {
+            internal RunwayGeometry runway;
+            internal bool otherWay;
+        }
+        private readonly List<Way> ways = new List<Way>();
+        private int current = 0;
+        // the landing direction is chosen with the button; else it's the best one for where the vessel is
+        private bool isFixed = false;
+        private int firstWay = 0;
         private bool otherWay;
         private bool uiHidden;
 
@@ -75,24 +86,26 @@ namespace KerbalKonstructs.Modules
 
 
         /// <summary>
-        /// The runway button: from automatic to the end that isn't landed on now, then the other one, then automatic again
+        /// The runway button: from automatic to the next landing direction, through all of them, and back to automatic
         /// </summary>
-        internal void NextEnd()
+        internal void NextDirection()
         {
-            RunwayEnd current = otherWay ? RunwayEnd.Other : RunwayEnd.Spawn;
-            RunwayEnd opposite = otherWay ? RunwayEnd.Spawn : RunwayEnd.Other;
-            if (end == RunwayEnd.Auto)
+            if (ways.Count < 2)
             {
-                end = opposite;
-                firstChosen = opposite;
+                return;
             }
-            else
+            if (!isFixed)
             {
-                end = (current == firstChosen) ? opposite : RunwayEnd.Auto;
+                isFixed = true;
+                firstWay = current;
             }
+            else if (current == firstWay)
+            {
+                isFixed = false;
+                return;
+            }
+            current = (current + 1) % ways.Count;
         }
-
-        private static RunwayEnd firstChosen = RunwayEnd.Auto;
 
 
         private void Awake()
@@ -163,14 +176,14 @@ namespace KerbalKonstructs.Modules
             {
                 return false;
             }
-            runway = RunwayGeometry.Get(site);
-            if (runway == null)
+            List<RunwayGeometry> runways = RunwayGeometry.GetAll(site);
+            if (runways.Count == 0)
             {
                 return false;
             }
 
             Vector3d position = vessel.GetWorldPos3D();
-            ChooseEnd(site, position);
+            ChooseWay(site, runways, position, vessel.mainBody.position);
             Touchdown = runway.Touchdown(otherWay);
             Vector3d direction = runway.LandingDirection(otherWay);
             path = new LandingPath(vessel.mainBody.position, Touchdown, direction, GlideAngle);
@@ -180,38 +193,53 @@ namespace KerbalKonstructs.Modules
             IsAtRunway = System.Math.Abs(along) <= runway.Length / 2 + 50 && System.Math.Abs(Place.lateral) < 200 && Place.height < 200;
             SteerPoint = (IsAtRunway && Place.distance <= 0) ? position + direction * 1000 : path.Point(LandingPath.SteerDistance(Place), 0, 0);
 
-            bool isFixed = end != RunwayEnd.Auto || !runway.HasBothEnds;
-            RunwayName = LandingPath.RunwayNumber(NavGuidanceSystem.Heading(vessel.mainBody, Touchdown, direction)) + (isFixed ? "" : " (auto)");
+            RunwayName = LandingPath.RunwayNumber(NavGuidanceSystem.Heading(vessel.mainBody, Touchdown, direction)) + (isFixed || ways.Count < 2 ? "" : " (auto)");
             return true;
         }
 
 
         /// <summary>
-        /// Automatic: the end the vessel comes from. Next to the runway and above it the choice stays.
+        /// The runway and the end to land on. Automatic: the one the vessel is best lined up with. Next to the runway and
+        /// above it the choice stays, and it only changes for one that is clearly better.
         /// </summary>
-        private void ChooseEnd(KKLaunchSite site, Vector3d position)
+        private void ChooseWay(KKLaunchSite site, List<RunwayGeometry> runways, Vector3d position, Vector3d bodyCenter)
         {
-            bool isNew = site != lastSite;
+            bool isNew = site != lastSite || ways.Count == 0 || !runways.Contains(ways[0].runway);
             if (isNew)
             {
                 lastSite = site;
-                end = RunwayEnd.Auto;
+                isFixed = false;
+                current = 0;
+                ways.Clear();
+                foreach (RunwayGeometry geometry in runways)
+                {
+                    ways.Add(new Way { runway = geometry, otherWay = false });
+                    if (geometry.HasBothEnds)
+                    {
+                        ways.Add(new Way { runway = geometry, otherWay = true });
+                    }
+                }
             }
-            if (!runway.HasBothEnds)
+            if (!isFixed && (isNew || !IsBeside(ways[current].runway, position)))
             {
-                otherWay = false;
-                return;
+                double[] angles = new double[ways.Count];
+                for (int i = 0; i < angles.Length; i++)
+                {
+                    Vector3d touchdown = ways[i].runway.Touchdown(ways[i].otherWay);
+                    angles[i] = LandingPath.AngleToApproach(position, touchdown, ways[i].runway.LandingDirection(ways[i].otherWay), bodyCenter);
+                }
+                current = LandingPath.BestApproach(angles, isNew ? -1 : current);
             }
-            if (end != RunwayEnd.Auto)
-            {
-                otherWay = end == RunwayEnd.Other;
-                return;
-            }
-            double along = Vector3d.Dot(position - (Vector3d)runway.Center, runway.Direction);
-            if (isNew || System.Math.Abs(along) > runway.Length / 2)
-            {
-                otherWay = along > 0;
-            }
+            runway = ways[current].runway;
+            otherWay = ways[current].otherWay;
+        }
+
+
+        private static bool IsBeside(RunwayGeometry geometry, Vector3d position)
+        {
+            Vector3d offset = position - (Vector3d)geometry.Center;
+            double along = Vector3d.Dot(offset, geometry.Direction);
+            return System.Math.Abs(along) <= geometry.Length / 2 && offset.sqrMagnitude < maxBeside * maxBeside;
         }
 
 

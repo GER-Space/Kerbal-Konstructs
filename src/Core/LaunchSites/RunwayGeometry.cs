@@ -6,8 +6,8 @@ namespace KerbalKonstructs.Core
     /// <summary>
     /// Where a runway begins and ends: a launch site's spawn point stands on the runway and looks along it, and the
     /// runway's model is measured from there in both directions. So a runway can be landed on from both ends without any
-    /// extra settings or statics. For the few where this doesn't work the ends are in a config (KK_RUNWAY, see
-    /// BuiltinSites/KK_BuiltinRunways.cfg).
+    /// extra settings or statics. Where this doesn't work, and for models with crossing runways, the ends are in a config
+    /// (KK_RUNWAY, see ConfigPresets/Runways.cfg).
     /// </summary>
     internal class RunwayGeometry
     {
@@ -22,7 +22,8 @@ namespace KerbalKonstructs.Core
         private const float maxBelowSpawn = 30f;
         private const float minUsableLength = 50f;
 
-        private static readonly Dictionary<KKLaunchSite, RunwayGeometry> cache = new Dictionary<KKLaunchSite, RunwayGeometry>();
+        private static readonly Dictionary<KKLaunchSite, List<RunwayGeometry>> cache = new Dictionary<KKLaunchSite, List<RunwayGeometry>>();
+        private static readonly List<RunwayGeometry> none = new List<RunwayGeometry>();
 
         private const string configName = "KK_RUNWAY";
 
@@ -44,31 +45,30 @@ namespace KerbalKonstructs.Core
 
 
         /// <summary>
-        /// The runway of a launch site, or null: it isn't a runway, or its model isn't there
+        /// The runways of a launch site (most have one, some models have crossing runways). Empty: it isn't a runway, or
+        /// its model isn't there.
         /// </summary>
-        internal static RunwayGeometry Get(KKLaunchSite site)
+        internal static List<RunwayGeometry> GetAll(KKLaunchSite site)
         {
-            if (site == null || site.sitecategory != LaunchSiteCategory.Runway || site.staticInstance == null)
+            if (site == null || site.sitecategory != LaunchSiteCategory.Runway || site.staticInstance == null || site.staticInstance.gameObject == null)
             {
-                return null;
+                return none;
             }
-            if (cache.TryGetValue(site, out RunwayGeometry geometry) && geometry.root != null)
+            if (cache.TryGetValue(site, out List<RunwayGeometry> runways) && runways[0].root != null)
             {
-                return geometry;
+                return runways;
             }
-            if (FindInConfigs(site, out Vector3 start, out Vector3 finish))
+            runways = FromConfigs(site);
+            if (runways.Count == 0)
             {
-                geometry = new RunwayGeometry(site, start, finish);
-                cache[site] = geometry;
-                return geometry;
+                if (!FindSpawnPoint(site, out Transform model, out Transform spawn))
+                {
+                    return none;
+                }
+                runways.Add(new RunwayGeometry(site, model, spawn));
             }
-            if (!FindSpawnPoint(site, out Transform model, out Transform spawn))
-            {
-                return null;
-            }
-            geometry = new RunwayGeometry(site, model, spawn);
-            cache[site] = geometry;
-            return geometry;
+            cache[site] = runways;
+            return runways;
         }
 
 
@@ -81,24 +81,34 @@ namespace KerbalKonstructs.Core
         }
 
 
-        private static bool FindInConfigs(KKLaunchSite site, out Vector3 start, out Vector3 finish)
+        /// <summary>
+        /// The runways that configs give for this launch site or for its model
+        /// </summary>
+        private static List<RunwayGeometry> FromConfigs(KKLaunchSite site)
         {
-            start = Vector3.zero;
-            finish = Vector3.zero;
-            if (site.staticInstance.gameObject == null)
-            {
-                return false;
-            }
+            List<RunwayGeometry> runways = new List<RunwayGeometry>();
+            StaticModel model = site.staticInstance.model;
             foreach (UrlDir.UrlConfig config in GameDatabase.Instance.GetConfigs(configName))
             {
-                if (config.config.GetValue("LaunchSiteName") == site.LaunchSiteName
-                    && config.config.TryGetValue("Start", ref start) && config.config.TryGetValue("End", ref finish)
-                    && Vector3.Distance(start, finish) >= minUsableLength)
+                ConfigNode node = config.config;
+                bool isForSite = node.GetValue("LaunchSiteName") == site.LaunchSiteName;
+                bool isForModel = model != null && node.HasValue("Model") && node.GetValue("Model") == model.name;
+                if (!isForSite && !isForModel)
                 {
-                    return true;
+                    continue;
                 }
+                Vector3 start = Vector3.zero;
+                Vector3 finish = Vector3.zero;
+                if (!node.TryGetValue("Start", ref start) || !node.TryGetValue("End", ref finish) || Vector3.Distance(start, finish) < minUsableLength)
+                {
+                    Log.UserWarning("The " + configName + " in " + config.url + " has no usable Start and End");
+                    continue;
+                }
+                // the values are for the model in its own size
+                float scale = isForModel ? site.staticInstance.ModelScale : 1f;
+                runways.Add(new RunwayGeometry(site, start * scale, finish * scale));
             }
-            return false;
+            return runways;
         }
 
 
