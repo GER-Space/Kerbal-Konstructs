@@ -12,8 +12,6 @@ namespace KerbalKonstructs.UI
 
         public static Texture tHorizontalSep = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/horizontalsep2", false);
 
-        public static Texture tIconClosed;
-        public static Texture tIconOpen;
         public static Texture tLeftOn;
         public static Texture tLeftOff;
         public static Texture tRightOn;
@@ -177,8 +175,6 @@ namespace KerbalKonstructs.UI
             tNormalButton = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/mapButtonNormal", false);
             tHoverButton = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/mapButtonHover", false);
 
-            tIconClosed = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/siteclosed", false);
-            tIconOpen = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/siteopen", false);
             tLeftOn = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/lefton", false);
             tLeftOff = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/leftoff", false);
             tRightOn = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/righton", false);
