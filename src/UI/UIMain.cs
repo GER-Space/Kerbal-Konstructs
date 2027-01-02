@@ -10,10 +10,6 @@ namespace KerbalKonstructs.UI
         public static Texture2D tNormalButton;
         public static Texture2D tHoverButton;
 
-        // not set and not used by KK anymore: only here so that mods built against them still load
-        public static Texture tOpenBasesOn, tOpenBasesOff, tClosedBasesOn, tClosedBasesOff, tHelipadsOn, tHelipadsOff, tRunwaysOn, tRunwaysOff;
-        public static Texture tLaunchpadsOn, tLaunchpadsOff, tOtherOn, tOtherOff, tFavesOn, tFavesOff;
-
         public static Texture tWaterOn;
         public static Texture tWaterOff;
 

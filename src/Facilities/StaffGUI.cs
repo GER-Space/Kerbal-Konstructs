@@ -21,8 +21,6 @@ namespace KerbalKonstructs.UI
         public static Texture tKerbal = AssetBase.GetTexture("kerbalicon_recruit");
         private static readonly Texture tKerbalFemale = AssetBase.GetTexture("kerbalicon_recruit_female");
         public static Texture tNoKerbal = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/unbilleted", false);
-        // not set and not used by KK anymore: only here so that mods built against them still load
-        public static Texture tXPGained, tXPUngained;
 
         public static Boolean bIsOpen = false;
         public static float iFundsOpen2 = 0f;
