@@ -187,7 +187,7 @@ namespace KerbalKonstructs
         {
             instance = this;
             var TbController = new ToolbarController();
-            Log.PerfStart("Awake Function");
+            //Log.PerfStart("Awake Function");
 
             #region Game Event Hooks
             GameEvents.onDominantBodyChange.Add(OnDominantBodyChange);
@@ -249,50 +249,32 @@ namespace KerbalKonstructs
             LaunchSiteChecks.PrepareSystem();
 
 
-            Log.PerfStart("Object loading1");
+            //Log.PerfStart("Object loading1");
 
             LoadModels();
             //  SDTest.WriteTextures();
 
-            Log.PerfStop("Object loading1");
-            Log.PerfStart("Object loading2");
+            //Log.PerfStop("Object loading1");
+            //Log.PerfStart("Object loading2");
 
             LoadModelInstances();
 
-            Log.PerfStop("Object loading2");
+            //Log.PerfStop("Object loading2");
 
 
             Log.UserInfo("Version is " + sKKVersion + " .");
 
             Log.UserInfo("StaticDatabase has: " + StaticDatabase.allStaticInstances.Count() + "Entries");
 
-            Log.PerfStop("Awake Function");
-            //Log.PerfStart("Model Test");
-            //SDTest.GetModelStats();
-            //Log.PerfStop("Model Test");
-            //SDTest.GetShaderStats();
-            //SDTest.ScanParticles();
-            //KKGraphics.LoadShaders();
-            //KKGraphics.GetBuiltinTexture("", 0);
+            //Log.PerfStop("Awake Function");
 
-            //SDTest.InstallDetour();
 
         }
 
         public void Start()
         {
-            //Log.PerfStart("Object loading1");
 
-            //LoadModels();
-            ////  SDTest.WriteTextures();
-
-            //Log.PerfStop("Object loading1");
-            //Log.PerfStart("Object loading2");
-
-            //LoadModelInstances();
-
-            //Log.PerfStop("Object loading2");
-            UI2.WindowManager2.Initialize();
+          WindowManager2.Initialize();
 
         }
 
@@ -461,7 +443,7 @@ namespace KerbalKonstructs
             {
                 return;
             }
-            global::KerbalKonstructs.Modules.Career.CareerMapDecals.PreloadDecals(HighLogic.CurrentGame);
+            Modules.Career.CareerMapDecals.PreloadDecals(HighLogic.CurrentGame);
         }
 
 
@@ -748,8 +730,8 @@ namespace KerbalKonstructs
             if (gameTime != -1d && HighLogic.LoadedSceneIsGame)
             {
                 saveGame = new ConfigNode("SCENARIO");
-                global::KerbalKonstructs.Modules.Career.CareerMapDecals.SaveDecals(saveGame);
-                global::KerbalKonstructs.Modules.Career.CareerGroups.SaveGroups(saveGame);
+                Modules.Career.CareerMapDecals.SaveDecals(saveGame);
+                Modules.Career.CareerGroups.SaveGroups(saveGame);
                 CareerObjects.SaveBuildings(saveGame);
                 CareerState.Save(saveGame);
             }
@@ -801,8 +783,8 @@ namespace KerbalKonstructs
             Log.PerfStop("Loading Instances");
             if (saveGame != null)
             {
-                global::KerbalKonstructs.Modules.Career.CareerMapDecals.LoadDecals(saveGame);
-                global::KerbalKonstructs.Modules.Career.CareerGroups.LoadGroups(saveGame);
+                Modules.Career.CareerMapDecals.LoadDecals(saveGame);
+                Modules.Career.CareerGroups.LoadGroups(saveGame);
                 CareerObjects.LoadBuildings(saveGame);
                 CareerState.ResetFacilitiesOpenState();
                 CareerState.Load(saveGame);
@@ -1433,9 +1415,9 @@ namespace KerbalKonstructs
             ConfigParser.SaveAllMapDecals();
 
             // the editors' "unsaved" marks
-            UI2.InstanceEditor.MarkAllSaved();
-            UI2.GroupEditor.MarkAllSaved();
-            UI2.TerrainEditor.MarkAllSaved();
+            InstanceEditor.MarkAllSaved();
+            GroupEditor.MarkAllSaved();
+            TerrainEditor.MarkAllSaved();
         }
 
         internal void SaveGroupCenters()
