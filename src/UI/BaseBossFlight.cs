@@ -28,7 +28,6 @@ namespace KerbalKonstructs.UI
         public Texture tHorizontalSep = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/horizontalsep3", false);
         public Texture tIconClosed = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/siteclosed", false);
         public Texture tIconOpen = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/siteopen", false);
-        public Texture tToggle = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/siteopen", false);
         public Texture tToggle2 = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/siteopen", false);
         private readonly Texture tSwitchOn = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/switchOn", false);
         private readonly Texture tSwitchOff = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/switchOff", false);
@@ -133,15 +132,8 @@ namespace KerbalKonstructs.UI
             GUILayout.BeginHorizontal();
             {
                 GUILayout.Space(2);
-                GUILayout.Label("Landing Guide ", LabelInfo);
-                if (GUILayout.Button(LandingGuideUI.instance.IsOpen() ? tSwitchOn : tSwitchOff, GUIStyle.none, GUILayout.Height(18), GUILayout.Width(36)))
-                {
-                    KerbalKonstructs.instance.UpdateCache();
-                    LandingGuideUI.instance.Toggle();
-                }
-
+                GUILayout.Label("Navigation (NGS) ", LabelInfo);
                 GUILayout.FlexibleSpace();
-                GUILayout.Label("NGS ", LabelInfo);
 
                 if (NavGuidanceSystem.instance.IsOpen())
                 {

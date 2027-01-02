@@ -10,7 +10,7 @@ namespace KerbalKonstructs
     {
         /// <summary>
         /// Gives a static a facility. facilityType: a KK facility type (Hangar, Storage, Merchant, Barracks, Research,
-        /// Business, GroundStation, FuelTanks, LandingGuide, RecoveryBase, ...). settings: optional values of the
+        /// Business, GroundStation, FuelTanks, RecoveryBase, ...). settings: optional values of the
         /// facility's config (FacilityName, FacilityMassCapacity, FacilityCraftCapacity, OpenCost, ...); unless they
         /// say otherwise (OpenCloseState), the facility is open. Saved with the static (in the save game, or in its
         /// config file right away). Returns false when the static has a facility already or the type is unknown.

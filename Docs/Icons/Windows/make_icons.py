@@ -1,5 +1,5 @@
 """
-Renders the pictures of KK's windows and of the landing guide (GameData/KerbalKonstructs/Assets/<name>.png) from the
+Renders the pictures of KK's windows (GameData/KerbalKonstructs/Assets/<name>.png) from the
 SVG files in this folder, at the size given in each SVG.
 
 Needs rsvg-convert. Run from the repository root:  python3 Docs/Icons/Windows/make_icons.py

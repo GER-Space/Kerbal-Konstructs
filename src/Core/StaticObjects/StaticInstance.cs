@@ -713,12 +713,6 @@ namespace KerbalKonstructs.Core
         {
             if (StaticsEditorGUI.selectedObject == this) StaticsEditorGUI.selectedObject = null;
 
-            if (isActive)
-            {
-                // the landing guide markers would go on using it
-                GroupCenter.DeActivateInstance(this);
-            }
-
             if (launchSite != null)
             {
                 LaunchSiteManager.DeleteLaunchSite(launchSite);

@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300" width="200" height="300">
-<defs>
-  <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c9cfd4"/></linearGradient>
-</defs>
-<g transform="translate(200 0) scale(-1 1)"><ellipse cx="100" cy="280" rx="46" ry="13" fill="none" stroke="#14181b" stroke-width="9"/><ellipse cx="100" cy="280" rx="46" ry="13" fill="none" stroke="#f4f6f7" stroke-width="4"/>
-<rect x="88" y="60" width="24" height="224" rx="4" fill="#14181b"/><rect x="92" y="64" width="16" height="24" fill="#ff8a1f"/><rect x="92" y="88" width="16" height="24" fill="#f4f6f7"/><rect x="92" y="112" width="16" height="24" fill="#ff8a1f"/><rect x="92" y="136" width="16" height="24" fill="#f4f6f7"/><rect x="92" y="160" width="16" height="24" fill="#ff8a1f"/><rect x="92" y="184" width="16" height="24" fill="#f4f6f7"/><rect x="92" y="208" width="16" height="24" fill="#ff8a1f"/><rect x="92" y="232" width="16" height="24" fill="#f4f6f7"/><rect x="92" y="256" width="16" height="24" fill="#ff8a1f"/>
-<circle cx="100" cy="50" r="15" fill="#14181b"/><circle cx="100" cy="50" r="10" fill="#ff8a1f"/><polyline points="122,74 140,96 122,118" fill="none" stroke="#14181b" stroke-width="15" stroke-linejoin="round" stroke-linecap="round"/><polyline points="122,74 140,96 122,118" fill="none" stroke="#7ee02f" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/><polyline points="142,74 160,96 142,118" fill="none" stroke="#14181b" stroke-width="15" stroke-linejoin="round" stroke-linecap="round"/><polyline points="142,74 160,96 142,118" fill="none" stroke="#7ee02f" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/></g>
-</svg>
