@@ -17,10 +17,12 @@ namespace KerbalKonstructs.UI
 
         public static Vector2 scrollPos;
 
-        public static Texture tKerbal = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/billeted", false);
+        // KSP's own pictures of kerbals, as in its crew lists
+        public static Texture tKerbal = AssetBase.GetTexture("kerbalicon_recruit");
+        private static readonly Texture tKerbalFemale = AssetBase.GetTexture("kerbalicon_recruit_female");
         public static Texture tNoKerbal = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/unbilleted", false);
-        public static Texture tXPGained = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/xpgained", false);
-        public static Texture tXPUngained = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/xpungained", false);
+        // not set and not used by KK anymore: only here so that mods built against them still load
+        public static Texture tXPGained, tXPUngained;
 
         public static Boolean bIsOpen = false;
         public static float iFundsOpen2 = 0f;
@@ -204,13 +206,14 @@ namespace KerbalKonstructs.UI
                     {
                         while (CountCurrent > 0)
                         {
-                            GUILayout.Box(tKerbal, GUILayout.Width(23));
+                            bool isFemale = ((int)(fStaff - CountCurrent) % 2 == 1);
+                            GUILayout.Box(isFemale ? tKerbalFemale : tKerbal, GUILayout.Width(38), GUILayout.Height(38));
                             CountCurrent = CountCurrent - 1;
                         }
 
                         while (CountEmpty > 0)
                         {
-                            GUILayout.Box(tNoKerbal, GUILayout.Width(23));
+                            GUILayout.Box(tNoKerbal, GUILayout.Width(38), GUILayout.Height(38));
                             CountEmpty = CountEmpty - 1;
                         }
                     }

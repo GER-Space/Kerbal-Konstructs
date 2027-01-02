@@ -30,6 +30,8 @@ namespace KerbalKonstructs.UI
         public Texture tIconOpen = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/siteopen", false);
         public Texture tToggle = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/siteopen", false);
         public Texture tToggle2 = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/siteopen", false);
+        private readonly Texture tSwitchOn = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/switchOn", false);
+        private readonly Texture tSwitchOff = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/switchOff", false);
         private Rect managerRect = new Rect(10, 25, 320, 520);
 
 
@@ -132,7 +134,7 @@ namespace KerbalKonstructs.UI
             {
                 GUILayout.Space(2);
                 GUILayout.Label("Landing Guide ", LabelInfo);
-                if (GUILayout.Button(LandingGuideUI.instance.IsOpen() ? tIconOpen : tIconClosed, GUILayout.Height(18), GUILayout.Width(56)))
+                if (GUILayout.Button(LandingGuideUI.instance.IsOpen() ? tSwitchOn : tSwitchOff, GUIStyle.none, GUILayout.Height(18), GUILayout.Width(36)))
                 {
                     KerbalKonstructs.instance.UpdateCache();
                     LandingGuideUI.instance.Toggle();
@@ -143,13 +145,13 @@ namespace KerbalKonstructs.UI
 
                 if (NavGuidanceSystem.instance.IsOpen())
                 {
-                    tToggle2 = tIconOpen;
+                    tToggle2 = tSwitchOn;
                 }
                 else
                 {
-                    tToggle2 = tIconClosed;
+                    tToggle2 = tSwitchOff;
                 }
-                if (GUILayout.Button(tToggle2, GUILayout.Height(18), GUILayout.Width(18)))
+                if (GUILayout.Button(tToggle2, GUIStyle.none, GUILayout.Height(18), GUILayout.Width(36)))
                 {
                     NavGuidanceSystem.instance.Toggle();
                 }
