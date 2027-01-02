@@ -68,6 +68,12 @@ namespace KerbalKonstructs.Modules
         }
 
 
+        /// <summary>
+        /// The launch site tab is open
+        /// </summary>
+        internal static bool IsShown => instance != null && instance.tree != null && instance.tab != null && instance.tab.isOn;
+
+
         private IEnumerator Start()
         {
             for (int i = 0; i < 30 && (SpaceTracking.Instance == null || SpaceTracking.Instance.tglTrackedObjects == null); i++)
@@ -86,6 +92,10 @@ namespace KerbalKonstructs.Modules
             catch (Exception e)
             {
                 Log.UserWarning("Could not add the launch site tab to the tracking station: " + e);
+            }
+            if (tree == null)
+            {
+                TrackingStationMapIconBar.OnNoTab();
             }
         }
 
@@ -270,6 +280,7 @@ namespace KerbalKonstructs.Modules
                 Rebuild();
                 scroll.content = list;
                 RefreshScroll();
+                TrackingStationMapIconBar.OnTabChanged();
             }
             else
             {
@@ -284,6 +295,7 @@ namespace KerbalKonstructs.Modules
                     return;
                 }
                 list.gameObject.SetActive(false);
+                TrackingStationMapIconBar.OnTabChanged();
                 // back to the tracked objects: show the list that was shown before (KSP's or a mod's)
                 if (tracking.tglTrackedObjects.isOn && previousContent != null && previousContent != tracking.missionsListContainer)
                 {

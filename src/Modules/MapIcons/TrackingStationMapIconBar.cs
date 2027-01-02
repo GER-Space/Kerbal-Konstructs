@@ -4,18 +4,17 @@ using KSP.UI.TooltipTypes;
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace KerbalKonstructs.Modules
 {
     /// <summary>
-    /// In the tracking station the map icon toolbar's buttons sit in KSP's own filter bar at the top, right after KSP's
-    /// buttons, instead of in their own window. The bar is made longer for them, and KSP's CommNet button moves to its new
-    /// end. Each button is a copy of a KSP filter button (TrackingStationObjectButton) with its frame and a dark yellow
-    /// inside, so it's clear the buttons belong to KK. The icon is white when the kind of site is shown and dark when
-    /// hidden. The last button opens the slider for the opacity of icons behind a planet.
+    /// In the tracking station the map icon toolbar's buttons sit in KSP's own filter bar at the top instead of in their own
+    /// window: while KK's "Launch Sites" tab is open (TrackingStationSiteList) they take the place of KSP's filter buttons,
+    /// with the other tabs KSP's buttons are there. Each button is a copy of a KSP filter button (TrackingStationObjectButton)
+    /// with its frame and a dark yellow inside, so it's clear the buttons belong to KK. The icon is white when the kind of
+    /// site is shown and dark when hidden. The last button opens the slider for the opacity of icons behind a planet.
     /// </summary>
     internal class TrackingStationMapIconBar : MonoBehaviour
     {
@@ -45,6 +44,9 @@ namespace KerbalKonstructs.Modules
         private readonly List<BarButton> buttons = new List<BarButton>();
         private bool failed = false;
         private readonly List<GameObject> created = new List<GameObject>();
+        // KSP's filter buttons. They are only made invisible, not switched off: KSP leaves the kinds of buttons that are
+        // switched off out of its filter, so their vessels would disappear from the map.
+        private readonly List<CanvasGroup> stockGroups = new List<CanvasGroup>();
 
 
         /// <summary>
@@ -66,6 +68,75 @@ namespace KerbalKonstructs.Modules
         internal static bool IsActive => instance != null && !instance.failed;
 
 
+        /// <summary>
+        /// Another tab of the side bar was opened: KK's buttons for the launch sites, KSP's for everything else
+        /// </summary>
+        internal static void OnTabChanged()
+        {
+            if (IsActive)
+            {
+                instance.ShowButtonsOfTab();
+            }
+        }
+
+
+        /// <summary>
+        /// The launch site tab could not be added, KK's buttons would never show: use the toolbar window as elsewhere
+        /// </summary>
+        internal static void OnNoTab()
+        {
+            if (!IsActive)
+            {
+                return;
+            }
+            instance.failed = true;
+            instance.RemoveButtons();
+            MapIconManager.OnMapEntered();
+        }
+
+
+        private void ShowButtonsOfTab()
+        {
+            bool showSites = TrackingStationSiteList.IsShown && buttons.Count > 0;
+            foreach (BarButton barButton in buttons)
+            {
+                if (barButton.button != null)
+                {
+                    barButton.button.gameObject.SetActive(showSites);
+                }
+            }
+            SetStockVisible(!showSites);
+        }
+
+
+        private void SetStockVisible(bool visible)
+        {
+            foreach (CanvasGroup group in stockGroups)
+            {
+                if (group != null)
+                {
+                    group.alpha = visible ? 1f : 0f;
+                    group.blocksRaycasts = visible;
+                }
+            }
+        }
+
+
+        private void RemoveButtons()
+        {
+            SetStockVisible(true);
+            foreach (GameObject item in created)
+            {
+                if (item != null)
+                {
+                    Destroy(item);
+                }
+            }
+            created.Clear();
+            buttons.Clear();
+        }
+
+
         private IEnumerator Start()
         {
             // KSP sets up its filter buttons in its own Start
@@ -74,10 +145,15 @@ namespace KerbalKonstructs.Modules
                 yield return null;
             }
             yield return null;
+            if (failed)
+            {
+                yield break;
+            }
             try
             {
                 AddButtons();
                 Refresh();
+                ShowButtonsOfTab();
                 MapIconManager.OnFiltersChanged += Refresh;
             }
             catch (Exception e)
@@ -122,41 +198,19 @@ namespace KerbalKonstructs.Modules
             stock.Sort((a, b) => a.position.x.CompareTo(b.position.x));
             RectTransform template = stock[stock.Count - 1];
             RectTransform container = template.parent as RectTransform;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(container);
 
-            // distance between stock buttons and the gap before KK's buttons (and between KK's groups)
+            // distance between stock buttons and the gap between KK's groups
             float pitch = Mathf.Abs(template.anchoredPosition.x - stock[stock.Count - 2].anchoredPosition.x);
             if (pitch < 1f)
             {
                 pitch = template.rect.width + 4f;
             }
-            float groupGap = pitch * 0.35f;
-            // in the bar, which gets longer: the same gap as between KK's groups. Without the bar's background: a wider one
-            RectTransform barBackground = FilteringRect(filtering, "backgroundImageRect");
-            float firstGap = (barBackground != null) ? groupGap : pitch * 0.6f;
-            float x = template.anchoredPosition.x + pitch + firstGap;
+            float groupGap = pitch * 0.2f;
+            // KK's buttons start where KSP's first one is
+            float x = stock[0].anchoredPosition.x;
 
             KerbalKonstructs kk = KerbalKonstructs.instance;
-            HorizontalLayoutGroup layoutGroup = container.GetComponent<HorizontalLayoutGroup>();
-            bool layoutControlled = layoutGroup != null;
-
-            // KSP's button for the CommNet lines sits right after the filter buttons: start after it when it can't be moved
-            RectTransform commNet = (barBackground != null) ? null : CommNetButton(filtering);
-            if (commNet != null)
-            {
-                GetEdges(template, container, out float templateLeft, out float templateRight);
-                GetEdges(commNet, container, out _, out float commNetRight);
-                float start = commNetRight + groupGap;
-                x = Mathf.Max(x, template.anchoredPosition.x + start - templateLeft);
-                if (layoutControlled)
-                {
-                    // the layout puts its spacing on both sides of the spacer
-                    firstGap = Mathf.Max(firstGap, start - templateRight - 2f * layoutGroup.spacing);
-                }
-            }
-            if (layoutControlled)
-            {
-                AddSpacer(container, firstGap);
-            }
 
             // open / closed only in career games
             Func<bool> career = () => CareerUtils.isCareerGame;
@@ -164,111 +218,30 @@ namespace KerbalKonstructs.Modules
             AddButton(template, container, ref x, pitch, "mapIconClosedSites", "Closed sites", () => kk.mapShowClosed, v => kk.mapShowClosed = v, career);
             if (CareerUtils.isCareerGame)
             {
-                Gap(container, ref x, groupGap, layoutControlled);
+                x += groupGap;
             }
             AddButton(template, container, ref x, pitch, "mapIconTrackingStation", "Tracking stations", () => kk.mapShowGroundStation, v => kk.mapShowGroundStation = v, null);
-            Gap(container, ref x, groupGap, layoutControlled);
+            x += groupGap;
             AddButton(template, container, ref x, pitch, "mapIconRocketPad", "Rocket pads", () => kk.mapShowRocketbases, v => kk.mapShowRocketbases = v, null);
             AddButton(template, container, ref x, pitch, "mapIconRunway", "Runways", () => kk.mapShowRunways, v => kk.mapShowRunways = v, null);
             AddButton(template, container, ref x, pitch, "mapIconHelipad", "Helipads", () => kk.mapShowHelipads, v => kk.mapShowHelipads = v, null);
             AddButton(template, container, ref x, pitch, "mapIconWaterLaunch", "Water launch sites", () => kk.mapShowWaterLaunch, v => kk.mapShowWaterLaunch = v, null);
             AddButton(template, container, ref x, pitch, "mapIconOther", "Other launch sites", () => kk.mapShowOther, v => kk.mapShowOther = v, null);
             AddButton(template, container, ref x, pitch, "mapIconRecoveryBase", "Recovery bases", () => kk.mapShowRecovery, v => kk.mapShowRecovery = v, null);
-            Gap(container, ref x, groupGap, layoutControlled);
+            x += groupGap;
             AddButton(template, container, ref x, pitch, "mapIconOccludeFade", "Opacity of map icons behind a planet",
                 () => MapIconManager.IsOpacitySliderOpen, v => MapIconManager.ToggleOpacitySlider(), null);
 
-            if (barBackground != null && buttons.Count > 0)
+            // after the copies were made, so they don't have it
+            foreach (RectTransform button in stock)
             {
-                ExtendBar(barBackground, FilteringRect(filtering, "commNetRect"), container, template, (RectTransform)buttons[buttons.Count - 1].button.transform);
+                CanvasGroup group = button.GetComponent<CanvasGroup>();
+                if (group == null)
+                {
+                    group = button.gameObject.AddComponent<CanvasGroup>();
+                }
+                stockGroups.Add(group);
             }
-        }
-
-
-        /// <summary>
-        /// Makes the filter bar longer, so its end comes after KK's last button as it came after KSP's, and moves KSP's CommNet
-        /// button along. KSP does the same the other way round when it hides the button of Breaking Ground.
-        /// </summary>
-        private static void ExtendBar(RectTransform background, RectTransform commNet, RectTransform container, RectTransform lastStock, RectTransform lastKK)
-        {
-            LayoutRebuilder.ForceRebuildLayoutImmediate(container);
-            GetEdges(lastStock, container, out _, out float oldEnd);
-            GetEdges(lastKK, container, out _, out float newEnd);
-            Vector3 shift = container.TransformVector(new Vector3(newEnd - oldEnd, 0f, 0f));
-
-            Vector3 stockPosition = lastStock.position;
-            Vector3 commNetPosition = (commNet != null) ? commNet.position : Vector3.zero;
-            // only the right edge moves, the left one stays
-            float parentShift = background.parent.InverseTransformVector(shift).x;
-            background.sizeDelta += new Vector2(parentShift / background.localScale.x, 0f);
-            background.anchoredPosition += new Vector2(parentShift * background.pivot.x, 0f);
-            // KSP's buttons stay where they were, also when they hang on the background
-            LayoutRebuilder.ForceRebuildLayoutImmediate(container);
-            container.position += stockPosition - lastStock.position;
-            if (commNet != null)
-            {
-                commNet.position = commNetPosition + shift;
-            }
-            Image image = background.GetComponent<Image>();
-            Log.Normal("Filter bar " + (newEnd - oldEnd) + " longer, now " + background.rect.width + ", image type " + ((image != null) ? image.type.ToString() : "none"));
-        }
-
-
-        private static RectTransform FilteringRect(MapViewFiltering filtering, string fieldName)
-        {
-            return typeof(MapViewFiltering).GetField(fieldName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(filtering) as RectTransform;
-        }
-
-
-        /// <summary>
-        /// KSP's button that switches the CommNet lines, or null when the game has no CommNet. It is switched off until the
-        /// network is ready, which can be after KK's buttons are added.
-        /// </summary>
-        private static RectTransform CommNetButton(MapViewFiltering filtering)
-        {
-            RectTransform commNet = FilteringRect(filtering, "commNetRect");
-            if (commNet == null || !CommNet.CommNetScenario.CommNetEnabled)
-            {
-                return null;
-            }
-            CommNet.CommNetUIModeButton modeButton = commNet.GetComponentInChildren<CommNet.CommNetUIModeButton>(true);
-            return (modeButton != null) ? modeButton.transform as RectTransform : commNet;
-        }
-
-
-        /// <summary>
-        /// The left and right edge of a rect in the space of the container, also when it has another parent
-        /// </summary>
-        private static void GetEdges(RectTransform rect, RectTransform container, out float left, out float right)
-        {
-            Vector3[] corners = new Vector3[4];
-            rect.GetWorldCorners(corners);
-            // bottom left and top right
-            left = container.InverseTransformPoint(corners[0]).x;
-            right = container.InverseTransformPoint(corners[2]).x;
-        }
-
-
-        private void Gap(RectTransform container, ref float x, float width, bool layoutControlled)
-        {
-            if (layoutControlled)
-            {
-                AddSpacer(container, width);
-            }
-            else
-            {
-                x += width;
-            }
-        }
-
-
-        private void AddSpacer(RectTransform container, float width)
-        {
-            GameObject spacer = new GameObject("KK_Spacer", typeof(RectTransform));
-            spacer.transform.SetParent(container, false);
-            LayoutElement layout = spacer.AddComponent<LayoutElement>();
-            layout.minWidth = layout.preferredWidth = width;
-            created.Add(spacer);
         }
 
 
@@ -287,6 +260,13 @@ namespace KerbalKonstructs.Modules
             GameObject copy = Instantiate(template.gameObject, container, false);
             copy.name = "KK_" + iconName;
             created.Add(copy);
+            // KSP's layout arranges only its own buttons, KK's lie over them
+            LayoutElement layout = copy.GetComponent<LayoutElement>();
+            if (layout == null)
+            {
+                layout = copy.AddComponent<LayoutElement>();
+            }
+            layout.ignoreLayout = true;
             RectTransform rect = (RectTransform)copy.transform;
             rect.anchoredPosition = new Vector2(x, template.anchoredPosition.y);
             x += pitch;
@@ -419,15 +399,7 @@ namespace KerbalKonstructs.Modules
         private void OnDestroy()
         {
             MapIconManager.OnFiltersChanged -= Refresh;
-            foreach (GameObject item in created)
-            {
-                if (item != null)
-                {
-                    Destroy(item);
-                }
-            }
-            created.Clear();
-            buttons.Clear();
+            RemoveButtons();
             if (instance == this)
             {
                 instance = null;
