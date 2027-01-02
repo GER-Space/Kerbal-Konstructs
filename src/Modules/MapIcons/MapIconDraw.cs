@@ -19,8 +19,9 @@ namespace KerbalKonstructs.Modules
     /// here: the left mouse button released while KSP marks the icon as hovered.
     /// Sites on every planet are shown once the camera is close enough to their planet.
     /// KSP's own launch sites (Making History, the Island Airfield, ...) are KK launch sites too: KSP's icon (SiteNode) is
-    /// hidden and KK's shown, so they look the same and follow the filters of the map icon toolbar. KSP's other site icons
-    /// (the KSC) stay, with the same distance and behind-the-planet rules.
+    /// hidden and KK's shown, so they look the same and follow the filters of the map icon toolbar. The KSC's icon is hidden
+    /// too: its launch pad and runway have KK's icons. A site of KSP that KK doesn't have keeps its icon, with the same
+    /// distance and behind-the-planet rules.
     /// One instance per scene, created when the map view is entered.
     /// </summary>
     internal class MapIconDraw : MonoBehaviour
@@ -100,8 +101,8 @@ namespace KerbalKonstructs.Modules
         private readonly Dictionary<object, SiteIcon> icons = new Dictionary<object, SiteIcon>();
         private readonly List<SiteIcon> iconList = new List<SiteIcon>();
 
-        // KSP's site icons that stay and open KK's menu for their waypoint (e.g. the KSC), and KK's visibility handlers of
-        // all of KSP's site icons
+        // KSP's site icons that stay (sites KK doesn't have) and open KK's menu for their waypoint, and KK's visibility
+        // handlers of all of KSP's site icons
         private readonly Dictionary<MapNode, Waypoint> stockOtherSites = new Dictionary<MapNode, Waypoint>();
         private readonly Dictionary<MapNode, Callback<MapNode, MapNode.IconData>> stockVisibleHandlers = new Dictionary<MapNode, Callback<MapNode, MapNode.IconData>>();
 
@@ -232,8 +233,9 @@ namespace KerbalKonstructs.Modules
 
 
         /// <summary>
-        /// KSP's own site icons: those of a KK launch site are hidden, KK's icon is shown instead. KSP shows the others (the
-        /// KSC) at any distance, so they get the same distance and behind-the-planet rules as KK's icons.
+        /// KSP's own site icons: those of a KK launch site are hidden, KK's icon is shown instead, and so is the KSC's (KK has
+        /// its launch pad and runway). KSP shows sites at any distance, so the ones KK doesn't have get the same distance and
+        /// behind-the-planet rules as KK's icons.
         /// </summary>
         private void HookStockSites()
         {
@@ -251,7 +253,7 @@ namespace KerbalKonstructs.Modules
                 }
                 // the handlers run after KSP's own visibility handler (added when the node was created)
                 Callback<MapNode, MapNode.IconData> visibleHandler;
-                if (HasLaunchSite(siteNode.siteObject.GetName()))
+                if (siteNode.siteObject is KSCSiteNode || HasLaunchSite(siteNode.siteObject.GetName()))
                 {
                     visibleHandler = delegate (MapNode n, MapNode.IconData data) { data.visible = false; };
                 }
