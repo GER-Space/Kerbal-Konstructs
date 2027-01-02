@@ -40,6 +40,9 @@ namespace KerbalKonstructs.Core
         public bool enableRT = false;
         [GameParameters.CustomParameterUI("Enable CommNet GroundStations", toolTip = "Kerbal Konstructs will place CommNet ground antennas to any open GroundStation", autoPersistance = true)]
         public bool enableCommNet = false;
+        [GameParameters.CustomParameterUI("Leave Stock CommNet", toolTip = "Do not remove the overpowered Stock CommNet Stations around Kerbin.\n" +
+                                            "Only with \"Enable CommNet GroundStations\", without it they always stay", autoPersistance = true)]
+        public bool dontRemoveStockCommNet = true;
 
         // difficulty setting
         [GameParameters.CustomStringParameterUI("", title = "", lines = 1)]
@@ -83,8 +86,44 @@ namespace KerbalKonstructs.Core
                                             "the Space Center scene opens there (experimental)", autoPersistance = true)]
         public bool focusOffworldLaunchSites = true;
 
+        // the save is from before "Leave Stock CommNet" moved here from the cheats: its value is still there
+        private bool stockCommNetInCheats = false;
+
+
+        public override void OnLoad(ConfigNode node)
+        {
+            stockCommNetInCheats = !node.HasValue(nameof(dontRemoveStockCommNet));
+        }
+
+        public override void OnSave(ConfigNode node)
+        {
+            // KSP also copies the settings this way: not taken over yet stays not taken over
+            if (stockCommNetInCheats)
+            {
+                node.RemoveValue(nameof(dontRemoveStockCommNet));
+            }
+        }
+
+        /// <summary>
+        /// "Leave Stock CommNet", taken over from the cheats when the save is an older one
+        /// </summary>
+        internal static bool LeaveStockCommNet(GameParameters parameters)
+        {
+            KKCustomParameters0 settings = parameters.CustomParams<KKCustomParameters0>();
+            if (settings.stockCommNetInCheats)
+            {
+                settings.dontRemoveStockCommNet = parameters.CustomParams<KKCustomParameters2>().dontRemoveStockCommNet;
+                settings.stockCommNetInCheats = false;
+            }
+            return settings.dontRemoveStockCommNet;
+        }
+
         public override bool Interactible(MemberInfo member, GameParameters parameters)
         {
+            if (member.Name == nameof(dontRemoveStockCommNet))
+            {
+                return enableCommNet;
+            }
             if (member.Name == "enableRT") //This Field must always be Interactible.
             {
                 if (RemoteTechAddon.isInstalled)
@@ -212,7 +251,7 @@ namespace KerbalKonstructs.Core
         [GameParameters.CustomParameterUI("Show hidden bases", toolTip = "Discover every hidden base without traveling there", autoPersistance = true, gameMode = GameParameters.GameMode.ANY)]
         public bool discoverAllBases = false;
 
-        [GameParameters.CustomParameterUI("Leave Stock CommNet", toolTip = "Do not remove the overpowered Stock CommNet Stations around Kerbin", autoPersistance = true, gameMode = GameParameters.GameMode.ANY)]
+        // moved to the gameplay settings (KKCustomParameters0), only here to read it from older saves
         public bool dontRemoveStockCommNet = true;
 
 

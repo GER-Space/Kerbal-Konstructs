@@ -142,7 +142,7 @@ namespace KerbalKonstructs
         internal static bool enableInflightHighlight => HighLogic.CurrentGame.Parameters.CustomParams<KKCustomParameters1>().enableInflightHighlight;
 
         internal static bool focusLastLaunchSite { get { return HighLogic.CurrentGame.Parameters.CustomParams<KKCustomParameters0>().focusLastLaunchSite; } }
-        internal bool dontRemoveStockCommNet { get { return HighLogic.CurrentGame.Parameters.CustomParams<KKCustomParameters2>().dontRemoveStockCommNet; } set { HighLogic.CurrentGame.Parameters.CustomParams<KKCustomParameters2>().dontRemoveStockCommNet = value; } }
+        internal bool dontRemoveStockCommNet { get { return KKCustomParameters0.LeaveStockCommNet(HighLogic.CurrentGame.Parameters); } }
 
         // map icon settings. These are saved manually
         [KSPField]
