@@ -59,6 +59,51 @@ namespace KerbalKonstructs.UI
         private bool layoutInitialized = false;
 
 
+        internal enum Use
+        {
+            /// <summary>There is never anything to do in its window (it only has information)</summary>
+            None,
+            /// <summary>Only in a career game: staff, business, research, and opening and closing for funds</summary>
+            CareerOnly,
+            Now
+        }
+
+
+        /// <summary>
+        /// What the user can do in this facility's window in the current game
+        /// </summary>
+        internal static Use UseOf(StaticInstance instance)
+        {
+            Use use = Use.None;
+            foreach (KKFacility facility in instance.myFacilities)
+            {
+                switch (facility.facType)
+                {
+                    case KKFacilityType.Hangar:
+                    case KKFacilityType.Storage:
+                        return Use.Now;
+                    case KKFacilityType.Merchant:
+                        if (facility is Merchant merchant && merchant.tradedResources.Count > 0)
+                        {
+                            return Use.Now;
+                        }
+                        break;
+                    case KKFacilityType.Barracks:
+                    case KKFacilityType.Business:
+                    case KKFacilityType.Research:
+                        use = Use.CareerOnly;
+                        break;
+                }
+                // (a ground station and a recovery base work on their own, their window only has information)
+                if (facility.OpenCost != 0f)
+                {
+                    use = Use.CareerOnly;
+                }
+            }
+            return (use == Use.CareerOnly && CareerOnly.IsSupported) ? Use.Now : use;
+        }
+
+
         public override void Close()
         {
             if (KerbalKonstructs.selectedInstance != null)
@@ -296,6 +341,7 @@ namespace KerbalKonstructs.UI
             GUILayout.Box(tHorizontalSep, BoxNoBorder, GUILayout.Height(4));
             GUILayout.Space(3);
 
+            CareerOnly.DrawTooltip(facilityManagerRect);
             GUI.DragWindow(new Rect(0, 0, 10000, 10000));
         }
 

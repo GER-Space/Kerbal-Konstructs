@@ -224,6 +224,7 @@
 		<Compile Include="UI2\Editor\Instance\SpaceCenterRoleSelector.cs" />
 		<Compile Include="Facilities\RecoveryBase\RecoveryBase.cs" />
 		<Compile Include="Facilities\Storage\Storage.cs" />
+		<Compile Include="Facilities\CareerOnly.cs" />
 		<Compile Include="Facilities\Storage\StorageGUI.cs" />
 		<Compile Include="Facilities\Merchant\Merchant.cs" />
 		<Compile Include="Facilities\Merchant\MerchantGUI.cs" />

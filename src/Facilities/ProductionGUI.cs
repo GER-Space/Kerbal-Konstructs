@@ -201,7 +201,7 @@ namespace KerbalKonstructs.UI
                 GUILayout.EndHorizontal();
                 if (facilityType == "Research")
                 {
-                    if (GUILayout.Button("Transfer Science to KSC R&D", ButtonSmallText, GUILayout.Height(20)))
+                    if (CareerOnly.Button("Transfer Science to KSC R&D", ButtonSmallText, GUILayout.Height(20)))
                     {
                         ResearchAndDevelopment.Instance.AddScience(currentProduced, TransactionReasons.Cheating);
                         myResearch.ScienceOCurrent = 0f;
@@ -211,7 +211,7 @@ namespace KerbalKonstructs.UI
                 }
                 if (facilityType == "Business")
                 {
-                    if (GUILayout.Button("Transfer Funds to KSC Account", ButtonSmallText, GUILayout.Height(20)))
+                    if (CareerOnly.Button("Transfer Funds to KSC Account", ButtonSmallText, GUILayout.Height(20)))
                     {
                         Funding.Instance.AddFunds(currentProduced, TransactionReasons.Cheating);
                         myBusiness.FundsOCurrent = 0f;

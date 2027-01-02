@@ -140,6 +140,7 @@ namespace KerbalKonstructs.UI
             }
             GUILayout.Space(3);
 
+            CareerOnly.DrawTooltip(managerRect);
             GUI.DragWindow(new Rect(0, 0, 10000, 10000));
         }
 
@@ -225,7 +226,8 @@ namespace KerbalKonstructs.UI
             {
                 GUILayout.BeginHorizontal();
                 {
-                    if (GUILayout.Button(facility.model.title, GUILayout.Height(23)))
+                    bool isSupported = FacilityManager.UseOf(facility) == FacilityManager.Use.Now;
+                    if (CareerOnly.Button(facility.model.title, isSupported, GUI.skin.button, GUILayout.Height(23)))
                     {
                         KerbalKonstructs.SelectInstance(facility, false);
                         FacilityManager.selectedInstance = facility;
@@ -292,7 +294,7 @@ namespace KerbalKonstructs.UI
 
 
         /// <summary>
-        /// The facilities near the vessel
+        /// The facilities near the vessel that the user can do something with
         /// </summary>
         private void CacheFacilities()
         {
@@ -323,6 +325,11 @@ namespace KerbalKonstructs.UI
                 }
                 // is not a facility
                 if (string.Equals(allStatics[i].FacilityType, "None", StringComparison.CurrentCultureIgnoreCase))
+                {
+                    continue;
+                }
+                // there is never anything to do in its window
+                if (FacilityManager.UseOf(allStatics[i]) == FacilityManager.Use.None)
                 {
                     continue;
                 }
