@@ -59,46 +59,48 @@ namespace KerbalKonstructs.UI
         private bool layoutInitialized = false;
 
 
-        /// <summary>
-        /// Can the user do anything in this facility's window in this game? A sandbox game has no staff, funds or science,
-        /// and a facility that costs nothing can't be opened or closed.
-        /// </summary>
-        internal static bool HasUse(StaticInstance instance)
+        internal enum Use
         {
+            /// <summary>There is never anything to do in its window (it only has information)</summary>
+            None,
+            /// <summary>Only in a career game: staff, business, research, and opening and closing for funds</summary>
+            CareerOnly,
+            Now
+        }
+
+
+        /// <summary>
+        /// What the user can do in this facility's window in the current game
+        /// </summary>
+        internal static Use UseOf(StaticInstance instance)
+        {
+            Use use = Use.None;
             foreach (KKFacility facility in instance.myFacilities)
             {
-                if (CareerUtils.isCareerGame && facility.OpenCost != 0f)
-                {
-                    return true;
-                }
                 switch (facility.facType)
                 {
                     case KKFacilityType.Hangar:
                     case KKFacilityType.Storage:
-                        return true;
+                        return Use.Now;
                     case KKFacilityType.Merchant:
                         if (facility is Merchant merchant && merchant.tradedResources.Count > 0)
                         {
-                            return true;
+                            return Use.Now;
                         }
                         break;
                     case KKFacilityType.Barracks:
                     case KKFacilityType.Business:
-                        if (Funding.Instance != null)
-                        {
-                            return true;
-                        }
-                        break;
                     case KKFacilityType.Research:
-                        if (ResearchAndDevelopment.Instance != null)
-                        {
-                            return true;
-                        }
+                        use = Use.CareerOnly;
                         break;
-                    // a ground station and a recovery base work on their own, their window only has information
+                }
+                // (a ground station and a recovery base work on their own, their window only has information)
+                if (facility.OpenCost != 0f)
+                {
+                    use = Use.CareerOnly;
                 }
             }
-            return false;
+            return (use == Use.CareerOnly && CareerOnly.IsSupported) ? Use.Now : use;
         }
 
 
@@ -339,6 +341,7 @@ namespace KerbalKonstructs.UI
             GUILayout.Box(tHorizontalSep, BoxNoBorder, GUILayout.Height(4));
             GUILayout.Space(3);
 
+            CareerOnly.DrawTooltip(facilityManagerRect);
             GUI.DragWindow(new Rect(0, 0, 10000, 10000));
         }
 

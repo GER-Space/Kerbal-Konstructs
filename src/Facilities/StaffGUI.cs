@@ -241,14 +241,6 @@ namespace KerbalKonstructs.UI
                 }
                 GUILayout.EndScrollView();
 
-                // without funds and reputation staff would be free: hiring and assigning is a part of career games only
-                if (HighLogic.CurrentGame.Mode != Game.Modes.CAREER)
-                {
-                    GUILayout.Box("Staff can only be hired and assigned in career games.", BoxInfo);
-                    GUILayout.Space(5);
-                    return;
-                }
-
                 GUI.enabled = bIsOpen;
 
                 if (!bIsBarracks)
@@ -265,7 +257,7 @@ namespace KerbalKonstructs.UI
 
                     GUILayout.BeginHorizontal();
                     {
-                        if (GUILayout.Button("Hire", ButtonSmallText, GUILayout.Height(20)))
+                        if (CareerOnly.Button("Hire", ButtonSmallText, GUILayout.Height(20)))
                         {
                             if (fStaff == fMaxStaff)
                             {
@@ -288,7 +280,7 @@ namespace KerbalKonstructs.UI
                             }
 
                         }
-                        if (GUILayout.Button("Fire", ButtonSmallText, GUILayout.Height(20)))
+                        if (CareerOnly.Button("Fire", ButtonSmallText, GUILayout.Height(20)))
                         {
                             if (fStaff < 2)
                             {
@@ -319,17 +311,17 @@ namespace KerbalKonstructs.UI
 
                     GUILayout.Space(2);
 
-                    if (fStaff < fMaxStaff)
+                    if (CareerOnly.IsSupported && fStaff < fMaxStaff)
                         GUILayout.Box(sHireTip, BoxInfo, GUILayout.Height(16));
 
-                    if (fStaff > 1)
+                    if (CareerOnly.IsSupported && fStaff > 1)
                         GUILayout.Box(sFireTip, BoxInfo, GUILayout.Height(16));
                 }
                 else
                 {
                     GUILayout.BeginHorizontal();
                     {
-                        if (GUILayout.Button("Assign", ButtonSmallText, GUILayout.Height(20)))
+                        if (CareerOnly.Button("Assign", ButtonSmallText, GUILayout.Height(20)))
                         {
                             if (fStaff == fMaxStaff)
                             {
@@ -360,7 +352,7 @@ namespace KerbalKonstructs.UI
                             }
                         }
 
-                        if (GUILayout.Button("Unassign", ButtonSmallText, GUILayout.Height(20)))
+                        if (CareerOnly.Button("Unassign", ButtonSmallText, GUILayout.Height(20)))
                         {
                             if (fStaff < 2)
                             {

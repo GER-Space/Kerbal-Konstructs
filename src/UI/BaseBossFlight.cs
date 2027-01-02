@@ -140,6 +140,7 @@ namespace KerbalKonstructs.UI
             }
             GUILayout.Space(3);
 
+            CareerOnly.DrawTooltip(managerRect);
             GUI.DragWindow(new Rect(0, 0, 10000, 10000));
         }
 
@@ -211,7 +212,7 @@ namespace KerbalKonstructs.UI
         {
             if (allFacilities.Count == 0)
             {
-                GUILayout.Label("No usable facilities within " + (facilityRange / 1000f).ToString("0") + " km", LabelInfo);
+                GUILayout.Label("No facilities within " + (facilityRange / 1000f).ToString("0") + " km", LabelInfo);
                 return;
             }
 
@@ -225,7 +226,8 @@ namespace KerbalKonstructs.UI
             {
                 GUILayout.BeginHorizontal();
                 {
-                    if (GUILayout.Button(facility.model.title, GUILayout.Height(23)))
+                    bool isSupported = FacilityManager.UseOf(facility) == FacilityManager.Use.Now;
+                    if (CareerOnly.Button(facility.model.title, isSupported, GUI.skin.button, GUILayout.Height(23)))
                     {
                         KerbalKonstructs.SelectInstance(facility, false);
                         FacilityManager.selectedInstance = facility;
@@ -326,8 +328,8 @@ namespace KerbalKonstructs.UI
                 {
                     continue;
                 }
-                // there is nothing to do in its window in this game
-                if (!FacilityManager.HasUse(allStatics[i]))
+                // there is never anything to do in its window
+                if (FacilityManager.UseOf(allStatics[i]) == FacilityManager.Use.None)
                 {
                     continue;
                 }
