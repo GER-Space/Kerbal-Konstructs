@@ -72,7 +72,7 @@ namespace KerbalKonstructs.Core
                 KKLaunchSite site = TargetSite();
                 if (site != null)
                 {
-                    Prepare(setup, site);
+                    PrepareScene(setup, site);
                 }
             }
             catch (Exception e)
@@ -135,7 +135,8 @@ namespace KerbalKonstructs.Core
         }
 
 
-        private static void Prepare(PSystemSetup setup, KKLaunchSite site)
+        // (not called Prepare: Harmony 2.4 runs methods with that name when KKHarmony applies the patches)
+        private static void PrepareScene(PSystemSetup setup, KKLaunchSite site)
         {
             CelestialBody body = site.body;
             PQS pqs = body.pqsController;
