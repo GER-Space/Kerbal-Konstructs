@@ -14,7 +14,7 @@ namespace KerbalKonstructs.Core
         /// <summary>
         /// Are KK's debug messages logged? Always in a debug build, otherwise with the debug mode setting
         /// </summary>
-        private static bool LogDebugMessages
+        internal static bool LogDebugMessages
         {
             get
             {

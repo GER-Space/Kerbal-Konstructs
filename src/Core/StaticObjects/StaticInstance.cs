@@ -68,6 +68,9 @@ namespace KerbalKonstructs.Core
         public GameObject gameObject;
         private GameObject _mesh = null;
 
+        /// <summary>The model is there (the property mesh makes it when it isn't)</summary>
+        internal bool hasMesh => _mesh != null;
+
         internal GameObject mesh
         {
             get

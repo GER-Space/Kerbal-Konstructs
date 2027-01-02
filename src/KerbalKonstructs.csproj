@@ -144,6 +144,7 @@
 		<Compile Include="Core\Config\ConfigUtil.cs" />
 		<Compile Include="Core\Config\KKCustomParameters.cs" />
 		<Compile Include="Core\KKMath.cs" />
+		<Compile Include="Core\LaunchSites\RunwayGeometry.cs" />
 		<Compile Include="Core\LaunchSites\LaunchSiteParser.cs" />
 		<Compile Include="Core\LaunchSites\LaunchSiteChecks.cs" />
 		<Compile Include="Core\PreLaunchChecks\CPLC.cs" />
@@ -248,6 +249,8 @@
 		<Compile Include="Modules\MapIcons\BodyThumbnails.cs" />
 		<Compile Include="Modules\MapIcons\LaunchSiteTree.cs" />
 		<Compile Include="Modules\MapIcons\TrackingStationSiteList.cs" />
+		<Compile Include="Modules\LandingGuide\LandingGuide.cs" />
+		<Compile Include="Modules\LandingGuide\LandingPath.cs" />
 		<Compile Include="Modules\MapIcons\SiteListPanel.cs" />
 		<Compile Include="Modules\MapIcons\SiteSearchField.cs" />
 		<Compile Include="Modules\RemoteNet\ConnectionManager.cs" />
