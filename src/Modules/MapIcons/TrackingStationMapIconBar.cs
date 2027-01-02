@@ -127,20 +127,29 @@ namespace KerbalKonstructs.Modules
             }
             float groupGap = pitch * 0.35f;
             float x = template.anchoredPosition.x + pitch + pitch * 0.6f;
-
-            // KSP's CommNet buttons may sit right after the filter buttons: start after them
-            RectTransform commNet = typeof(MapViewFiltering).GetField("commNetRect", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(filtering) as RectTransform;
-            if (commNet != null && commNet.gameObject.activeInHierarchy && commNet.parent == container)
-            {
-                float commNetRight = commNet.anchoredPosition.x + commNet.rect.width * (1f - commNet.pivot.x);
-                x = Mathf.Max(x, commNetRight + pitch * 0.6f + template.rect.width * template.pivot.x);
-            }
+            float firstGap = pitch * 0.6f;
 
             KerbalKonstructs kk = KerbalKonstructs.instance;
-            bool layoutControlled = container.GetComponent<HorizontalLayoutGroup>() != null;
+            HorizontalLayoutGroup layoutGroup = container.GetComponent<HorizontalLayoutGroup>();
+            bool layoutControlled = layoutGroup != null;
+
+            // KSP's button for the CommNet lines sits right after the filter buttons: start after it
+            RectTransform commNet = CommNetButton(filtering);
+            if (commNet != null)
+            {
+                GetEdges(template, container, out float templateLeft, out float templateRight);
+                GetEdges(commNet, container, out _, out float commNetRight);
+                float start = commNetRight + groupGap;
+                x = Mathf.Max(x, template.anchoredPosition.x + start - templateLeft);
+                if (layoutControlled)
+                {
+                    // the layout puts its spacing on both sides of the spacer
+                    firstGap = Mathf.Max(firstGap, start - templateRight - 2f * layoutGroup.spacing);
+                }
+            }
             if (layoutControlled)
             {
-                AddSpacer(container, pitch * 0.6f);
+                AddSpacer(container, firstGap);
             }
 
             // open / closed only in career games
@@ -162,6 +171,35 @@ namespace KerbalKonstructs.Modules
             Gap(container, ref x, groupGap, layoutControlled);
             AddButton(template, container, ref x, pitch, "mapIconOccludeFade", "Opacity of map icons behind a planet",
                 () => MapIconManager.IsOpacitySliderOpen, v => MapIconManager.ToggleOpacitySlider(), null);
+        }
+
+
+        /// <summary>
+        /// KSP's button that switches the CommNet lines, or null when the game has no CommNet. It is switched off until the
+        /// network is ready, which can be after KK's buttons are added.
+        /// </summary>
+        private static RectTransform CommNetButton(MapViewFiltering filtering)
+        {
+            RectTransform commNet = typeof(MapViewFiltering).GetField("commNetRect", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(filtering) as RectTransform;
+            if (commNet == null || !CommNet.CommNetScenario.CommNetEnabled)
+            {
+                return null;
+            }
+            CommNet.CommNetUIModeButton modeButton = commNet.GetComponentInChildren<CommNet.CommNetUIModeButton>(true);
+            return (modeButton != null) ? modeButton.transform as RectTransform : commNet;
+        }
+
+
+        /// <summary>
+        /// The left and right edge of a rect in the space of the container, also when it has another parent
+        /// </summary>
+        private static void GetEdges(RectTransform rect, RectTransform container, out float left, out float right)
+        {
+            Vector3[] corners = new Vector3[4];
+            rect.GetWorldCorners(corners);
+            // bottom left and top right
+            left = container.InverseTransformPoint(corners[0]).x;
+            right = container.InverseTransformPoint(corners[2]).x;
         }
 
 
