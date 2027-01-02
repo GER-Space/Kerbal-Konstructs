@@ -152,7 +152,7 @@ namespace KerbalKonstructs.Modules
                 return;
             }
 
-            instance.Group = global::KerbalKonstructs.Modules.Career.CareerGroups.CurrentName(instance.CelestialBody, instance.Group);
+            instance.Group = Career.CareerGroups.CurrentName(instance.CelestialBody, instance.Group);
             instance.Orientate();
 
             if (!StaticDatabase.HasInstance(instance))
