@@ -1270,19 +1270,17 @@ namespace KerbalKonstructs
                 return;
             }
 
-            KKFacilityType facType;
-            try
+            // the type is in the node itself (old format, or a Facility node) or only in its Facility nodes
+            string typeName = cfgNode.GetValue("FacilityType");
+            KKFacilityType facType = KKFacilityType.None;
+            if (!string.IsNullOrEmpty(typeName) && !Enum.TryParse(typeName, true, out facType))
             {
-                facType = (KKFacilityType)Enum.Parse(typeof(KKFacilityType), cfgNode.GetValue("FacilityType"), true);
-            }
-            catch(ArgumentException ex)
-            {
-                instance.legacyfacilityID = cfgNode.GetValue("FacilityType");
+                facType = KKFacilityType.None;
+                instance.legacyfacilityID = typeName;
                 instance.FacilityType = "None";
                 instance.facilityType = KKFacilityType.None;
-                facType = KKFacilityType.None;
-                Log.UserWarning(ex.Message);
-                //Log.UserError("Unknown Facility Type: " + cfgNode.GetValue("FacilityType") + " in file: " + instance.configPath );
+                Log.UserWarning("Unknown facility type \"" + typeName + "\" of the static " + instance.UUID + " (" + ((instance.model != null) ? instance.model.name : "no model") + ") in "
+                    + (string.IsNullOrEmpty(instance.configPath) ? "no config file" : instance.configPath) + ", ignoring it");
             }
 
 
@@ -1293,7 +1291,7 @@ namespace KerbalKonstructs
             }
             // Stuff for recursive Facilities
             instance.facilityType = facType;
-            instance.FacilityType = cfgNode.GetValue("FacilityType");
+            instance.FacilityType = typeName;
 
             switch (facType)
             {
