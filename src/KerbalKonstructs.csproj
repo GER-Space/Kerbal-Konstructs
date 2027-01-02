@@ -310,7 +310,6 @@
 		<Compile Include="Utilities\SiteCameraView.cs" />
 		<Compile Include="Utilities\SitePreview.cs" />
 		<Compile Include="UI\BaseBossFlight.cs" />
-		<Compile Include="UI\AirRacing.cs" />
 		<Compile Include="UI2\BaseManager.cs" />
 		<Compile Include="Editor\StaticsEditorGUI.cs" />
 		<Compile Include="Facilities\GroundStation\TrackingStationGUI.cs" />

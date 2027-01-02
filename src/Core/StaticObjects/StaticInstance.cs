@@ -165,7 +165,7 @@ namespace KerbalKonstructs.Core
         public List<KKFacility> myFacilities = new List<KKFacility>();
 
 
-        // used for non KKFacility objects like AirRace
+        // a FacilityType from the config that isn't one of KK's
         public string legacyfacilityID;
 
         private Vector3 origScale;

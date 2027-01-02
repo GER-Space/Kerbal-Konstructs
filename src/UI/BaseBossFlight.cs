@@ -177,33 +177,6 @@ namespace KerbalKonstructs.UI
                 GUILayout.Space(2);
             }
             GUILayout.EndHorizontal();
-
-            GUILayout.BeginHorizontal();
-            {
-                if (GUILayout.Button("Air Racing", GUILayout.Height(23), GUILayout.Width(contentWidth / 2f - 2f)))
-                {
-                    OpenAirRacing(true);
-                }
-                if (GUILayout.Button("Orbital Data", GUILayout.Height(23), GUILayout.Width(contentWidth / 2f - 2f)))
-                {
-                    OpenAirRacing(false);
-                }
-            }
-            GUILayout.EndHorizontal();
-        }
-
-
-        /// <param name="race">a race; else the orbital data, which are shown by the same window</param>
-        private static void OpenAirRacing(bool race)
-        {
-            AirRacing.instance.Open();
-            AirRacing.runningRace = race;
-            if (!race)
-            {
-                AirRacing.basicorbitalhud = true;
-            }
-            NavGuidanceSystem.instance.Close();
-            FacilityManager.instance.Close();
         }
 
 

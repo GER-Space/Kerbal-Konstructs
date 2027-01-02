@@ -3,7 +3,7 @@ Kerbal Konstructs
 
 What is it?
 -----------
-Kerbal Konstructs add static objects to the different worlds of KSP. It contains some new gameplay elements like new air bases, air-races, landing guides and interactive objects like fuel stations.
+Kerbal Konstructs add static objects to the different worlds of KSP. It contains some new gameplay elements like new air bases, landing guides and interactive objects like fuel stations.
 The mod includes a set of assets, which can be used with the provided ingame editor to create new bases.
 
 Kerbal Konstructs is a reimplementation of the popular KerbTown mod by Razchek. medsouz's original goal was to remain completely compatible with KerbTown asset packs while also providing optimizations that are not present in the original mod. The goal of this fork is to provide new features as well as optimisations without concern for KerbTown compatibility. This fork abandons KerbTown but I acknowledge and credit the contributions.
