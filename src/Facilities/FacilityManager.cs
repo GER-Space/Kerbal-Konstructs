@@ -59,6 +59,49 @@ namespace KerbalKonstructs.UI
         private bool layoutInitialized = false;
 
 
+        /// <summary>
+        /// Can the user do anything in this facility's window in this game? A sandbox game has no staff, funds or science,
+        /// and a facility that costs nothing can't be opened or closed.
+        /// </summary>
+        internal static bool HasUse(StaticInstance instance)
+        {
+            foreach (KKFacility facility in instance.myFacilities)
+            {
+                if (CareerUtils.isCareerGame && facility.OpenCost != 0f)
+                {
+                    return true;
+                }
+                switch (facility.facType)
+                {
+                    case KKFacilityType.Hangar:
+                    case KKFacilityType.Storage:
+                        return true;
+                    case KKFacilityType.Merchant:
+                        if (facility is Merchant merchant && merchant.tradedResources.Count > 0)
+                        {
+                            return true;
+                        }
+                        break;
+                    case KKFacilityType.Barracks:
+                    case KKFacilityType.Business:
+                        if (Funding.Instance != null)
+                        {
+                            return true;
+                        }
+                        break;
+                    case KKFacilityType.Research:
+                        if (ResearchAndDevelopment.Instance != null)
+                        {
+                            return true;
+                        }
+                        break;
+                    // a ground station and a recovery base work on their own, their window only has information
+                }
+            }
+            return false;
+        }
+
+
         public override void Close()
         {
             if (KerbalKonstructs.selectedInstance != null)

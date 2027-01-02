@@ -211,7 +211,7 @@ namespace KerbalKonstructs.UI
         {
             if (allFacilities.Count == 0)
             {
-                GUILayout.Label("No facilities within " + (facilityRange / 1000f).ToString("0") + " km", LabelInfo);
+                GUILayout.Label("No usable facilities within " + (facilityRange / 1000f).ToString("0") + " km", LabelInfo);
                 return;
             }
 
@@ -292,7 +292,7 @@ namespace KerbalKonstructs.UI
 
 
         /// <summary>
-        /// The facilities near the vessel
+        /// The facilities near the vessel that the user can do something with
         /// </summary>
         private void CacheFacilities()
         {
@@ -323,6 +323,11 @@ namespace KerbalKonstructs.UI
                 }
                 // is not a facility
                 if (string.Equals(allStatics[i].FacilityType, "None", StringComparison.CurrentCultureIgnoreCase))
+                {
+                    continue;
+                }
+                // there is nothing to do in its window in this game
+                if (!FacilityManager.HasUse(allStatics[i]))
                 {
                     continue;
                 }
