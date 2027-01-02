@@ -1,0 +1,235 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace KerbalKonstructs.Core
+{
+    /// <summary>
+    /// Where a runway begins and ends: a launch site's spawn point stands on the runway and looks along it, and the
+    /// runway's model is measured from there in both directions. So a runway can be landed on from both ends without any
+    /// extra settings or statics.
+    /// </summary>
+    internal class RunwayGeometry
+    {
+        // the touchdown point is this part of the runway behind its beginning, within these limits (m)
+        private const float touchdownPart = 0.15f;
+        private const float minTouchdown = 30f;
+        private const float maxTouchdown = 300f;
+        // the parts of the model that are the runway: on its center line, at least this wide, not far above or below the spawn point
+        private const float minPartWidth = 8f;
+        private const float maxPartHeight = 3f;
+        private const float minUsableLength = 50f;
+
+        private static readonly Dictionary<KKLaunchSite, RunwayGeometry> cache = new Dictionary<KKLaunchSite, RunwayGeometry>();
+
+        // the spawn point, in the space of the site's object: that one moves with the planet
+        private readonly Transform root;
+        private readonly Vector3 localSpawn;
+        private readonly Vector3 localForward;
+        private readonly Vector3 localUp;
+        // the ends along the spawn point's direction (m)
+        private readonly float nearEnd;
+        private readonly float farEnd;
+
+
+        internal float Length => farEnd - nearEnd;
+
+        /// <summary>The runway's length is known, and so its other end</summary>
+        internal bool HasBothEnds { get; }
+
+
+        /// <summary>
+        /// The runway of a launch site, or null: it isn't a runway, or its model isn't there
+        /// </summary>
+        internal static RunwayGeometry Get(KKLaunchSite site)
+        {
+            if (site == null || site.sitecategory != LaunchSiteCategory.Runway || site.staticInstance == null)
+            {
+                return null;
+            }
+            if (cache.TryGetValue(site, out RunwayGeometry geometry) && geometry.root != null)
+            {
+                return geometry;
+            }
+            if (!FindSpawnPoint(site, out Transform model, out Transform spawn))
+            {
+                return null;
+            }
+            geometry = new RunwayGeometry(site, model, spawn);
+            cache[site] = geometry;
+            return geometry;
+        }
+
+
+        /// <summary>
+        /// Measures again when a runway is needed next (a new scene: the KSC's runway may have been upgraded, a static edited)
+        /// </summary>
+        internal static void Forget()
+        {
+            cache.Clear();
+        }
+
+
+        private static bool FindSpawnPoint(KKLaunchSite site, out Transform model, out Transform spawn)
+        {
+            model = null;
+            spawn = null;
+            if (string.IsNullOrEmpty(site.LaunchPadTransform))
+            {
+                // the KSC's runway: KK's launch site for it has no model, KSP knows its spawn point
+                PSystemSetup.SpaceCenterFacility facility = site.isStockSite ? PSystemSetup.Instance?.GetSpaceCenterFacility(site.LaunchSiteName) : null;
+                if (facility == null || facility.facilityTransform == null || facility.spawnPoints == null || facility.spawnPoints.Length == 0)
+                {
+                    return false;
+                }
+                model = facility.facilityTransform;
+                spawn = facility.spawnPoints[0].GetSpawnPointTransform();
+            }
+            else if (site.staticInstance.hasMesh)
+            {
+                model = site.staticInstance.mesh.transform;
+                spawn = model.Find(site.LaunchPadTransform);
+            }
+            return model != null && spawn != null;
+        }
+
+
+        private RunwayGeometry(KKLaunchSite site, Transform model, Transform spawn)
+        {
+            // (the model itself can be replaced, the static's object stays)
+            root = (site.staticInstance.gameObject != null && model.IsChildOf(site.staticInstance.transform)) ? site.staticInstance.transform : model;
+            localSpawn = root.InverseTransformPoint(spawn.position);
+            localForward = root.InverseTransformDirection(spawn.forward);
+            localUp = root.InverseTransformDirection(spawn.up);
+
+            // (a static's grass is a part of its model too, often far larger than the runway)
+            HasBothEnds = Measure(model, spawn, false, out nearEnd, out farEnd) || Measure(model, spawn, true, out nearEnd, out farEnd);
+            if (!HasBothEnds)
+            {
+                nearEnd = 0f;
+                farEnd = 0f;
+            }
+            Log.Normal("Runway " + site.LaunchSiteName + ": " + (HasBothEnds
+                ? Length.ToString("F0") + " m long, the spawn point is " + (-nearEnd).ToString("F0") + " m from its beginning"
+                : "its length is unknown, it can only be landed on from its spawn point"));
+        }
+
+
+        /// <summary>
+        /// The distances from the spawn point to the model's ends, along the spawn point's direction
+        /// </summary>
+        private static bool Measure(Transform model, Transform spawn, bool withGrass, out float near, out float far)
+        {
+            near = float.MaxValue;
+            far = float.MinValue;
+            Vector3 origin = spawn.position;
+            Vector3 forward = spawn.forward;
+            Vector3 up = spawn.up;
+            Vector3 right = spawn.right;
+
+            foreach (MeshFilter filter in model.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (filter.sharedMesh == null || !IsShown(filter.transform, model) || (!withGrass && IsGrass(filter)))
+                {
+                    continue;
+                }
+                Bounds bounds = filter.sharedMesh.bounds;
+                float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue, maxY = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 corner = bounds.center + Vector3.Scale(bounds.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
+                    Vector3 offset = filter.transform.TransformPoint(corner) - origin;
+                    float x = Vector3.Dot(offset, right);
+                    float y = Vector3.Dot(offset, up);
+                    float z = Vector3.Dot(offset, forward);
+                    minX = Mathf.Min(minX, x);
+                    maxX = Mathf.Max(maxX, x);
+                    minY = Mathf.Min(minY, y);
+                    maxY = Mathf.Max(maxY, y);
+                    minZ = Mathf.Min(minZ, z);
+                    maxZ = Mathf.Max(maxZ, z);
+                }
+                bool onCenterLine = minX < 1f && maxX > -1f && maxX - minX >= minPartWidth;
+                bool atGround = minY < maxPartHeight && maxY > -maxPartHeight;
+                if (onCenterLine && atGround)
+                {
+                    near = Mathf.Min(near, minZ);
+                    far = Mathf.Max(far, maxZ);
+                }
+            }
+            // the spawn point stands on the runway
+            near = Mathf.Min(near, 0f);
+            far = Mathf.Max(far, 0f);
+            return far - near >= minUsableLength;
+        }
+
+
+        /// <summary>Not a part that is switched off in the model (e.g. a wreck); the model itself can be: it's far away</summary>
+        private static bool IsShown(Transform part, Transform model)
+        {
+            for (; part != null && part != model; part = part.parent)
+            {
+                if (!part.gameObject.activeSelf)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+
+        private static bool IsGrass(MeshFilter filter)
+        {
+            MeshRenderer renderer = filter.GetComponent<MeshRenderer>();
+            Material material = (renderer != null) ? renderer.sharedMaterial : null;
+            string shader = (material != null && material.shader != null) ? material.shader.name : string.Empty;
+            return shader == "KSP/Scenery/Diffuse Ground KSC" || shader == "KK/Ground_Multi_NoUV" || shader == "KK/Terrain";
+        }
+
+
+        private float TouchdownOffset => Mathf.Min(Mathf.Clamp(Length * touchdownPart, minTouchdown, maxTouchdown), Length / 2f);
+
+
+        /// <summary>A point of the runway in world space: along the spawn point's direction, to the right of it and above it (m)</summary>
+        private Vector3 Point(float along, float right, float above)
+        {
+            Vector3 forward = root.TransformDirection(localForward);
+            Vector3 up = root.TransformDirection(localUp);
+            return root.TransformPoint(localSpawn) + forward * along + Vector3.Cross(up, forward) * right + up * above;
+        }
+
+
+        internal Vector3 Center => Point((nearEnd + farEnd) / 2f, 0f, 0f);
+
+        /// <summary>The spawn point's direction</summary>
+        internal Vector3 Direction => root.TransformDirection(localForward);
+
+
+        /// <param name="otherWay">landing against the spawn point's direction, from the far end</param>
+        internal Vector3 LandingDirection(bool otherWay)
+        {
+            return otherWay ? -Direction : Direction;
+        }
+
+
+        internal Vector3 Touchdown(bool otherWay)
+        {
+            return Point(otherWay ? farEnd - TouchdownOffset : nearEnd + TouchdownOffset, 0f, 0f);
+        }
+
+
+        /// <summary>
+        /// The corners of the touchdown zone, a little above the runway
+        /// </summary>
+        internal void TouchdownZone(bool otherWay, Vector3[] corners)
+        {
+            float middle = otherWay ? farEnd - TouchdownOffset : nearEnd + TouchdownOffset;
+            float halfLength = Mathf.Clamp(TouchdownOffset * 0.4f, 12f, 60f);
+            const float halfWidth = 12f;
+            const float above = 0.6f;
+            corners[0] = Point(middle - halfLength, -halfWidth, above);
+            corners[1] = Point(middle - halfLength, halfWidth, above);
+            corners[2] = Point(middle + halfLength, halfWidth, above);
+            corners[3] = Point(middle + halfLength, -halfWidth, above);
+        }
+    }
+}

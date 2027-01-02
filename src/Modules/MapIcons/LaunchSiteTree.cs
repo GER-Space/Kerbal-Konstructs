@@ -51,6 +51,9 @@ namespace KerbalKonstructs.Modules
         /// </summary>
         internal string search = string.Empty;
 
+        /// <summary>The order of a planet's sites (by default by name)</summary>
+        internal Comparison<KKLaunchSite> order = (a, b) => string.Compare(a.LaunchSiteName, b.LaunchSiteName, StringComparison.OrdinalIgnoreCase);
+
         /// <summary>The number of sites in the list as it was built last</summary>
         internal int shownCount { get; private set; }
 
@@ -123,7 +126,7 @@ namespace KerbalKonstructs.Modules
             }
             foreach (List<KKLaunchSite> sites in sitesByBody.Values)
             {
-                sites.Sort((a, b) => string.Compare(a.LaunchSiteName, b.LaunchSiteName, StringComparison.OrdinalIgnoreCase));
+                sites.Sort(order);
             }
 
             // the planets at the top (the sun's own sites first), their moons below them
@@ -325,6 +328,22 @@ namespace KerbalKonstructs.Modules
                     {
                         break;
                     }
+                }
+            }
+        }
+
+
+        /// <summary>
+        /// Shows what is below a planet (and, for a moon, below the planet it belongs to) when the list is built next
+        /// </summary>
+        internal static void Expand(CelestialBody body)
+        {
+            for (; body != null && body != FlightGlobals.Bodies[0]; body = body.referenceBody)
+            {
+                collapsedBodies.Remove(body.name);
+                if (body.referenceBody == body)
+                {
+                    break;
                 }
             }
         }

@@ -732,7 +732,6 @@ namespace KerbalKonstructs.Modules
             {
                 MapIconSelector.Open();
             }
-            NavGuidanceSystem.setTargetSite(site);
         }
 
         #endregion

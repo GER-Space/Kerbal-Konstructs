@@ -22,10 +22,22 @@ namespace KerbalKonstructs.Modules
     /// - Editors (the launch site selector): left of the screen's center, the sites this editor can launch from, with the
     ///   active and the default launch site marked. A click on a site opens the site window right of the center (set as
     ///   launch site, set as default). Opened and closed with KK's toolbar button.
+    /// - Flight (the navigation window): next to that window, the sites it offers, whatever the map filters are, the
+    ///   nearest first. A click on a site chooses it and closes the list.
     /// </summary>
     internal class SiteListPanel : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
     {
         private static SiteListPanel instance;
+
+        // what a site is chosen for (OpenForChoice); null: the list of the map or the editors
+        private class Choice
+        {
+            internal string title;
+            internal Func<KKLaunchSite, bool> shows;
+            internal Action<KKLaunchSite> chosen;
+            internal Rect window;
+        }
+        private static Choice choice;
 
         private const float panelWidth = 290f;
         private const float rowHeight = 50f;
@@ -77,10 +89,42 @@ namespace KerbalKonstructs.Modules
 
 
         /// <summary>
+        /// Flight: lets the user choose one of the sites that shows lets through. The list opens next to window (in
+        /// OnGUI's coordinates), instead of the one that may be open.
+        /// </summary>
+        internal static void OpenForChoice(string title, Func<KKLaunchSite, bool> shows, Action<KKLaunchSite> chosen, Rect window)
+        {
+            if (!HighLogic.LoadedSceneIsFlight)
+            {
+                return;
+            }
+            Hide();
+            choice = new Choice { title = title, shows = shows, chosen = chosen, window = window };
+            // not what was searched for on the map
+            SiteSearchField.searchText = string.Empty;
+            LaunchSiteTree.Expand(FlightGlobals.currentMainBody);
+            Spawn();
+        }
+
+
+        internal static bool IsChoosing => instance != null && choice != null;
+
+
+        internal static void CloseChoice()
+        {
+            if (IsChoosing)
+            {
+                Hide();
+            }
+        }
+
+
+        /// <summary>
         /// The map icon toolbar opened (flight): the panel opens with it
         /// </summary>
         internal static void OnToolbarOpened()
         {
+            CloseChoice();
             Spawn();
         }
 
@@ -99,6 +143,7 @@ namespace KerbalKonstructs.Modules
                 Destroy(instance.gameObject);
                 instance = null;
             }
+            choice = null;
         }
 
 
@@ -143,6 +188,21 @@ namespace KerbalKonstructs.Modules
                 panel.pivot = new Vector2(1f, 0.5f);
                 panel.anchoredPosition = new Vector2(-editorCenterGap, 0f);
             }
+            else if (choice != null)
+            {
+                // next to the window that asks, on its right if there is room
+                float scale = Mathf.Max(0.1f, UIMasterController.Instance.dialogCanvas.scaleFactor);
+                const float gap = 8f;
+                float left = choice.window.xMax + gap;
+                if (left + panelWidth * scale > Screen.width)
+                {
+                    left = Mathf.Max(0f, choice.window.xMin - gap - panelWidth * scale);
+                }
+                panel.anchorMin = new Vector2(0f, 0.25f);
+                panel.anchorMax = new Vector2(0f, 0.95f);
+                panel.pivot = new Vector2(0f, 0.5f);
+                panel.anchoredPosition = new Vector2(left / scale, 0f);
+            }
             else
             {
                 // at the left edge of the screen (like KSP's widgets there), between the time warp widget at the top and
@@ -156,7 +216,7 @@ namespace KerbalKonstructs.Modules
             Image background = gameObject.AddComponent<Image>();
             SetSprite(background, skin.window.normal.background, Color.white);
 
-            TextMeshProUGUI title = NewText(panel, "Title", "Launch Sites", 15, titleColor, FontStyles.Bold);
+            TextMeshProUGUI title = NewText(panel, "Title", (choice != null) ? choice.title : "Launch Sites", 15, titleColor, FontStyles.Bold);
             Place(title.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(10f, -titleHeight), new Vector2(-30f, -4f));
 
             // close button
@@ -217,7 +277,11 @@ namespace KerbalKonstructs.Modules
             noMatchText = NewText(scrollObject.transform, "NoMatch", SiteSearchField.noMatchText, 12, infoColor, FontStyles.Italic);
             Place(noMatchText.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(6f, -24f), new Vector2(-6f, -4f));
 
-            tree = InEditor ? new LaunchSiteTree(rowHeight, rowSpacing, AddBodyRow, AddSiteRow, ShowsInEditor) : new LaunchSiteTree(rowHeight, rowSpacing, AddBodyRow, AddSiteRow);
+            tree = new LaunchSiteTree(rowHeight, rowSpacing, AddBodyRow, AddSiteRow, InEditor ? ShowsInEditor : choice?.shows);
+            if (choice != null)
+            {
+                tree.order = NearestFirst;
+            }
             tree.search = SiteSearchField.searchText;
             BuildTree();
             LaunchSiteTree.Subscribe(OnListChanged);
@@ -345,7 +409,17 @@ namespace KerbalKonstructs.Modules
             status.text = InEditor ? EditorStatusText(site) : LaunchSiteTree.KindText(site);
             info.text = LaunchSiteTree.PositionText(site);
             rowComponent.selectable = true;
-            if (InEditor)
+            if (choice != null)
+            {
+                info.text = DistanceText(site);
+                Action<KKLaunchSite> chosen = choice.chosen;
+                rowComponent.action = () =>
+                {
+                    Hide();
+                    chosen(site);
+                };
+            }
+            else if (InEditor)
             {
                 rowComponent.action = () => MapIconSelector.OpenLaunchSiteAt(site, Screen.width / 2f + editorCenterGap);
                 // the site shown in the site window stays marked when the list is built again
@@ -360,6 +434,33 @@ namespace KerbalKonstructs.Modules
                 rowComponent.action = () => LaunchSiteTree.SelectSite(site);
             }
             return row;
+        }
+
+        #endregion
+
+
+        #region choice
+
+        private static float Distance(KKLaunchSite site)
+        {
+            return LaunchSiteManager.getDistanceToBase(FlightGlobals.ActiveVessel.transform.position, site);
+        }
+
+
+        private static int NearestFirst(KKLaunchSite a, KKLaunchSite b)
+        {
+            return Distance(a).CompareTo(Distance(b));
+        }
+
+
+        private static string DistanceText(KKLaunchSite site)
+        {
+            if (FlightGlobals.ActiveVessel == null || site.body != FlightGlobals.ActiveVessel.mainBody)
+            {
+                return LaunchSiteTree.PositionText(site);
+            }
+            float distance = Distance(site);
+            return (distance < 10000f) ? distance.ToString("#0") + " m away" : (distance / 1000f).ToString("#0") + " km away";
         }
 
         #endregion

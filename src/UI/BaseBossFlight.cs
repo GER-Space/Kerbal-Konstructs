@@ -190,18 +190,6 @@ namespace KerbalKonstructs.UI
                     GUILayout.Space(5);
                     GUILayout.Label("Nearest Base: ", LabelInfo);
                     GUILayout.Label(sNearestbase, LabelInfo, GUILayout.Width(150));
-
-                    if (NavGuidanceSystem.instance.IsOpen())
-                    {
-                        GUILayout.FlexibleSpace();
-                        if (GUILayout.Button("NGS", GUILayout.Height(21)))
-                        {
-                            NavGuidanceSystem.setTargetSite(lBase);
-
-                            smessage = "NGS set to " + Base;
-                            MiscUtils.HUDMessage(smessage, 10, 2);
-                        }
-                    }
                 }
             }
             GUILayout.EndHorizontal();

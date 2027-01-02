@@ -1,5 +1,6 @@
 ﻿using KerbalKonstructs.Core;
 using KerbalKonstructs.Modules;
+using KerbalKonstructs.UI;
 using KerbalKonstructs.UI2;
 using KerbalKonstructs.Utilities;
 using System;
@@ -228,6 +229,12 @@ namespace KerbalKonstructs.UI
                             SetAsDefaultLaunchSite, delegate { return !IsDefaultLaunchSite(site); }));
                     }
                 }
+            }
+            if (useLaunchSite && stockSite == null && HighLogic.LoadedScene == GameScenes.FLIGHT)
+            {
+                KKLaunchSite site = selectedSite;
+                body.Add(ActionRow(delegate { return NavGuidanceSystem.Target == site ? "Navigation target" : "Navigate here"; },
+                    delegate { NavGuidanceSystem.NavigateTo(site); }, delegate { return NavGuidanceSystem.Target != site; }));
             }
             if (!InEditor)
             {
