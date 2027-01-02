@@ -26,9 +26,9 @@ namespace KerbalKonstructs.UI
         public StaticInstance selectedObject = null;
 
         public Texture tHorizontalSep = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/horizontalsep3", false);
-        public Texture tIconClosed = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/siteclosed", false);
-        public Texture tIconOpen = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/siteopen", false);
-        public Texture tToggle2 = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/siteopen", false);
+        public Texture tIconClosed = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/closedlaunchsite", false);
+        public Texture tIconOpen = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/openedlaunchsite", false);
+        public Texture tToggle2;
         private readonly Texture tSwitchOn = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/switchOn", false);
         private readonly Texture tSwitchOff = GameDatabase.Instance.GetTexture("KerbalKonstructs/Assets/switchOff", false);
         private Rect managerRect = new Rect(10, 25, 320, 520);
